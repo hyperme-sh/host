@@ -18,7 +18,7 @@ on:
         type: string
         default: ""
       current_prod_version:
-        description: Current prod vX.Y.Z (minor-line check); leave empty for first prod
+        description: Current prod vX.Y.Z for minor-line check; omit when no prod release exists yet
         type: string
         default: ""
 

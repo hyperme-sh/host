@@ -1,0 +1,15 @@
+# llama-runtime publish and promotion
+
+Images are built for `linux/arm64` and published to `ghcr.io/hyperme-sh/llama-runtime` and the matching ACR repository `llama-runtime` (flat name under `ACR_LOGIN_SERVER`, same pattern as other images in that registry).
+
+## TEST (`publish-test.sh`)
+
+Triggered from `main` or a `v*` tag via `.github/workflows/llama-runtime.yml`. Pushes the version tag from `VERSION` (or the git tag) plus `:test` to both registries and records a `test-<sha>` prerelease.
+
+## Production (`promote.sh`)
+
+Manual `workflow_dispatch` with `promote_version` only retags an image that already passed TEST. It does not rebuild. Promotion moves `:prod` and `:latest` on GHCR and ACR to the same digest as the chosen version tag.
+
+Weekly and manual promotion stay within the current production minor line (for example `v0.1.x` after `v0.1.0` is already in production). When nothing has been promoted to production yet, the first promotion establishes that minor line: there is no earlier production version to compare against.
+
+See [staged prod promotion](https://github.com/hyperme-sh/hypermesh-docs/blob/main/deployment/staged-prod-promotion.md) for the org-wide rules and `hypermesh-promotion` release notes.
