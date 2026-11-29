@@ -199,6 +199,27 @@ class PublishChannelContract(unittest.TestCase):
         self.assertLess(record.index("verify_test_attestation"), record.index("docker buildx imagetools create"))
         self.assertLess(record.index("verify_test_attestation"), record.index("gh release create"))
 
+    def test_version_tag_can_reuse_a_main_attestation_for_the_same_source(self):
+        layout = Path(__file__).with_name("layout.sh")
+        runner = """
+        source "$1"
+        GHCR_IMAGE=ghcr.io/hyperme-sh/llama-runtime
+        gh() {
+          printf '%s\\n' "$*"
+          [[ "${!#}" == refs/heads/main ]]
+        }
+        verify_test_attestation "$2" refs/tags/v0.1.0 "$3"
+        """
+        digest = "sha256:" + "a" * 64
+        source = "b" * 40
+        calls = subprocess.check_output(["bash", "-c", runner, "test", str(layout), digest, source], text=True)
+        first, fallback = calls.splitlines()
+        self.assertTrue(first.endswith("--source-ref refs/tags/v0.1.0"))
+        self.assertTrue(fallback.endswith("--source-ref refs/heads/main"))
+        for call in (first, fallback):
+            self.assertIn(f"oci://ghcr.io/hyperme-sh/llama-runtime@{digest}", call)
+            self.assertIn(f"--source-digest {source}", call)
+
     def test_moving_tags_require_current_inputs_and_the_signed_image_identity(self):
         packaging = Path(__file__).resolve().parent
         layout = (packaging / "layout.sh").read_text()

@@ -108,7 +108,15 @@ skip_if_superseded() {
 
 verify_test_attestation() {
   local digest=$1 ref=$2 source_sha=$3 repo=${GITHUB_REPOSITORY:-hyperme-sh/host}
-  gh attestation verify "oci://$GHCR_IMAGE@$digest" \
-    --repo "$repo" --signer-workflow "$repo/.github/workflows/llama-runtime.yml" \
-    --source-ref "$ref" --source-digest "$source_sha" --deny-self-hosted-runners
+  local -a verify=(gh attestation verify "oci://$GHCR_IMAGE@$digest"
+    --repo "$repo" --signer-workflow "$repo/.github/workflows/llama-runtime.yml"
+    --source-digest "$source_sha" --deny-self-hosted-runners)
+  if "${verify[@]}" --source-ref "$ref"; then
+    return 0
+  fi
+  if [[ "$ref" == refs/tags/v* ]]; then
+    "${verify[@]}" --source-ref refs/heads/main
+  else
+    return 1
+  fi
 }
