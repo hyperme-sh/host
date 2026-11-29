@@ -185,10 +185,48 @@ def format_preamble_env(fields: dict[str, str]) -> str:
     return "\n".join(lines) + "\n"
 
 
+PREAMBLE_REQUIRED = ("llama_cpp_commit", "cuda_base_image", "cuda_base_digest")
+
+
+def parse_preamble_env(output: str) -> dict[str, str]:
+    fields: dict[str, str] = {}
+    for line in output.splitlines():
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        fields[key] = value
+    missing = [key for key in PREAMBLE_REQUIRED if not fields.get(key)]
+    if missing:
+        print(
+            f"llama-runtime: upstream preamble missing {', '.join(missing)}",
+            file=sys.stderr,
+        )
+        raise SystemExit(1)
+    return fields
+
+
+def require_upstream_verify_success(exit_code: int, output: str) -> dict[str, str]:
+    if exit_code != 0:
+        print("llama-runtime: upstream verification failed", file=sys.stderr)
+        raise SystemExit(exit_code if exit_code != 0 else 1)
+    return parse_preamble_env(output)
+
+
 def main(argv: list[str]) -> int:
     if len(argv) < 2:
-        raise SystemExit(f"usage: {argv[0]} publish-preamble <repo-root> [platform]")
+        raise SystemExit(
+            f"usage: {argv[0]} publish-preamble <repo-root> [platform] | "
+            f"{argv[0]} parse-preamble"
+        )
     cmd = argv[1]
+    if cmd == "parse-preamble":
+        parse_preamble_env(sys.stdin.read())
+        return 0
+    if cmd == "print-preamble-fields":
+        fields = parse_preamble_env(sys.stdin.read())
+        for key in PREAMBLE_REQUIRED:
+            print(fields[key])
+        return 0
     if cmd != "publish-preamble":
         raise SystemExit(f"unknown command {cmd!r}")
     root = Path(argv[2]).resolve()

@@ -38,7 +38,10 @@ rerun_class=$(
   printf '%s' "$release_body" |
     python3 "$root/packaging/llama-runtime/find_test_record.py" classify-publish-rerun \
       "$release_exists" "$immutable_arg"
-)
+) || {
+  echo "llama-runtime: could not classify TEST publish rerun" >&2
+  exit 1
+}
 
 case "$rerun_class" in
   conflict)
@@ -60,21 +63,27 @@ context="$root/deploy/agx/workload"
 platform=linux/arm64
 
 llama_cpp_ref=$(tr -d '[:space:]' < "$root/packaging/llama-runtime/LLAMA_CPP_REF")
-mapfile -t _upstream_kv < <(
+_upstream_out=$(
   python3 "$root/packaging/llama-runtime/upstream_verify.py" publish-preamble "$root" "$platform"
-)
-llama_cpp_commit=""
-cuda_base_image=""
-cuda_base_digest=""
-for kv in "${_upstream_kv[@]}"; do
-  key=${kv%%=*}
-  value=${kv#*=}
-  case "$key" in
-    llama_cpp_commit) llama_cpp_commit=$value ;;
-    cuda_base_image) cuda_base_image=$value ;;
-    cuda_base_digest) cuda_base_digest=$value ;;
-  esac
-done
+) || {
+  echo "llama-runtime: upstream verification failed" >&2
+  exit 1
+}
+_preamble_fields=$(
+  printf '%s' "$_upstream_out" |
+    python3 "$root/packaging/llama-runtime/upstream_verify.py" print-preamble-fields
+) || {
+  echo "llama-runtime: upstream preamble invalid" >&2
+  exit 1
+}
+mapfile -t _preamble_lines <<<"$_preamble_fields"
+llama_cpp_commit=${_preamble_lines[0]:-}
+cuda_base_image=${_preamble_lines[1]:-}
+cuda_base_digest=${_preamble_lines[2]:-}
+if [[ -z "$llama_cpp_commit" || -z "$cuda_base_image" || -z "$cuda_base_digest" ]]; then
+  echo "llama-runtime: upstream preamble incomplete" >&2
+  exit 1
+fi
 echo "llama-runtime: llama.cpp ${llama_cpp_ref} at ${llama_cpp_commit} (verified)"
 echo "llama-runtime: cuda base ${cuda_base_image} (provenance digest ${cuda_base_digest})"
 
@@ -94,18 +103,11 @@ skip_immutable=false
 if [[ -n "$immutable_digest" ]]; then
   immutable_check=$(
     RELEASE_EXISTS="$release_exists" IMMUTABLE_DIGEST="$immutable_digest" BUILD_DIGEST="$build_digest" \
-      python3 -c 'import os, sys
-sys.path.insert(0, sys.argv[1])
-from find_test_record import immutable_tag_must_not_change
-body = sys.stdin.read()
-immutable_tag_must_not_change(
-    release_exists=os.environ["RELEASE_EXISTS"] == "true",
-    release_body=body,
-    immutable_registry_digest=os.environ.get("IMMUTABLE_DIGEST") or None,
-    build_digest=os.environ["BUILD_DIGEST"],
-)
-print("skip")' "$root/packaging/llama-runtime" <<<"$release_body" 2>/dev/null || true
-  )
+      python3 "$root/packaging/llama-runtime/find_test_record.py" immutable-skip-check <<<"$release_body"
+  ) || {
+    echo "llama-runtime: immutable test-<sha> guard failed" >&2
+    exit 1
+  }
   if [[ "$immutable_check" == skip ]]; then
     skip_immutable=true
   fi

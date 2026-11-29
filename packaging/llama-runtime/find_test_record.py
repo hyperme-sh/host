@@ -159,6 +159,23 @@ def production_release_create_argv(tag: str, source_sha: str) -> list[str]:
     return ["gh", "release", "create", tag, "--target", source_sha]
 
 
+def immutable_skip_check(
+    *,
+    release_exists: bool,
+    release_body: str,
+    immutable_registry_digest: str,
+    build_digest: str,
+) -> bool:
+    if not immutable_registry_digest:
+        return False
+    return immutable_tag_must_not_change(
+        release_exists=release_exists,
+        release_body=release_body,
+        immutable_registry_digest=immutable_registry_digest,
+        build_digest=build_digest,
+    )
+
+
 def main(argv: list[str]) -> int:
     cmd = argv[1] if len(argv) > 1 else ""
     if cmd == "classify-publish-rerun":
@@ -173,10 +190,28 @@ def main(argv: list[str]) -> int:
             )
         )
         return 0
+    if cmd == "immutable-skip-check":
+        body = sys.stdin.read()
+        release_exists = os.environ.get("RELEASE_EXISTS", "").lower() in {
+            "1",
+            "true",
+            "yes",
+        }
+        immutable = os.environ.get("IMMUTABLE_DIGEST", "")
+        build = os.environ["BUILD_DIGEST"]
+        if immutable_skip_check(
+            release_exists=release_exists,
+            release_body=body,
+            immutable_registry_digest=immutable,
+            build_digest=build,
+        ):
+            print("skip")
+        return 0
     if len(argv) < 2 or cmd in {"-h", "--help"}:
         raise SystemExit(
             f"usage: {argv[0]} <version> [source_sha] | "
-            f"{argv[0]} classify-publish-rerun <true|false> [immutable_digest]"
+            f"{argv[0]} classify-publish-rerun <true|false> [immutable_digest] | "
+            f"{argv[0]} immutable-skip-check"
         )
     version = argv[1]
     source_sha = argv[2] if len(argv) > 2 else ""

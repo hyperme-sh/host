@@ -96,6 +96,40 @@ class CurrentProdRelease(unittest.TestCase):
         self.assertEqual(promotion.current_prod_from_releases(), "v0.1.1")
 
 
+class UpstreamVerifyAbort(unittest.TestCase):
+    def test_upstream_nonzero_exit_aborts(self):
+        with self.assertRaises(SystemExit) as ctx:
+            upstream_verify.require_upstream_verify_success(1, "")
+        self.assertEqual(ctx.exception.code, 1)
+
+    def test_upstream_empty_preamble_aborts(self):
+        with self.assertRaises(SystemExit):
+            upstream_verify.parse_preamble_env("llama_cpp_ref=v0.5.0\n")
+
+
+class ImmutableGuardAbort(unittest.TestCase):
+    def test_immutable_skip_check_aborts_on_digest_mismatch(self):
+        body = "version: v0.1.0\ndigest: sha256:old\n"
+        with self.assertRaises(SystemExit):
+            find_test_record.immutable_skip_check(
+                release_exists=True,
+                release_body=body,
+                immutable_registry_digest="sha256:old",
+                build_digest="sha256:new",
+            )
+
+    def test_immutable_skip_check_prints_skip_when_matching(self):
+        body = "version: v0.1.0\ndigest: sha256:same\n"
+        self.assertTrue(
+            find_test_record.immutable_skip_check(
+                release_exists=True,
+                release_body=body,
+                immutable_registry_digest="sha256:same",
+                build_digest="sha256:same",
+            )
+        )
+
+
 class PublishRerun(unittest.TestCase):
     def test_classify_complete_when_record_and_immutable_agree(self):
         body = "version: v0.1.0\nsource_sha: a\ndigest: sha256:abc\n"

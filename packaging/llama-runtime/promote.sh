@@ -44,7 +44,7 @@ fi
 
 from_tag=${CURRENT_PROD_VERSION:-}
 if [[ -z "$from_tag" ]]; then
-  from_tag=$(python3 "$root/packaging/llama-runtime/promotion.py" current-prod || true)
+  from_tag=$(python3 "$root/packaging/llama-runtime/promotion.py" current-prod)
 fi
 note_from=${from_tag:-none}
 if [[ -n "$from_tag" ]]; then
