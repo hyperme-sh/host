@@ -7,6 +7,8 @@ import re
 import subprocess
 import sys
 
+from find_test_record import repository_slug
+
 SEMVER = re.compile(r"^v(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)$")
 PROMOTION_BLOCK = re.compile(r"```hypermesh-promotion\n(.*?)```", re.DOTALL)
 
@@ -32,36 +34,25 @@ def promotion_blocks(body: str) -> list[dict[str, str]]:
     return [parse_promotion_block(match.group(1)) for match in PROMOTION_BLOCK.finditer(body)]
 
 
-def release_body(tag: str) -> str:
-    return subprocess.check_output(
-        ["gh", "release", "view", tag, "--json", "body", "--jq", ".body"],
-        text=True,
-    )
-
-
-def current_prod_from_releases(limit: int = 100) -> str | None:
-    tags = json.loads(
+def current_prod_from_releases() -> str | None:
+    repo = repository_slug()
+    pages = json.loads(
         subprocess.check_output(
-            ["gh", "release", "list", f"--limit={limit}", "--json", "tagName"],
+            ["gh", "api", f"repos/{repo}/releases", "--paginate", "--slurp"],
             text=True,
         )
     )
     best: tuple[int, int, int] | None = None
     best_tag: str | None = None
-    for row in tags:
-        tag = row["tagName"]
-        if not SEMVER.fullmatch(tag):
+    for release in (release for page in pages for release in page):
+        if release["draft"] or release["prerelease"] or not SEMVER.fullmatch(release["tag_name"]):
             continue
-        try:
-            body = release_body(tag)
-        except subprocess.CalledProcessError:
-            continue
-        for block in promotion_blocks(body):
+        for block in promotion_blocks(release["body"] or ""):
             if block.get("pointer") != "prod":
                 continue
             to_raw = block.get("to")
             if not to_raw:
-                continue
+                raise ValueError("production release note is missing its destination version")
             to_tag = to_raw if to_raw.startswith("v") else f"v{to_raw}"
             parsed = parse_version(to_tag)
             if best is None or parsed > best:

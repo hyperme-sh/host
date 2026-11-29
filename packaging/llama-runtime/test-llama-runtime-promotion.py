@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 import importlib.util
+import json
 import os
+import subprocess
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -115,17 +117,51 @@ class RecordVersion(unittest.TestCase):
 
 
 class CurrentProdRelease(unittest.TestCase):
-    @mock.patch.object(promotion, "release_body")
-    @mock.patch("promotion.subprocess.check_output")
-    def test_current_prod_from_promotion_blocks(self, check_output: mock.MagicMock, release_body: mock.MagicMock):
-        check_output.return_value = (
-            '[{"tagName": "v0.1.0"}, {"tagName": "v0.1.1"}, {"tagName": "test-abc"}]'
+    @mock.patch.object(promotion, "repository_slug", return_value="hyperme-sh/host")
+    @mock.patch.object(promotion.subprocess, "check_output")
+    def test_current_prod_in_an_older_page(self, check_output, _repo):
+        unrelated = {
+            "tag_name": "test-abc", "body": None, "draft": False, "prerelease": True,
+        }
+        previous_prod = {
+            "tag_name": "v0.1.0",
+            "body": "promo\n```hypermesh-promotion\npointer: prod\nto: 0.1.0\n```\n",
+            "draft": False,
+            "prerelease": False,
+        }
+        check_output.return_value = json.dumps([[unrelated] * 100, [previous_prod]])
+        self.assertEqual(promotion.current_prod_from_releases(), "v0.1.0")
+        check_output.assert_called_once_with(
+            ["gh", "api", "repos/hyperme-sh/host/releases", "--paginate", "--slurp"],
+            text=True,
         )
-        release_body.side_effect = lambda tag: {
-            "v0.1.0": 'promo\n```hypermesh-promotion\npointer: prod\nfrom: none\nto: 0.1.0\n```\n',
-            "v0.1.1": 'later\n```hypermesh-promotion\npointer: prod\nfrom: 0.1.0\nto: 0.1.1\n```\n',
-        }[tag]
-        self.assertEqual(promotion.current_prod_from_releases(), "v0.1.1")
+
+    @mock.patch.object(promotion, "repository_slug", return_value="hyperme-sh/host")
+    @mock.patch.object(promotion.subprocess, "check_output", return_value="[[]]")
+    def test_first_promotion_requires_a_successful_empty_lookup(self, _output, _repo):
+        self.assertIsNone(promotion.current_prod_from_releases())
+
+    @mock.patch.object(promotion, "repository_slug", return_value="hyperme-sh/host")
+    @mock.patch.object(promotion.subprocess, "check_output")
+    def test_failed_pagination_aborts(self, check_output, _repo):
+        check_output.side_effect = subprocess.CalledProcessError(1, "gh", output="[[]]")
+        with self.assertRaises(subprocess.CalledProcessError):
+            promotion.current_prod_from_releases()
+
+
+class PublishChannelContract(unittest.TestCase):
+    def test_moving_tags_follow_immutable_and_release_checks(self):
+        script = Path(__file__).with_name("publish-test.sh").read_text()
+        build, tail = script.split("docker buildx build --platform", 1)[1].split(
+            "digest=$(python3", 1
+        )
+        self.assertIn("push-by-digest=true", build)
+        self.assertNotIn("$VERSION_TAG", build)
+        self.assertNotIn(":test", build)
+        last_step = tail.index('publish_channels "$digest"')
+        self.assertLess(tail.index("immutable-skip-check"), last_step)
+        self.assertLess(tail.index('verify_immutable_images "$digest"'), last_step)
+        self.assertLess(tail.index('gh release create "$record"'), last_step)
 
 
 class UpstreamVerifyAbort(unittest.TestCase):
