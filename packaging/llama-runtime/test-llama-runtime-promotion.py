@@ -101,7 +101,10 @@ class PromotionContract(unittest.TestCase):
         self.assertIn('--source-ref "$1"', checks)
         self.assertIn('--source-digest "$SOURCE_SHA"', checks)
         self.assertIn('verify_provenance refs/heads/main', checks)
-        self.assertIn('rev-parse --verify "${tag_ref}^{commit}"', checks)
+        self.assertIn('ls-remote --tags origin "$tag_ref" "${tag_ref}^{}"', checks)
+        self.assertIn('$2 == ref "^{}" { peeled = $1 }', checks)
+        self.assertIn('[[ -n "$tag_commit" && "$tag_commit" != "$SOURCE_SHA" ]]', checks)
+        self.assertIn('verify_provenance "$tag_ref"', checks)
         self.assertIn('"$registry_image@$digest"', writes)
 
     def test_test_publish_attests_the_reported_digest(self):

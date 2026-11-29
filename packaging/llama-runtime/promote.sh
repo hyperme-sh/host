@@ -35,6 +35,18 @@ if ! git -C "$root" merge-base --is-ancestor "$SOURCE_SHA" HEAD; then
   exit 1
 fi
 
+tag_ref="refs/tags/$to_tag"
+tag_refs=$(git -C "$root" ls-remote --tags origin "$tag_ref" "${tag_ref}^{}")
+tag_commit=$(awk -v ref="$tag_ref" '
+  $2 == ref { tag = $1 }
+  $2 == ref "^{}" { peeled = $1 }
+  END { print peeled ? peeled : tag }
+' <<<"$tag_refs")
+if [[ -n "$tag_commit" && "$tag_commit" != "$SOURCE_SHA" ]]; then
+  echo "llama-runtime: $to_tag already points to $tag_commit. Use a different version for $SOURCE_SHA." >&2
+  exit 1
+fi
+
 verify_same_digest "$digest" "$GHCR_IMAGE:$record" "$ACR_IMAGE:$record"
 repo=${GITHUB_REPOSITORY:-hyperme-sh/host}
 verify_provenance() {
@@ -46,8 +58,7 @@ verify_provenance() {
     --deny-self-hosted-runners
 }
 if ! verify_provenance refs/heads/main; then
-  tag_ref="refs/tags/$to_tag"
-  if [[ "$(git -C "$root" rev-parse --verify "${tag_ref}^{commit}")" != "$SOURCE_SHA" ]]; then
+  if [[ "$tag_commit" != "$SOURCE_SHA" ]]; then
     echo "llama-runtime: TEST image requires provenance from main or its version tag" >&2
     exit 1
   fi
