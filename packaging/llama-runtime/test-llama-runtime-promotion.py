@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 import importlib.util
+import os
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -117,6 +118,13 @@ class ImmutableGuardAbort(unittest.TestCase):
                 immutable_registry_digest="sha256:old",
                 build_digest="sha256:new",
             )
+
+    def test_immutable_skip_check_requires_build_digest(self):
+        with mock.patch.dict(os.environ, {"IMMUTABLE_DIGEST": "sha256:x"}, clear=True):
+            with self.assertRaises(SystemExit):
+                find_test_record.main(
+                    ["find_test_record.py", "immutable-skip-check"]
+                )
 
     def test_immutable_skip_check_prints_skip_when_matching(self):
         body = "version: v0.1.0\ndigest: sha256:same\n"

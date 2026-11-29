@@ -198,7 +198,13 @@ def main(argv: list[str]) -> int:
             "yes",
         }
         immutable = os.environ.get("IMMUTABLE_DIGEST", "")
-        build = os.environ["BUILD_DIGEST"]
+        build = os.environ.get("BUILD_DIGEST", "").strip()
+        if not build:
+            print(
+                "llama-runtime: BUILD_DIGEST required for immutable-skip-check",
+                file=sys.stderr,
+            )
+            raise SystemExit(1)
         if immutable_skip_check(
             release_exists=release_exists,
             release_body=body,

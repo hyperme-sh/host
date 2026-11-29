@@ -69,21 +69,19 @@ _upstream_out=$(
   echo "llama-runtime: upstream verification failed" >&2
   exit 1
 }
-_preamble_fields=$(
-  printf '%s' "$_upstream_out" |
-    python3 "$root/packaging/llama-runtime/upstream_verify.py" print-preamble-fields
+_preamble_line=$(
+  python3 -c 'import sys
+sys.path.insert(0, sys.argv[1])
+from upstream_verify import parse_preamble_env
+fields = parse_preamble_env(sys.stdin.read())
+print(fields["llama_cpp_commit"], fields["cuda_base_image"], fields["cuda_base_digest"])' \
+    "$root/packaging/llama-runtime" <<<"$_upstream_out"
 ) || {
   echo "llama-runtime: upstream preamble invalid" >&2
   exit 1
 }
-mapfile -t _preamble_lines <<<"$_preamble_fields"
-llama_cpp_commit=${_preamble_lines[0]:-}
-cuda_base_image=${_preamble_lines[1]:-}
-cuda_base_digest=${_preamble_lines[2]:-}
-if [[ -z "$llama_cpp_commit" || -z "$cuda_base_image" || -z "$cuda_base_digest" ]]; then
-  echo "llama-runtime: upstream preamble incomplete" >&2
-  exit 1
-fi
+# shellcheck disable=SC2086
+read -r llama_cpp_commit cuda_base_image cuda_base_digest <<<"$_preamble_line"
 echo "llama-runtime: llama.cpp ${llama_cpp_ref} at ${llama_cpp_commit} (verified)"
 echo "llama-runtime: cuda base ${cuda_base_image} (provenance digest ${cuda_base_digest})"
 
