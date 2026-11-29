@@ -108,6 +108,7 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 	var manifest struct {
 		Schema  int    `json:"schema"`
 		Channel string `json:"channel"`
+		Version string `json:"version"`
 		Source  string `json:"source_sha"`
 		ImageID string `json:"image_id"`
 	}
