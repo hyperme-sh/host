@@ -44,7 +44,8 @@ verify_same_digest "$digest" \
   "$ACR_IMAGE:$VERSION_TAG" "$ACR_IMAGE:test" "$ACR_IMAGE:$record"
 if [[ "${GITHUB_ACTIONS:-}" == true ]] && command -v gh >/dev/null; then
   gh release view "$record" >/dev/null 2>&1 ||
-    gh release create "$record" --prerelease --title "llama-runtime TEST $SOURCE_SHA" \
+    gh release create "$record" --target "$SOURCE_SHA" --prerelease \
+      --title "llama-runtime TEST $SOURCE_SHA" \
       --notes "version: $VERSION_TAG
 source_sha: $SOURCE_SHA
 digest: $digest"

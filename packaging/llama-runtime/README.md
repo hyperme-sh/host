@@ -8,7 +8,7 @@ Triggered from `main` or a `v*` tag via `.github/workflows/llama-runtime.yml`. P
 
 ## Production (`promote.sh`)
 
-Manual `workflow_dispatch` with `promote_version` only retags an image that already passed TEST. It does not rebuild. Promotion reads the `test-<sha>` record, verifies the immutable `test-<sha>` image tag, and moves `:prod`, `:latest`, and the version tag on GHCR and ACR to that digest. If more than one TEST record shares the same version tag, set `promote_source_sha` in the workflow dispatch form.
+Manual `workflow_dispatch` with `promote_version` only retags an image that already passed TEST. It does not rebuild. Promotion reads the `test-<sha>` record, verifies the immutable `test-<sha>` image tag, and moves `:prod`, `:latest`, and the version tag on GHCR and ACR to that digest. If more than one TEST record shares the same version tag, set `promote_source_sha` in the workflow dispatch form. When `current_prod_version` is left blank, promotion resolves the current production version from existing `hypermesh-promotion` release notes before applying the minor-line rule.
 
 Weekly and manual promotion stay within the current production minor line (for example `v0.1.x` after `v0.1.0` is already in production). When nothing has been promoted to production yet, the first promotion establishes that minor line: there is no earlier production version to compare against.
 

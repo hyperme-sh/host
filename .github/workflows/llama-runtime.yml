@@ -50,6 +50,21 @@ jobs:
       - name: Checkout
         # actions/checkout v7.0.1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - name: Require a publishable ref
+        run: |
+          set -euo pipefail
+          case "$GITHUB_REF" in
+            refs/tags/v*)
+              git fetch origin main
+              if ! git merge-base --is-ancestor HEAD origin/main; then
+                echo "llama-runtime: ${GITHUB_REF} is not an ancestor of origin/main" >&2
+                exit 1
+              fi
+              ;;
+          esac
 
       - name: Set up Docker Buildx
         # docker/setup-buildx-action v3.11.0

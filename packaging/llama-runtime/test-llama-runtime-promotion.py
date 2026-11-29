@@ -41,20 +41,49 @@ class PromotionContract(unittest.TestCase):
         self.assertIn("digest: sha256:", block)
 
 
+class RecordVersion(unittest.TestCase):
+    def test_record_version_exact(self):
+        body = "version: v0.1.1\nsource_sha: abc\n"
+        self.assertEqual(find_test_record.record_version(body), "v0.1.1")
+        self.assertNotEqual(find_test_record.record_version("version: v0.1.10\n"), "v0.1.1")
+
+
+class CurrentProdRelease(unittest.TestCase):
+    @mock.patch.object(promotion, "release_body")
+    @mock.patch("promotion.subprocess.check_output")
+    def test_current_prod_from_promotion_blocks(self, check_output: mock.MagicMock, release_body: mock.MagicMock):
+        check_output.return_value = (
+            '[{"tagName": "v0.1.0"}, {"tagName": "v0.1.1"}, {"tagName": "test-abc"}]'
+        )
+        release_body.side_effect = lambda tag: {
+            "v0.1.0": 'promo\n```hypermesh-promotion\npointer: prod\nfrom: none\nto: 0.1.0\n```\n',
+            "v0.1.1": 'later\n```hypermesh-promotion\npointer: prod\nfrom: 0.1.0\nto: 0.1.1\n```\n',
+        }[tag]
+        self.assertEqual(promotion.current_prod_from_releases(), "v0.1.1")
+
+
 class FindTestRecord(unittest.TestCase):
     @mock.patch.object(find_test_record, "release_body")
     @mock.patch("find_test_record.subprocess.check_output")
     def test_find_single_match(self, check_output: mock.MagicMock, release_body: mock.MagicMock):
         check_output.return_value = '[{"tagName": "test-abc"}, {"tagName": "v0.1.0"}]'
-        release_body.return_value = "version: v0.1.0\n"
+        release_body.return_value = "version: v0.1.0\nsource_sha: x\n"
         tag = find_test_record.find_test_record("v0.1.0")
         self.assertEqual(tag, "test-abc")
 
     @mock.patch.object(find_test_record, "release_body")
     @mock.patch("find_test_record.subprocess.check_output")
+    def test_version_prefix_not_confused(self, check_output: mock.MagicMock, release_body: mock.MagicMock):
+        check_output.return_value = '[{"tagName": "test-ten"}]'
+        release_body.return_value = "version: v0.1.10\nsource_sha: x\n"
+        with self.assertRaises(SystemExit):
+            find_test_record.find_test_record("v0.1.1")
+
+    @mock.patch.object(find_test_record, "release_body")
+    @mock.patch("find_test_record.subprocess.check_output")
     def test_ambiguous_requires_source_sha(self, check_output: mock.MagicMock, release_body: mock.MagicMock):
         check_output.return_value = '[{"tagName": "test-aaa"}, {"tagName": "test-bbb"}]'
-        release_body.side_effect = lambda tag: "version: v0.1.0\n"
+        release_body.side_effect = lambda _tag: "version: v0.1.0\nsource_sha: x\n"
         with self.assertRaises(SystemExit) as ctx:
             find_test_record.find_test_record("v0.1.0")
         self.assertEqual(ctx.exception.code, 2)
@@ -63,7 +92,7 @@ class FindTestRecord(unittest.TestCase):
     @mock.patch("find_test_record.subprocess.check_output")
     def test_filter_by_source_sha(self, check_output: mock.MagicMock, release_body: mock.MagicMock):
         check_output.return_value = '[{"tagName": "test-aaa"}, {"tagName": "test-bbb"}]'
-        release_body.return_value = "version: v0.1.0\n"
+        release_body.return_value = "version: v0.1.0\nsource_sha: x\n"
         tag = find_test_record.find_test_record("v0.1.0", "bbb")
         self.assertEqual(tag, "test-bbb")
 

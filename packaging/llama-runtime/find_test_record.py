@@ -14,6 +14,13 @@ def release_body(tag: str) -> str:
     )
 
 
+def record_version(body: str) -> str | None:
+    for line in body.splitlines():
+        if line.startswith("version:"):
+            return line.split(":", 1)[1].strip()
+    return None
+
+
 def find_test_record(version: str, source_sha: str = "") -> str:
     tags = json.loads(
         subprocess.check_output(
@@ -29,7 +36,7 @@ def find_test_record(version: str, source_sha: str = "") -> str:
         if source_sha and tag != f"test-{source_sha}":
             continue
         body = release_body(tag)
-        if f"version: {version}" in body:
+        if record_version(body) == version:
             matches.append(tag)
     if not matches:
         raise SystemExit(1)
