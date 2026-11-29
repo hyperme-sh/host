@@ -135,7 +135,9 @@ check_runtime_pointer() {
   published=$(jq -er '.content' <<<"$current" | base64 -d | jq -er '.payload' | base64 -d) || return 1
   wanted=$(jq -er '.payload' "$pointer" | base64 -d) || return 1
   if ! jq -e --arg channel "$channel" --argjson wanted "$wanted" \
-    '.channel == $channel and (.asset_id < $wanted.asset_id or . == $wanted)' <<<"$published" >/dev/null; then
+    '.channel == $channel and .run_number <= $wanted.run_number and
+      (.asset_id < $wanted.asset_id or
+        (.asset_id == $wanted.asset_id and .source_sha == $wanted.source_sha))' <<<"$published" >/dev/null; then
     echo "llama-runtime: current channel pointer would move backwards" >&2
     return 1
   fi

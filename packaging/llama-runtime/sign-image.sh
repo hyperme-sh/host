@@ -86,7 +86,8 @@ else
   gh release upload "$record" "$proof_dir/$asset.sig"
 fi
 jq -n --arg channel "$channel" --arg source "$SOURCE_SHA" --argjson id "$asset_id" \
-  '{channel:$channel,source_sha:$source,asset_id:$id}' > "$proof_dir/pointer-payload"
+  --argjson run "${GITHUB_RUN_NUMBER:?}" \
+  '{channel:$channel,source_sha:$source,asset_id:$id,run_number:$run}' > "$proof_dir/pointer-payload"
 printf 'hypermesh-llama-channel-pointer-v1\n' > "$proof_dir/signed-pointer"
 cat "$proof_dir/pointer-payload" >> "$proof_dir/signed-pointer"
 gpg --batch --pinentry-mode loopback --passphrase-file "$GNUPGHOME/pass" \

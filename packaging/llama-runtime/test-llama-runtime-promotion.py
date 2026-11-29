@@ -262,8 +262,11 @@ class PublishChannelContract(unittest.TestCase):
         self.assertLess(copy.index('"$GHCR_IMAGE:test"'), copy.index('-t "$ACR_IMAGE:test"'))
 
     def test_signed_pointer_update_compares_the_snapshot_it_will_replace(self):
-        def envelope(asset_id):
-            payload = json.dumps({"channel": "test", "source_sha": "a" * 40, "asset_id": asset_id})
+        def envelope(asset_id, run_number):
+            payload = json.dumps({
+                "channel": "test", "source_sha": "a" * 40,
+                "asset_id": asset_id, "run_number": run_number,
+            })
             return json.dumps({"payload": base64.b64encode(payload.encode()).decode(), "signature": "c2ln"})
 
         layout = Path(__file__).with_name("layout.sh").resolve()
@@ -275,12 +278,12 @@ check_runtime_pointer test "$2"
 '''
         with tempfile.TemporaryDirectory() as directory:
             pointer = Path(directory) / "pointer.json"
-            pointer.write_text(envelope(20))
-            for asset_id, expected in [(19, True), (20, True), (21, False)]:
-                with self.subTest(asset_id=asset_id):
+            pointer.write_text(envelope(20, 3))
+            for asset_id, run_number, expected in [(19, 2, True), (20, 2, True), (21, 2, False), (20, 4, False)]:
+                with self.subTest(asset_id=asset_id, run_number=run_number):
                     snapshot = json.dumps({
                         "sha": "previous-blob",
-                        "content": base64.b64encode(envelope(asset_id).encode()).decode(),
+                        "content": base64.b64encode(envelope(asset_id, run_number).encode()).decode(),
                     })
                     result = subprocess.run(
                         ["bash", "-c", runner, "test", str(layout), str(pointer)],

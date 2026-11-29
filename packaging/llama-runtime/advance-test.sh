@@ -29,4 +29,5 @@ docker buildx imagetools create --prefer-index=false \
   -t "$GHCR_IMAGE:$version_tag" -t "$GHCR_IMAGE:test" "$GHCR_IMAGE@$digest"
 verify_same_digest "$digest" "$GHCR_IMAGE:$version_tag" "$GHCR_IMAGE:test"
 publish_runtime_pointer test "$pointer"
+echo 'published=true' >> "${GITHUB_OUTPUT:?}"
 echo "published $version_tag to GHCR TEST; digest=$digest"

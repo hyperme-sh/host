@@ -1,4 +1,5 @@
 name: Llama runtime
+run-name: ${{ inputs.promote_version != '' && format('Llama runtime PROD {0}', inputs.promote_source_sha) || 'Llama runtime TEST' }}
 
 on:
   push:
@@ -113,7 +114,7 @@ jobs:
       - name: Azure login (Host TEST signer)
         if: github.ref == 'refs/heads/main'
         # azure/login v3.1.0
-        uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
         with:
           client-id: ${{ vars.HYPERMESH_HOST_RELEASE_TEST_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -121,6 +122,7 @@ jobs:
           allow-no-subscriptions: true
 
       - name: Sign the image identity and advance TEST
+        id: advance
         if: github.ref == 'refs/heads/main'
         env:
           IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
@@ -129,6 +131,10 @@ jobs:
           HYPERMESH_RELEASE_GPG_KEY_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_KEY_SECRET || 'hypermesh-host-release-gpg-private-key' }}
           HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET || 'hypermesh-host-release-gpg-passphrase' }}
         run: bash packaging/llama-runtime/advance-test.sh
+
+      - name: Record TEST channel checkpoint
+        if: steps.advance.outputs.published == 'true'
+        run: "true"
 
   test-mirror:
     name: mirror ACR TEST
@@ -159,7 +165,7 @@ jobs:
 
       - name: Azure login (runtime TEST mirror)
         # azure/login v3.1.0
-        uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
         with:
           client-id: ${{ vars.HYPERMESH_HOST_RUNTIME_TEST_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -226,7 +232,7 @@ jobs:
 
       - name: Azure login (prod)
         # azure/login v3.1.0
-        uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
         with:
           client-id: ${{ vars.HYPERMESH_HOST_RUNTIME_PROD_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -261,7 +267,7 @@ jobs:
 
       - name: Azure login (Host signer)
         # azure/login v3.1.0
-        uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
         with:
           client-id: ${{ vars.HYPERMESH_HOST_RELEASE_TEST_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -280,3 +286,6 @@ jobs:
           HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET || 'hypermesh-host-release-gpg-passphrase' }}
           GH_TOKEN: ${{ github.token }}
         run: bash packaging/llama-runtime/promote.sh
+
+      - name: Record PROD channel checkpoint
+        run: "true"

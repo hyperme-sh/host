@@ -112,14 +112,44 @@ func (f llamaProofTransport) RoundTrip(r *http.Request) (*http.Response, error) 
 
 func TestCurrentLlamaProofUsesOnlyTheDirectChannelPointer(t *testing.T) {
 	source := strings.Repeat("b", 40)
-	payload := []byte(`{"channel":"prod","source_sha":"` + source + `","asset_id":20}` + "\n")
+	payload := []byte(`{"channel":"prod","source_sha":"` + source + `","asset_id":20,"run_number":10}` + "\n")
 	signature := []byte("valid signature")
+	newerPublished := false
 	client := &http.Client{Transport: llamaProofTransport(func(r *http.Request) (*http.Response, error) {
-		if r.URL.Path != "/runtime-channels/prod.json" || r.URL.Query().Get("ref") != llamaPointerBranch ||
-			r.Header.Get("Accept") != "application/vnd.github.raw+json" || r.Header.Get("Cache-Control") != "no-cache" {
+		var response any
+		switch r.URL.Path {
+		case "/runtime-channels/prod.json":
+			if r.URL.Query().Get("ref") != llamaPointerBranch || r.Header.Get("Accept") != "application/vnd.github.raw+json" {
+				t.Fatalf("unexpected pointer lookup: %s %v", r.URL, r.Header)
+			}
+			response = map[string][]byte{"payload": payload, "signature": signature}
+		case "/actions/workflows/llama-runtime.yml/runs":
+			if r.URL.Query().Get("branch") != "main" {
+				t.Fatalf("lookup was not limited to main: %s", r.URL)
+			}
+			response = map[string][]llamaPublishRun{"workflow_runs": {
+				{ID: 110, Number: 12, Title: "Llama runtime TEST", HeadBranch: "main", HeadSHA: strings.Repeat("c", 40), Event: "push"},
+				{ID: 109, Number: 11, Title: "Llama runtime PROD " + strings.Repeat("d", 40), HeadBranch: "main", Event: "workflow_dispatch"},
+				{ID: 108, Number: 10, Title: "Llama runtime PROD " + source, HeadBranch: "main", Event: "workflow_dispatch"},
+			}}
+		case "/actions/runs/109/jobs", "/actions/runs/108/jobs":
+			if r.URL.Query().Get("filter") != "all" {
+				t.Fatalf("lookup omitted past attempts: %s", r.URL)
+			}
+			conclusion := "skipped"
+			if r.URL.Path == "/actions/runs/108/jobs" || newerPublished {
+				conclusion = "success"
+			}
+			response = map[string][]any{"jobs": {map[string][]any{"steps": {map[string]string{
+				"name": "Record PROD channel checkpoint", "conclusion": conclusion,
+			}}}}}
+		default:
 			t.Fatalf("unexpected publication lookup: %s %v", r.URL, r.Header)
 		}
-		body, err := json.Marshal(map[string][]byte{"payload": payload, "signature": signature})
+		if r.Header.Get("Cache-Control") != "no-cache" {
+			t.Fatalf("lookup did not request current publication: %s", r.URL)
+		}
+		body, err := json.Marshal(response)
 		if err != nil {
 			return nil, err
 		}
@@ -133,11 +163,16 @@ func TestCurrentLlamaProofUsesOnlyTheDirectChannelPointer(t *testing.T) {
 		return nil
 	}
 	read := func() (llamaProof, error) {
-		return currentLlamaProof(context.Background(), client, "https://example.invalid/runtime-channels", "prod", llamaProdManifestAsset, verify)
+		return currentLlamaProof(context.Background(), client, "https://example.invalid/runtime-channels",
+			"https://example.invalid/actions", "prod", llamaProdManifestAsset, verify)
 	}
 	current, err := read()
 	if err != nil || current.source != source || current.id != 20 {
 		t.Fatalf("incorrect current publication: %+v, %v", current, err)
+	}
+	newerPublished = true
+	if _, err := read(); err == nil || !strings.Contains(err.Error(), "latest publication checkpoint") {
+		t.Fatalf("accepted a previously signed pointer after a newer publication: %v", err)
 	}
 	signature = []byte("invalid signature")
 	if _, err := read(); err == nil || !strings.Contains(err.Error(), "pointer signature rejected") {

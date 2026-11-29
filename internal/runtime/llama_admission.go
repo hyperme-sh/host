@@ -22,6 +22,7 @@ const llamaRepository = "ghcr.io/hyperme-sh/llama-runtime"
 const llamaTestImage = llamaRepository + ":test"
 const llamaReleaseAPI = "https://api.github.com/repos/hyperme-sh/host/releases"
 const llamaPointerAPI = "https://api.github.com/repos/hyperme-sh/host/contents/runtime-channels"
+const llamaActionsAPI = "https://api.github.com/repos/hyperme-sh/host/actions"
 const llamaPointerBranch = "llama-runtime-channels"
 const llamaTestRelease = "https://github.com/hyperme-sh/host/releases/download/test-"
 const llamaManifestAsset = "llama-runtime-image.json"
@@ -81,7 +82,7 @@ func NewLlamaImageVerifier(keyPath string, fingerprints []string, stateDir strin
 		default:
 			return errors.New("llama runtime tag is not an official channel or version")
 		}
-		current, err := currentLlamaProof(ctx, client, llamaPointerAPI, channel, asset, func(payload, signature []byte) error {
+		current, err := currentLlamaProof(ctx, client, llamaPointerAPI, llamaActionsAPI, channel, asset, func(payload, signature []byte) error {
 			return update.GPGVerify(payload, signature, key, fingerprints)
 		})
 		if err != nil {
@@ -118,7 +119,7 @@ func (r llamaRelease) proof(name string) llamaProof {
 	return llamaProof{source, name, proofID}
 }
 
-func currentLlamaProof(ctx context.Context, client *http.Client, base, channel, name string,
+func currentLlamaProof(ctx context.Context, client *http.Client, base, actions, channel, name string,
 	verify func(payload, signature []byte) error) (llamaProof, error) {
 	var signed struct {
 		Payload   []byte `json:"payload"`
@@ -135,13 +136,17 @@ func currentLlamaProof(ctx context.Context, client *http.Client, base, channel, 
 		return llamaProof{}, fmt.Errorf("llama runtime pointer signature rejected: %w", err)
 	}
 	var pointer struct {
-		Channel string `json:"channel"`
-		Source  string `json:"source_sha"`
-		AssetID int64  `json:"asset_id"`
+		Channel   string `json:"channel"`
+		Source    string `json:"source_sha"`
+		AssetID   int64  `json:"asset_id"`
+		RunNumber int64  `json:"run_number"`
 	}
 	if json.Unmarshal(signed.Payload, &pointer) != nil || pointer.Channel != channel ||
-		!fullSourceRevision.MatchString(pointer.Source) || pointer.AssetID <= 0 {
+		!fullSourceRevision.MatchString(pointer.Source) || pointer.AssetID <= 0 || pointer.RunNumber <= 0 {
 		return llamaProof{}, errors.New("invalid current llama runtime pointer")
+	}
+	if err := checkLlamaCheckpoint(ctx, client, actions, channel, pointer.Source, pointer.RunNumber); err != nil {
+		return llamaProof{}, err
 	}
 	return llamaProof{pointer.Source, name, pointer.AssetID}, nil
 }
