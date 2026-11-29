@@ -74,7 +74,7 @@ if gh release view "$to_tag" >/dev/null 2>&1; then
   release_body=$(gh release view "$to_tag" --json body --jq .body)
   printf '%s\n%s' "$release_body" "$note" | gh release edit "$to_tag" --notes-file -
 else
-  gh release create "$to_tag" --title "$to_tag" --notes "$note"
+  gh release create "$to_tag" --target "$SOURCE_SHA" --title "$to_tag" --notes "$note"
 fi
 
 echo "promoted $to_tag to prod/latest on ghcr + acr"

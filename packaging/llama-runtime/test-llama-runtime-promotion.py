@@ -62,39 +62,108 @@ class CurrentProdRelease(unittest.TestCase):
         self.assertEqual(promotion.current_prod_from_releases(), "v0.1.1")
 
 
+class PublishRerun(unittest.TestCase):
+    def test_classify_complete_when_record_and_immutable_agree(self):
+        body = "version: v0.1.0\nsource_sha: a\ndigest: sha256:abc\n"
+        self.assertEqual(
+            find_test_record.classify_publish_rerun(
+                release_exists=True,
+                release_body=body,
+                immutable_registry_digest="sha256:abc",
+            ),
+            "complete",
+        )
+
+    def test_classify_conflict_on_digest_mismatch(self):
+        body = "version: v0.1.0\nsource_sha: a\ndigest: sha256:old\n"
+        self.assertEqual(
+            find_test_record.classify_publish_rerun(
+                release_exists=True,
+                release_body=body,
+                immutable_registry_digest="sha256:new",
+            ),
+            "conflict",
+        )
+
+    def test_immutable_tag_must_not_change_when_matching(self):
+        body = "version: v0.1.0\ndigest: sha256:same\n"
+        self.assertTrue(
+            find_test_record.immutable_tag_must_not_change(
+                release_exists=True,
+                release_body=body,
+                immutable_registry_digest="sha256:same",
+                build_digest="sha256:same",
+            )
+        )
+
+    def test_immutable_tag_refuses_new_digest(self):
+        body = "version: v0.1.0\ndigest: sha256:old\n"
+        with self.assertRaises(SystemExit):
+            find_test_record.immutable_tag_must_not_change(
+                release_exists=True,
+                release_body=body,
+                immutable_registry_digest="sha256:old",
+                build_digest="sha256:new",
+            )
+
+
+class ProductionRelease(unittest.TestCase):
+    def test_production_release_targets_source_sha(self):
+        sha = "b" * 40
+        argv = find_test_record.production_release_create_argv("v0.1.2", sha)
+        self.assertEqual(argv, ["gh", "release", "create", "v0.1.2", "--target", sha])
+
+
 class FindTestRecord(unittest.TestCase):
+    @mock.patch.object(find_test_record, "list_release_tag_names")
     @mock.patch.object(find_test_record, "release_body")
-    @mock.patch("find_test_record.subprocess.check_output")
-    def test_find_single_match(self, check_output: mock.MagicMock, release_body: mock.MagicMock):
-        check_output.return_value = '[{"tagName": "test-abc"}, {"tagName": "v0.1.0"}]'
+    def test_find_single_match(self, release_body: mock.MagicMock, list_tags: mock.MagicMock):
+        list_tags.return_value = ["test-abc", "v0.1.0"]
         release_body.return_value = "version: v0.1.0\nsource_sha: x\n"
         tag = find_test_record.find_test_record("v0.1.0")
         self.assertEqual(tag, "test-abc")
 
+    @mock.patch.object(find_test_record, "list_release_tag_names")
     @mock.patch.object(find_test_record, "release_body")
-    @mock.patch("find_test_record.subprocess.check_output")
-    def test_version_prefix_not_confused(self, check_output: mock.MagicMock, release_body: mock.MagicMock):
-        check_output.return_value = '[{"tagName": "test-ten"}]'
+    def test_version_prefix_not_confused(self, release_body: mock.MagicMock, list_tags: mock.MagicMock):
+        list_tags.return_value = ["test-ten"]
         release_body.return_value = "version: v0.1.10\nsource_sha: x\n"
         with self.assertRaises(SystemExit):
             find_test_record.find_test_record("v0.1.1")
 
+    @mock.patch.object(find_test_record, "list_release_tag_names")
     @mock.patch.object(find_test_record, "release_body")
-    @mock.patch("find_test_record.subprocess.check_output")
-    def test_ambiguous_requires_source_sha(self, check_output: mock.MagicMock, release_body: mock.MagicMock):
-        check_output.return_value = '[{"tagName": "test-aaa"}, {"tagName": "test-bbb"}]'
+    def test_ambiguous_requires_source_sha(self, release_body: mock.MagicMock, list_tags: mock.MagicMock):
+        list_tags.return_value = ["test-aaa", "test-bbb"]
         release_body.side_effect = lambda _tag: "version: v0.1.0\nsource_sha: x\n"
         with self.assertRaises(SystemExit) as ctx:
             find_test_record.find_test_record("v0.1.0")
         self.assertEqual(ctx.exception.code, 2)
 
+    @mock.patch.object(find_test_record, "list_release_tag_names")
     @mock.patch.object(find_test_record, "release_body")
-    @mock.patch("find_test_record.subprocess.check_output")
-    def test_filter_by_source_sha(self, check_output: mock.MagicMock, release_body: mock.MagicMock):
-        check_output.return_value = '[{"tagName": "test-aaa"}, {"tagName": "test-bbb"}]'
+    def test_filter_by_source_sha_uses_view_not_list(
+        self, release_body: mock.MagicMock, list_tags: mock.MagicMock
+    ):
+        sha = "b" * 40
         release_body.return_value = "version: v0.1.0\nsource_sha: x\n"
-        tag = find_test_record.find_test_record("v0.1.0", "bbb")
-        self.assertEqual(tag, "test-bbb")
+        tag = find_test_record.find_test_record("v0.1.0", sha)
+        self.assertEqual(tag, f"test-{sha}")
+        list_tags.assert_not_called()
+        release_body.assert_called_once_with(f"test-{sha}")
+
+    @mock.patch.object(find_test_record, "list_release_tag_names")
+    def test_paginated_list_finds_old_record(self, list_tags: mock.MagicMock):
+        old_sha = "a" * 40
+        list_tags.return_value = [f"test-{old_sha}"] + [f"test-{i:040x}" for i in range(150)]
+        with mock.patch.object(find_test_record, "release_body") as release_body:
+            release_body.side_effect = (
+                lambda tag: "version: v0.1.0\n"
+                if tag == f"test-{old_sha}"
+                else "version: v9.9.9\n"
+            )
+            tag = find_test_record.find_test_record("v0.1.0")
+        self.assertEqual(tag, f"test-{old_sha}")
 
 
 if __name__ == "__main__":
