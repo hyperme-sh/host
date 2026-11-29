@@ -15,37 +15,11 @@ if [[ "${GITHUB_REF:?}" != refs/heads/main || ! "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ 
   exit 1
 fi
 
-# Keep this list aligned with the push path filters for the publisher.
-runtime_paths=(
-  deploy/agx/workload
-  deploy/seeed-j4012/workload
-  packaging/llama-runtime
-  packaging/release/layout.sh
-  .github/workflows/llama-runtime.yml
-)
-
-skip_if_superseded() {
-  local main status
-  git -C "$root" fetch --no-tags origin refs/heads/main
-  main=$(git -C "$root" rev-parse FETCH_HEAD)
-  git -C "$root" merge-base --is-ancestor "$SOURCE_SHA" "$main"
-  if git -C "$root" diff --quiet "$SOURCE_SHA" "$main" -- "${runtime_paths[@]}"; then
-    return
-  else
-    status=$?
-  fi
-  if [[ "$status" == 1 ]]; then
-    echo "llama-runtime: retained the historical build without moving TEST"
-    exit 0
-  fi
-  exit "$status"
-}
-
-skip_if_superseded
+skip_if_superseded "$root" "$SOURCE_SHA"
 version_tag=$(version_for_ref "$root" "$GITHUB_REF")
-image_refs "$version_tag"
+GHCR_IMAGE=$(ghcr_image)
 record=$(test_record_tag)
-verify_same_digest "$digest" "$GHCR_IMAGE:$record" "$ACR_IMAGE:$record"
+verify_same_digest "$digest" "$GHCR_IMAGE:$record"
 
 manifest=$(docker buildx imagetools inspect --raw "$GHCR_IMAGE@$digest")
 if jq -e 'has("manifests")' <<<"$manifest" >/dev/null; then
@@ -97,11 +71,8 @@ fi
 wipe_gnupg_home "$GNUPGHOME"
 unset GNUPGHOME
 
-skip_if_superseded
-for image in "$GHCR_IMAGE" "$ACR_IMAGE"; do
-  docker buildx imagetools create --prefer-index=false \
-    -t "$image:$VERSION_TAG" -t "$image:test" "$image@$digest"
-done
-verify_same_digest "$digest" "$GHCR_IMAGE:$VERSION_TAG" "$GHCR_IMAGE:test" \
-  "$ACR_IMAGE:$VERSION_TAG" "$ACR_IMAGE:test"
-echo "published $VERSION_TAG to TEST (ghcr + acr); digest=$digest"
+skip_if_superseded "$root" "$SOURCE_SHA"
+docker buildx imagetools create --prefer-index=false \
+  -t "$GHCR_IMAGE:$version_tag" -t "$GHCR_IMAGE:test" "$GHCR_IMAGE@$digest"
+verify_same_digest "$digest" "$GHCR_IMAGE:$version_tag" "$GHCR_IMAGE:test"
+echo "published $version_tag to GHCR TEST; digest=$digest"

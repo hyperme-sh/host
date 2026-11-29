@@ -38,12 +38,16 @@ version_for_ref() {
   esac
 }
 
+ghcr_image() {
+  printf '%s\n' "${GHCR_REPOSITORY:-ghcr.io/hyperme-sh/llama-runtime}"
+}
+
 image_refs() {
   local version_tag=$1
-  local ghcr_repo=${GHCR_REPOSITORY:-ghcr.io/hyperme-sh/llama-runtime}
   local acr_server=${ACR_LOGIN_SERVER:?set ACR_LOGIN_SERVER}
   local acr_repo=${ACR_IMAGE_REPO:-llama-runtime}
-  export GHCR_IMAGE=$ghcr_repo
+  GHCR_IMAGE=$(ghcr_image)
+  export GHCR_IMAGE
   export ACR_IMAGE="$acr_server/$acr_repo"
   export VERSION_TAG=$version_tag
 }
@@ -69,4 +73,37 @@ verify_same_digest() {
       return 1
     fi
   done
+}
+
+# Keep this list aligned with the push path filters for the publisher.
+runtime_paths=(
+  deploy/agx/workload
+  deploy/seeed-j4012/workload
+  packaging/llama-runtime
+  packaging/release/layout.sh
+  .github/workflows/llama-runtime.yml
+)
+
+skip_if_superseded() {
+  local root=$1 source_sha=$2 main status
+  git -C "$root" fetch --no-tags origin refs/heads/main
+  main=$(git -C "$root" rev-parse FETCH_HEAD)
+  git -C "$root" merge-base --is-ancestor "$source_sha" "$main"
+  if git -C "$root" diff --quiet "$source_sha" "$main" -- "${runtime_paths[@]}"; then
+    return
+  else
+    status=$?
+  fi
+  if [[ "$status" == 1 ]]; then
+    echo "llama-runtime: retained the historical build without moving TEST"
+    exit 0
+  fi
+  exit "$status"
+}
+
+verify_test_attestation() {
+  local digest=$1 ref=$2 source_sha=$3 repo=${GITHUB_REPOSITORY:-hyperme-sh/host}
+  gh attestation verify "oci://$GHCR_IMAGE@$digest" \
+    --repo "$repo" --signer-workflow "$repo/.github/workflows/llama-runtime.yml" \
+    --source-ref "$ref" --source-digest "$source_sha" --deny-self-hosted-runners
 }

@@ -178,39 +178,55 @@ class CurrentProdRelease(unittest.TestCase):
 
 
 class PublishChannelContract(unittest.TestCase):
-    def test_moving_tags_follow_immutable_and_release_checks(self):
-        script = Path(__file__).with_name("publish-test.sh").read_text()
+    def test_only_fresh_builds_are_attested_and_records_require_provenance(self):
+        packaging = Path(__file__).resolve().parent
+        script = (packaging / "publish-test.sh").read_text()
+        record = (packaging / "record-test.sh").read_text()
+        workflow = (packaging.parents[1] / ".github/workflows/llama-runtime.yml").read_text()
         build, tail = script.split("docker buildx build --platform", 1)[1].split(
             "digest=$(python3", 1
         )
         self.assertIn("push-by-digest=true", build)
         self.assertNotIn("$VERSION_TAG", build)
         self.assertNotIn(":test", build)
-        last_step = tail.index('report_digest "$digest"')
-        self.assertLess(tail.index("immutable-skip-check"), last_step)
-        self.assertLess(tail.index('verify_immutable_images "$digest"'), last_step)
-        self.assertLess(tail.index('gh release create "$record"'), last_step)
+        self.assertLess(tail.index("immutable-skip-check"), tail.index('report_digest "$digest" true'))
+        self.assertIn('verify_test_attestation "$immutable_digest" "$ref" "$SOURCE_SHA"', script)
+        self.assertIn("if: steps.publish.outputs.fresh == 'true'", workflow)
+        self.assertLess(record.index("verify_test_attestation"), record.index("docker buildx imagetools create"))
+        self.assertLess(record.index("verify_test_attestation"), record.index("gh release create"))
 
-    def test_moving_tags_require_main_and_the_signed_image_identity(self):
+    def test_moving_tags_require_current_inputs_and_the_signed_image_identity(self):
         packaging = Path(__file__).resolve().parent
+        layout = (packaging / "layout.sh").read_text()
         advance = (packaging / "advance-test.sh").read_text()
         publisher = (packaging / "publish-test.sh").read_text()
         workflow = (packaging.parents[1] / ".github/workflows/llama-runtime.yml").read_text()
-        moving_write = advance.index('-t "$image:test"')
+        moving_write = advance.index('-t "$GHCR_IMAGE:test"')
         self.assertLess(advance.rindex("\nskip_if_superseded"), moving_write)
-        self.assertIn('diff --quiet "$SOURCE_SHA" "$main" -- "${runtime_paths[@]}"', advance)
-        shell_paths = advance.split("runtime_paths=(\n", 1)[1].split("\n)", 1)[0].split()
+        self.assertIn('diff --quiet "$source_sha" "$main" -- "${runtime_paths[@]}"', layout)
+        shell_paths = layout.split("runtime_paths=(\n", 1)[1].split("\n)", 1)[0].split()
         push_filters = workflow.split("    paths:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
         workflow_paths = [line.strip().removeprefix("- ").removesuffix("/**") for line in push_filters.splitlines()]
         self.assertEqual(shell_paths, workflow_paths)
         self.assertLess(advance.index('--detach-sign "$proof_dir/$asset"'), moving_write)
         self.assertLess(advance.index('gh release upload "$record" "$proof_dir/$asset.sig"'), moving_write)
         self.assertIn('--label "org.opencontainers.image.revision=$SOURCE_SHA"', publisher)
-        self.assertNotIn('-t "$image:test"', publisher)
-        self.assertLess(
-            workflow.index("Attest the verified TEST image"),
-            workflow.index("Sign the image identity and advance TEST"),
-        )
+        self.assertNotIn('-t "$GHCR_IMAGE:test"', publisher)
+        self.assertLess(workflow.index("Attest the fresh TEST image"), workflow.index("Record the signed GHCR TEST image"))
+        self.assertLess(workflow.index("Record the signed GHCR TEST image"), workflow.index("Sign the image identity and advance TEST"))
+
+    def test_ghcr_publication_does_not_require_configured_acr(self):
+        packaging = Path(__file__).resolve().parent
+        workflow = (packaging.parents[1] / ".github/workflows/llama-runtime.yml").read_text()
+        canonical, downstream = workflow.split("  test-mirror:", 1)
+        mirror, _ = downstream.split("  promote:", 1)
+        self.assertIn("needs: test-publish", mirror)
+        self.assertIn("HYPERMESH_HOST_RUNTIME_TEST_CLIENT_ID", mirror)
+        self.assertNotIn("ACR_", canonical)
+        for script in ("publish-test.sh", "record-test.sh", "advance-test.sh"):
+            self.assertNotIn("ACR_", (packaging / script).read_text())
+        copy = (packaging / "mirror-test.sh").read_text()
+        self.assertLess(copy.index('"$GHCR_IMAGE:test"'), copy.index('-t "$ACR_IMAGE:test"'))
 
 
 class UpstreamVerifyAbort(unittest.TestCase):

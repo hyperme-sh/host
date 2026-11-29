@@ -36,7 +36,9 @@ concurrency:
 
 jobs:
   test-publish:
-    name: test publish
+    name: publish GHCR TEST
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
     if: >-
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
       (github.ref == 'refs/heads/main' &&
@@ -76,25 +78,6 @@ jobs:
         # docker/setup-buildx-action v3.11.0
         uses: docker/setup-buildx-action@18ce135bb5112fa8ce4ed6c17ab05699d7f3a5e0
 
-      - name: Azure login (test)
-        # azure/login v3.1.0
-        uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc
-        with:
-          client-id: ${{ vars.HYPERMESH_HOST_RELEASE_TEST_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-          allow-no-subscriptions: true
-
-      - name: Log in to ACR
-        env:
-          ACR_NAME: ${{ vars.ACR_NAME }}
-        run: |
-          set -euo pipefail
-          : "${ACR_NAME:?Missing repository variable ACR_NAME}"
-          token=$(az acr login --name "$ACR_NAME" --expose-token --output tsv --query accessToken)
-          echo "::add-mask::$token"
-          echo "CR_PAT=$token" >> "$GITHUB_ENV"
-
       - name: Log in to GHCR
         # docker/login-action v3.6.0
         uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef
@@ -103,27 +86,29 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Log in to ACR docker
-        env:
-          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
-        run: |
-          set -euo pipefail
-          : "${ACR_LOGIN_SERVER:?Missing repository variable ACR_LOGIN_SERVER}"
-          printf '%s' "$CR_PAT" | docker login "$ACR_LOGIN_SERVER" -u 00000000-0000-0000-0000-000000000000 --password-stdin
-
-      - name: Publish TEST (build + version + :test)
+      - name: Stage the GHCR TEST image
         id: publish
         env:
-          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
           GH_TOKEN: ${{ github.token }}
         run: bash packaging/llama-runtime/publish-test.sh
 
-      - name: Attest the verified TEST image
+      - name: Attest the fresh TEST image
+        if: steps.publish.outputs.fresh == 'true'
         # actions/attest-build-provenance v4.2.2
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
           subject-name: ghcr.io/hyperme-sh/llama-runtime
           subject-digest: ${{ steps.publish.outputs.digest }}
+
+      - name: Record the signed GHCR TEST image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+          LLAMA_CPP_REF: ${{ steps.publish.outputs.llama_cpp_ref }}
+          LLAMA_CPP_COMMIT: ${{ steps.publish.outputs.llama_cpp_commit }}
+          CUDA_BASE_IMAGE: ${{ steps.publish.outputs.cuda_base_image }}
+          CUDA_BASE_DIGEST: ${{ steps.publish.outputs.cuda_base_digest }}
+        run: bash packaging/llama-runtime/record-test.sh
 
       - name: Azure login (Host TEST signer)
         if: github.ref == 'refs/heads/main'
@@ -139,12 +124,67 @@ jobs:
         if: github.ref == 'refs/heads/main'
         env:
           IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
-          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
           GH_TOKEN: ${{ github.token }}
           HYPERMESH_RELEASE_KV_NAME: ${{ vars.HYPERMESH_RELEASE_KV_NAME || 'kv-fyber-hmhost' }}
           HYPERMESH_RELEASE_GPG_KEY_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_KEY_SECRET || 'hypermesh-host-release-gpg-private-key' }}
           HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET || 'hypermesh-host-release-gpg-passphrase' }}
         run: bash packaging/llama-runtime/advance-test.sh
+
+  test-mirror:
+    name: mirror ACR TEST
+    needs: test-publish
+    if: >-
+      vars.ACR_NAME != '' && vars.ACR_LOGIN_SERVER != '' &&
+      vars.HYPERMESH_HOST_RUNTIME_TEST_CLIENT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+      id-token: write
+    steps:
+      - name: Azure config dir
+        run: echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/az" >> "$GITHUB_ENV"
+
+      - name: Checkout
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        # docker/setup-buildx-action v3.11.0
+        uses: docker/setup-buildx-action@18ce135bb5112fa8ce4ed6c17ab05699d7f3a5e0
+
+      - name: Azure login (runtime TEST mirror)
+        # azure/login v3.1.0
+        uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc
+        with:
+          client-id: ${{ vars.HYPERMESH_HOST_RUNTIME_TEST_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+
+      - name: Log in to GHCR
+        # docker/login-action v3.6.0
+        uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Mirror the published digest to ACR
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+          IMAGE_DIGEST: ${{ needs.test-publish.outputs.digest }}
+        run: |
+          set -euo pipefail
+          token=$(az acr login --name "$ACR_NAME" --expose-token --output tsv --query accessToken)
+          echo "::add-mask::$token"
+          printf '%s' "$token" | docker login "$ACR_LOGIN_SERVER" -u 00000000-0000-0000-0000-000000000000 --password-stdin
+          bash packaging/llama-runtime/mirror-test.sh
 
   promote:
     name: promote
@@ -187,7 +227,7 @@ jobs:
         # azure/login v3.1.0
         uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc
         with:
-          client-id: ${{ vars.HYPERMESH_HOST_RELEASE_PROD_CLIENT_ID }}
+          client-id: ${{ vars.HYPERMESH_HOST_RUNTIME_PROD_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
           allow-no-subscriptions: true

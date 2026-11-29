@@ -4,7 +4,11 @@ Images are built for `linux/arm64` and published to `ghcr.io/hyperme-sh/llama-ru
 
 ## TEST (`publish-test.sh`)
 
-Triggered from `main` or a `v*` tag via `.github/workflows/llama-runtime.yml`. Pushes the version tag from `VERSION` (or the git tag) plus `:test` to both registries. Before build, `upstream_verify.py` clones the `LLAMA_CPP_REF` tag and checks it matches `LLAMA_CPP_COMMIT`. The build receives the verified commit and aborts before compilation if its checkout differs. The publisher records the tag-based CUDA `FROM` image digest as provenance in the TEST release (digest changes do not fail the build). Each build also gets an immutable `test-<sha>` image tag on GHCR and ACR so a later push that reuses the same version number cannot replace the digest you already recorded. The build pushes without tags first. The publisher verifies both immutable images and records the version, source commit, and digest in the `test-<sha>` GitHub prerelease before updating `:test` and the version image tags. A build can advance the channel while main still has the same runtime inputs. Older builds keep their immutable image tags and release record. The publishing workflow signs a GitHub build attestation for the verified image digest.
+Main pushes build in GHCR by digest and sign the fresh image before creating an immutable `test-<sha>` image tag and GitHub prerelease. The TEST prerelease records the version, source commit, image digest, llama.cpp revision, and CUDA base provenance. The workflow verifies the llama.cpp checkout before compiling. A retry can reuse an image only when its digest already has a verified attestation from the Host publishing workflow for the same source.
+
+The main publisher signs the actual image configuration digest with the Host update key, uploads the signed manifest to the TEST prerelease, and advances the GHCR version tag and `:test`. Main may advance during a build as long as the runtime inputs are unchanged. Builds superseded by changes to the runtime inputs retain their immutable artifacts without moving TEST. Version-tag pushes can qualify immutable builds without advancing `:test`.
+
+The downstream ACR job mirrors the published build when the existing registry variables and repository-scoped identity are configured. It verifies the GHCR and ACR digests and mirrors the moving tag only after GHCR publishes it. The mirror and production identity are owned by Infra. [Infra #3975](https://github.com/FyberLabs/infra/issues/3975)
 
 ## Production (`promote.sh`)
 

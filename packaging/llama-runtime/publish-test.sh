@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Build linux/arm64 llama-runtime and publish the immutable TEST images and release record.
-# CI logs in to both registries before calling this script.
+# Stage linux/arm64 llama-runtime in GHCR by digest for the publisher.
+# CI logs in to GHCR before calling this script.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -16,7 +16,8 @@ if [[ "$ref" != refs/heads/main ]] && [[ -f "$root/packaging/llama-runtime/VERSI
     exit 1
   fi
 fi
-image_refs "$version_tag"
+GHCR_IMAGE=$(ghcr_image)
+VERSION_TAG=$version_tag
 
 SOURCE_SHA=${GITHUB_SHA:-$(git -C "$root" rev-parse HEAD)}
 record=$(test_record_tag)
@@ -33,13 +34,9 @@ if docker buildx imagetools inspect "$GHCR_IMAGE:$record" >/dev/null 2>&1; then
   immutable_digest=$(image_digest "$GHCR_IMAGE:$record")
 fi
 
-verify_immutable_images() {
-  verify_same_digest "$1" "$GHCR_IMAGE:$record" "$ACR_IMAGE:$record"
-}
-
 report_digest() {
   if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
-    printf 'digest=%s\n' "$1" >> "$GITHUB_OUTPUT"
+    printf 'digest=%s\nfresh=%s\n' "$1" "$2" >> "$GITHUB_OUTPUT"
   fi
 }
 
@@ -59,8 +56,9 @@ case "$rerun_class" in
     exit 1
     ;;
   complete)
-    verify_immutable_images "$immutable_digest"
-    report_digest "$immutable_digest"
+    verify_same_digest "$immutable_digest" "$GHCR_IMAGE:$record"
+    verify_test_attestation "$immutable_digest" "$ref" "$SOURCE_SHA"
+    report_digest "$immutable_digest" false
     exit 0
     ;;
 esac
@@ -119,35 +117,11 @@ if [[ "$release_exists" == true ]]; then
   fi
 fi
 
-acr_immutable_digest=""
-if docker buildx imagetools inspect "$ACR_IMAGE:$record" >/dev/null 2>&1; then
-  acr_immutable_digest=$(image_digest "$ACR_IMAGE:$record")
-fi
-for existing_digest in "$immutable_digest" "$acr_immutable_digest"; do
-  if [[ -n "$existing_digest" ]]; then
-    RELEASE_EXISTS="$release_exists" IMMUTABLE_DIGEST="$existing_digest" BUILD_DIGEST="$digest" \
-      python3 "$root/packaging/llama-runtime/find_test_record.py" immutable-skip-check <<<"$release_body" >/dev/null
-  fi
-done
-
-if [[ -z "$immutable_digest" ]]; then
-  docker buildx imagetools create --prefer-index=false -t "$GHCR_IMAGE:$record" "$GHCR_IMAGE@$digest"
-fi
-if [[ -z "$acr_immutable_digest" ]]; then
-  docker buildx imagetools create --prefer-index=false -t "$ACR_IMAGE:$record" "$GHCR_IMAGE@$digest"
-fi
-verify_immutable_images "$digest"
-
-if [[ "$release_exists" == false ]]; then
-  gh release create "$record" --target "$SOURCE_SHA" --prerelease \
-    --title "llama-runtime TEST $SOURCE_SHA" \
-    --notes "version: $VERSION_TAG
-source_sha: $SOURCE_SHA
-digest: $digest
-llama_cpp_ref: $llama_cpp_ref
-llama_cpp_commit: $llama_cpp_commit
-cuda_base_image: $cuda_base_image
-cuda_base_digest: $cuda_base_digest"
+if [[ -n "$immutable_digest" ]]; then
+  RELEASE_EXISTS="$release_exists" IMMUTABLE_DIGEST="$immutable_digest" BUILD_DIGEST="$digest" \
+    python3 "$root/packaging/llama-runtime/find_test_record.py" immutable-skip-check <<<"$release_body" >/dev/null
 fi
 
-report_digest "$digest"
+report_digest "$digest" true
+printf 'llama_cpp_ref=%s\nllama_cpp_commit=%s\ncuda_base_image=%s\ncuda_base_digest=%s\n' \
+  "$llama_cpp_ref" "$llama_cpp_commit" "$cuda_base_image" "$cuda_base_digest" >> "${GITHUB_OUTPUT:?}"
