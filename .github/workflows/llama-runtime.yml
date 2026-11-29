@@ -44,6 +44,7 @@ jobs:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     permissions:
+      attestations: write
       contents: write
       packages: write
       id-token: write
@@ -110,10 +111,18 @@ jobs:
           printf '%s' "$CR_PAT" | docker login "$ACR_LOGIN_SERVER" -u 00000000-0000-0000-0000-000000000000 --password-stdin
 
       - name: Publish TEST (build + version + :test)
+        id: publish
         env:
           ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
           GH_TOKEN: ${{ github.token }}
         run: bash packaging/llama-runtime/publish-test.sh
+
+      - name: Attest the verified TEST image
+        # actions/attest-build-provenance v4.2.2
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ghcr.io/hyperme-sh/llama-runtime
+          subject-digest: ${{ steps.publish.outputs.digest }}
 
   promote:
     name: promote
@@ -124,6 +133,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
+      attestations: read
       contents: write
       packages: write
       id-token: write
@@ -136,6 +146,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Verify main dispatch checkout

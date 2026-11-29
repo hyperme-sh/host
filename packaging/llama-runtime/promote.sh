@@ -23,23 +23,35 @@ record=$(
 }
 
 body=$(gh release view "$record" --json body --jq .body)
-SOURCE_SHA=${want_sha:-}
-if [[ -z "$SOURCE_SHA" ]]; then
-  SOURCE_SHA=$(printf '%s' "$body" | sed -n 's/^source_sha: \([0-9a-f]\{40\}\)$/\1/p')
+SOURCE_SHA=${record#test-}
+recorded_source=$(printf '%s' "$body" | sed -n 's/^source_sha: \([0-9a-f]\{40\}\)$/\1/p')
+digest=$(printf '%s' "$body" | sed -n 's/^digest: \(sha256:[0-9a-f]\{64\}\)$/\1/p')
+if [[ ! "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ || "$recorded_source" != "$SOURCE_SHA" || -z "$digest" ]]; then
+  echo "llama-runtime: invalid source or digest in TEST record $record" >&2
+  exit 1
 fi
-if [[ -z "$SOURCE_SHA" ]]; then
-  SOURCE_SHA=${record#test-}
-fi
-if [[ -z "$SOURCE_SHA" ]]; then
-  echo "llama-runtime: could not resolve source_sha for promotion" >&2
+if ! git -C "$root" merge-base --is-ancestor "$SOURCE_SHA" HEAD; then
+  echo "llama-runtime: TEST source $SOURCE_SHA is outside main history" >&2
   exit 1
 fi
 
-source_ref="$GHCR_IMAGE:$record"
-digest=$(image_digest "$source_ref")
-if ! printf '%s' "$body" | grep -q "$digest"; then
-  echo "llama-runtime: TEST record $record does not list digest $digest" >&2
-  exit 1
+verify_same_digest "$digest" "$GHCR_IMAGE:$record" "$ACR_IMAGE:$record"
+repo=${GITHUB_REPOSITORY:-hyperme-sh/host}
+verify_provenance() {
+  gh attestation verify "oci://$GHCR_IMAGE@$digest" \
+    --repo "$repo" \
+    --signer-workflow "$repo/.github/workflows/llama-runtime.yml" \
+    --source-ref "$1" \
+    --source-digest "$SOURCE_SHA" \
+    --deny-self-hosted-runners
+}
+if ! verify_provenance refs/heads/main; then
+  tag_ref="refs/tags/$to_tag"
+  if [[ "$(git -C "$root" rev-parse --verify "${tag_ref}^{commit}")" != "$SOURCE_SHA" ]]; then
+    echo "llama-runtime: TEST image requires provenance from main or its version tag" >&2
+    exit 1
+  fi
+  verify_provenance "$tag_ref"
 fi
 
 from_tag=${CURRENT_PROD_VERSION:-}
@@ -53,11 +65,11 @@ if [[ -n "$from_tag" ]]; then
 fi
 
 for registry_image in "$GHCR_IMAGE" "$ACR_IMAGE"; do
-  docker buildx imagetools create \
+  docker buildx imagetools create --prefer-index=false \
     -t "$registry_image:prod" \
     -t "$registry_image:latest" \
-    "$source_ref"
-  docker buildx imagetools create -t "$registry_image:$to_tag" "$source_ref"
+    -t "$registry_image:$to_tag" \
+    "$registry_image@$digest"
 done
 
 verify_same_digest "$digest" \

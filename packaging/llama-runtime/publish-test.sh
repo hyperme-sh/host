@@ -37,6 +37,12 @@ verify_immutable_images() {
   verify_same_digest "$1" "$GHCR_IMAGE:$record" "$ACR_IMAGE:$record"
 }
 
+report_digest() {
+  if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    printf 'digest=%s\n' "$1" >> "$GITHUB_OUTPUT"
+  fi
+}
+
 verify_channels() {
   verify_same_digest "$1" "$GHCR_IMAGE:$VERSION_TAG" "$GHCR_IMAGE:test" \
     "$ACR_IMAGE:$VERSION_TAG" "$ACR_IMAGE:test"
@@ -68,6 +74,7 @@ case "$rerun_class" in
     ;;
   complete)
     verify_immutable_images "$immutable_digest"
+    report_digest "$immutable_digest"
     if verify_channels "$immutable_digest"; then
       echo "published $VERSION_TAG to TEST (ghcr + acr); digest=$immutable_digest (unchanged)"
       exit 0
@@ -168,5 +175,6 @@ cuda_base_digest: $cuda_base_digest"
 fi
 
 publish_channels "$digest"
+report_digest "$digest"
 
 echo "published $VERSION_TAG to TEST (ghcr + acr); digest=$digest"

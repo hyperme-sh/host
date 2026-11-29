@@ -80,12 +80,37 @@ class PublishSourceContract(unittest.TestCase):
         checkout = promote.split("      - name: Checkout main dispatch commit", 1)[1]
         checkout, verify = checkout.split("      - name: Verify main dispatch checkout", 1)
         self.assertIn("ref: ${{ github.sha }}", checkout)
+        self.assertIn("fetch-depth: 0", checkout)
         pre_login = verify.split("      - name: Azure login (prod)", 1)[0]
         self.assertIn('[ "$GITHUB_REF" != refs/heads/main ]', pre_login)
         self.assertIn('[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]', pre_login)
 
 
 class PromotionContract(unittest.TestCase):
+    def test_production_tags_follow_registry_and_signed_source_checks(self):
+        packaging = Path(__file__).resolve().parent
+        script = (packaging / "promote.sh").read_text()
+        checks, writes = script.split('for registry_image in', 1)
+        self.assertIn(
+            'verify_same_digest "$digest" "$GHCR_IMAGE:$record" "$ACR_IMAGE:$record"',
+            checks,
+        )
+        self.assertIn('merge-base --is-ancestor "$SOURCE_SHA" HEAD', checks)
+        self.assertIn('gh attestation verify "oci://$GHCR_IMAGE@$digest"', checks)
+        self.assertIn('--signer-workflow "$repo/.github/workflows/llama-runtime.yml"', checks)
+        self.assertIn('--source-ref "$1"', checks)
+        self.assertIn('--source-digest "$SOURCE_SHA"', checks)
+        self.assertIn('verify_provenance refs/heads/main', checks)
+        self.assertIn('rev-parse --verify "${tag_ref}^{commit}"', checks)
+        self.assertIn('"$registry_image@$digest"', writes)
+
+    def test_test_publish_attests_the_reported_digest(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/llama-runtime.yml").read_text()
+        publisher = workflow.split("  test-publish:", 1)[1].split("  promote:", 1)[0]
+        self.assertIn("attestations: write", publisher)
+        self.assertIn("subject-digest: ${{ steps.publish.outputs.digest }}", publisher)
+
     def test_minor_line_blocks_new_minor(self):
         self.assertFalse(promotion.minor_line_allows("v0.1.9", "v0.2.0"))
 
