@@ -9,6 +9,20 @@ import (
  "testing"
  "time"
 )
+
+func TestCertificationManifestAcceptsRuntimeTag(t *testing.T) {
+	t.Setenv("HYPERMESH_RUNTIME_IMAGE_REPOSITORIES", `["ghcr.io/hyperme-sh/llama-runtime"]`)
+	m := CertificationManifest{
+		SuiteID: "pack-v1", CatalogID: "llama-3.1-8b-q4", ClassID: "agx-large",
+		FileHash: "sha256:" + strings.Repeat("a", 64),
+		ImageDigest: "ghcr.io/hyperme-sh/llama-runtime:test",
+		SourceRef: "unused", SizeBytes: 12,
+		Runtime: "nvidia", Backend: "cuda-jetson", ContextTokens: 4096, FullContext: true, DecodeTokS: 10,
+	}
+	if err := m.Validate(); err != nil {
+		t.Fatal(err)
+	}
+}
 func TestCertificationResponseBinding(t *testing.T){
  for _,kind:=range []string{"pass","nonce","tenant","device","manifest","selling","permit","run-expiry","resume","resume-no-flag","resume-expired"}{
   t.Run(kind,func(t *testing.T){

@@ -33,9 +33,10 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 		wantHash    string // exact image_hash; empty means do not require exact
 		requireHash bool   // passed=true must POST a non-empty image_hash
 		forbidHash  bool   // must not invent a hash
-		wantSell    api.SellState
-		dockerFirst []string // expected docker argv[0] sequence (fake runtime)
-		noDocker    bool
+		wantSell      api.SellState
+		dockerFirst   []string // expected docker argv[0] sequence (fake runtime)
+		dockerPullRef string   // pull argv[1]; empty uses matrixDigest
+		noDocker      bool
 	}
 
 	cases := []row{
@@ -166,10 +167,49 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 				t.Helper()
 				readyLeaseStart(t, a)
 			},
-			wantPass:    true,
-			wantReason:  "lease_start",
-			requireHash: true,
-			dockerFirst: []string{"pull", "run"},
+			wantPass:      true,
+			wantReason:    "lease_start",
+			requireHash:   true,
+			dockerFirst:   []string{"pull", "run"},
+			dockerPullRef: matrixDigest,
+		},
+		{
+			name: "lease_start/approved_runtime_tag",
+			kind: api.KindLeaseStart,
+			job: api.Job{
+				JobID: "m-start-tag", Kind: api.KindLeaseStart, DeviceID: testDevice,
+				LeaseID: "lease-tag", CatalogID: "llama-3.1-8b-q4",
+				ImageDigest: "example.invalid/hypermesh/workload:test",
+				FileHash:    fixtureGGUFHash(), Runtime: "nvidia",
+			},
+			setup: func(t *testing.T, a *Agent) {
+				t.Helper()
+				t.Setenv("HYPERMESH_RUNTIME_IMAGE_REPOSITORIES", `["example.invalid/hypermesh/workload"]`)
+				readyLeaseStart(t, a)
+			},
+			wantPass:      true,
+			wantReason:    "lease_start",
+			requireHash:   true,
+			dockerFirst:   []string{"pull", "run"},
+			dockerPullRef: "example.invalid/hypermesh/workload:test",
+		},
+		{
+			name: "lease_start/unapproved_runtime_tag",
+			kind: api.KindLeaseStart,
+			job: api.Job{
+				JobID: "m-start-badtag", Kind: api.KindLeaseStart, DeviceID: testDevice,
+				LeaseID: "lease-badtag", CatalogID: "llama-3.1-8b-q4",
+				ImageDigest: "example.invalid/other:latest", Runtime: "nvidia",
+			},
+			setup: func(t *testing.T, a *Agent) {
+				t.Helper()
+				t.Setenv("HYPERMESH_RUNTIME_IMAGE_REPOSITORIES", `["example.invalid/hypermesh/workload"]`)
+				readyLeaseStart(t, a)
+			},
+			wantPass:   false,
+			wantReason: "image_digest is outside approved repositories",
+			forbidHash: true,
+			noDocker:   true,
 		},
 		{
 			name: "lease_start/no_tunnel",
@@ -437,7 +477,11 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 				t.Fatalf("must not invoke docker, calls=%v", dockerCalls)
 			}
 			if len(tc.dockerFirst) > 0 {
-				assertDockerLike(t, dockerCalls, tc.dockerFirst, matrixDigest)
+				pullRef := matrixDigest
+				if tc.dockerPullRef != "" {
+					pullRef = tc.dockerPullRef
+				}
+				assertDockerLike(t, dockerCalls, tc.dockerFirst, pullRef)
 			}
 			if strings.Contains(got.Reason, completion) || strings.Contains(got.Reason, "Reply with") {
 				t.Fatalf("probe/completion leaked into reason: %q", got.Reason)

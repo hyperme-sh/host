@@ -1491,6 +1491,8 @@ func leaseStartFailReason(err error) string {
 		return "no image_digest; no soak image"
 	case errors.Is(err, runtime.ErrBareDigest):
 		return "image_digest is not repo@digest"
+	case errors.Is(err, runtime.ErrUnapprovedImage):
+		return "image_digest is outside approved repositories"
 	case errors.Is(err, runtime.ErrNoLeaseID):
 		return "lease_start requires lease_id"
 	case errors.Is(err, runtime.ErrNoCatalogID):

@@ -1524,7 +1524,7 @@ macOS and additional workload operating modes remain deferred as approved.
 ### Completed: pinned certification workload execution (2026-10-01)
 
 Catalog-scoped certification jobs and `compact_cert` jobs now require the plane's
-explicit catalog ID, OCI `repo@sha256`, GGUF `file_hash`, and NVIDIA runtime.
+explicit catalog ID, an approved runtime `repo:tag` or `repo@sha256`, GGUF `file_hash`, and NVIDIA runtime.
 The agent hashes the selected cached/configured model before and after the
 sample, starts that exact image with that catalog alias on loopback, and removes
 the temporary container before accepting a measured result. Existing leases,
@@ -1553,22 +1553,24 @@ runtime correctly. Selling remains a separate controlled owner action.
 
 ### Completed: approved local workload preflight (2026-10-01)
 
-The Linux NVIDIA installer now exposes the digest-locked runner without starting the
+The Linux NVIDIA installer now exposes the tag-selected runner without starting the
 agent or requiring enrollment. This is an operator-facing stage for a **local,
 reviewed model**; authenticated acquisition now has its own reviewed flow in
 [authenticated certification](authenticated-certification.md). It does not replace the public website's eventual guided flow.
 
+Runtime images use registry tags: version tags for releases, `ghcr.io/hyperme-sh/llama-runtime:test` on the TEST channel, and `:prod` or `:latest` after promotion. You may supply `repo@sha256:…` for verification only; the host accepts either shape.
+
 1. Finish the prerequisite plan and place the reviewed GGUF in that plan's
-   models directory. Obtain the model SHA-256 and OCI runtime digest from the
-   reviewed catalog/release metadata. Do not treat a hash from an
-   untrusted download as that reviewed digest.
+   models directory. Obtain the model SHA-256 from reviewed catalog metadata and
+   the runtime tag (or optional digest) from the matching release. Do not treat a
+   hash from an untrusted download as reviewed evidence.
 2. Generate a read-only workload plan (no Docker invocation or download):
 
    ```sh
    hypermesh-host plan-workload \\
      --setup-plan setup-plan.json \\
      --catalog-id CATALOG_ID \\
-     --image-digest 'REGISTRY/IMAGE@sha256:REVIEWED_64_HEX_DIGEST' \\
+     --image-digest 'ghcr.io/hyperme-sh/llama-runtime:test' \\
      --model-file /absolute/reviewed/models/model.gguf \\
      --model-sha256 'sha256:REVIEWED_64_HEX_DIGEST' \\
      --context-tokens 4096 > workload-plan.json
@@ -1583,9 +1585,9 @@ reviewed model**; authenticated acquisition now has its own reviewed flow in
    sudo hypermesh-host workload-status --plan-sha WORKLOAD_PLAN_SHA256
    ```
 
-`--run` authorizes pulling the **pinned runtime image** into Docker and executing
+`--run` authorizes pulling the **selected runtime image tag** into Docker and executing
 the already-present model. The runtime must be anonymously readable or that
-exact digest must already exist locally; this command does not read a user's
+image must already exist locally; this command does not read a user's
 registry credentials. It talks only to the local Docker socket with a private
 client configuration. Docker image layers occupy Docker's storage filesystem;
 model bytes remain on the reviewed models filesystem. This command does not

@@ -59,10 +59,13 @@ func TestChannelPolicyPreservesReferenceAndRejectsForeignRegistry(t *testing.T) 
 	if got, err := ImageRef(ref); err != nil || got != ref {
 		t.Fatalf("roundtrip: %q %v", got, err)
 	}
-	for _, value := range []string{"foreign.test/runtime:test", ref + "\n", "registry.test/runtime"} {
+	for _, value := range []string{"foreign.test/runtime:test", "registry.test/runtime", "registry.test/runtime:test\nbogus"} {
 		if _, err := ImageRef(value); err == nil {
 			t.Fatalf("accepted %q", value)
 		}
+	}
+	if got, err := ImageRef(ref + "\n"); err != nil || got != ref {
+		t.Fatalf("trim trailing whitespace: %q %v", got, err)
 	}
 	for _, policy := range []string{`[]`, `["registry.test/runtime", "bad"]`, `["registry.test/runtime", "registry.test/runtime"]`} {
 		t.Setenv("HYPERMESH_RUNTIME_IMAGE_REPOSITORIES", policy)

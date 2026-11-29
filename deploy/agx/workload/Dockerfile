@@ -1,7 +1,7 @@
 # llama-runtime — GGUF + OpenAI-shaped /v1/chat/completions on :8080
 #
 # JP7 / L4T R39 host — Ubuntu 24.04 + CUDA 13 SBSA (aarch64)
-# Pin a digest in CI after a good on-box build. No repo@digest is set here.
+# CI publishes version tags; on-box builds validate recipe changes only.
 # Do not use JP6 / ubuntu:22.04 / r36.* / l4t-jetpack (gone in 7.x).
 # There is no l4t-jetpack:r39.2.1 image. Do not use whitesscott/l4t-jetpack.
 #

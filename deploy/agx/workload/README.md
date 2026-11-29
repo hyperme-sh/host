@@ -58,7 +58,7 @@ nvcr.io/nvidia/cuda:13.2.1-devel-ubuntu24.04
 
 Runtime alternative if a later recipe only copies a prebuilt binary: `nvcr.io/nvidia/cuda:13.2.1-runtime-ubuntu24.04`. Not this recipe.
 
-That matches JetPack 7.2 host CUDA **13.2.1**, SBSA / aarch64, Ubuntu 24.04. The tag was **registry-listed** (linux/amd64 + linux/arm64) when this recipe was drafted. It is **not** an on-box pull. Treat the FROM as **not yet verified by an on-box build**. No digest is assumed. Do not quote a Hub listing as `ghcr.io/hyperme-sh/llama-runtime` `repo@digest`. Pin a digest in CI only after a good on-box build.
+That matches JetPack 7.2 host CUDA **13.2.1**, SBSA / aarch64, Ubuntu 24.04. The NGC FROM tag was **registry-listed** (linux/amd64 + linux/arm64) when this recipe was drafted. Treat the FROM as **not yet verified by an on-box build** until someone validates it here.
 
 **L4T major MUST match the host (r39).** Orin is **sm_87** (`CMAKE_CUDA_ARCHITECTURES=87`).
 
@@ -70,25 +70,20 @@ Plain `cuda:*-ubuntu24.04` does **not** ship Jetson cuDNN / TensorRT. llama.cpp 
 # On the AGX, after first-boot overlay.
 # Docker 29 Buildx rejects --runtime=nvidia on docker build. Link uses
 # CUDA devel stubs (see Dockerfile). Do not COPY model.gguf. Do not commit it.
-# Tag :llama-v0.5.0 only. :latest is retagged separately, after the
-# control-plane image_digest pin moves to this build.
+# For a local validation build only. Routine TEST hosts use ghcr.io/hyperme-sh/llama-runtime:test from CI.
 sudo docker build --platform linux/arm64 \
   -t ghcr.io/hyperme-sh/llama-runtime:llama-v0.5.0 .
-
-# Pin the sha256 after a good on-box build. Record
-# image_hash or a repo@digest.
-sudo docker image inspect --format '{{.Id}}' ghcr.io/hyperme-sh/llama-runtime:llama-v0.5.0
 ```
 
 ## Field ownership
 
 | Field | Who sets it | Synthesized? |
 |---|---|---|
-| job `image_digest` | control plane (`repo@digest`) | no — empty stays `passed=false` (no soak image; not a running instance). Bare `sha256:hex` fails. |
+| job `image_digest` | control plane (approved `repo:tag`) | no — empty stays `passed=false` (no soak image; not a running instance). Bare `sha256:hex` fails. |
 | result `image_hash` | this box: certification uses the telem/host hash; `lease_start` is sha256 of `HYPERMESH_GGUF_PATH` | no — the host computes it from data on the box; the OCI pin is not echoed. |
 | Certification suite telem hash | this box (`HYPERMESH_IMAGE_HASH`, `/etc/hypermesh/image-hash`, else hash of `/etc/nv_tegra_release` or `/etc/os-release`) | no — this is **not** the catalog `file_hash`. |
 
-`lease_start` still needs `repo@digest` from the control plane. Empty digest stays `passed=false`. Catalog id stays `llama-3.1-8b-q4`.
+`lease_start` accepts an approved `repo:tag` (for example `ghcr.io/hyperme-sh/llama-runtime:test`) or `repo@sha256:…`. Empty `image_digest` stays `passed=false`. An OCI digest is optional verification only, never required to deploy. Catalog id stays `llama-3.1-8b-q4`.
 
 ## GGUF is volume-mounted (not COPY)
 

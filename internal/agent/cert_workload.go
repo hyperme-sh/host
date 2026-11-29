@@ -59,7 +59,7 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 		return fail("certification requires job identity and a supported suite")
 	}
 	if strings.TrimSpace(job.CatalogID) == "" || !validCertificationImage(job.ImageDigest) {
-		return fail("certification requires catalog_id and pinned image_digest")
+		return fail("certification requires catalog_id and runtime image_digest")
 	}
 	pin, err := normalizeModelID(job.FileHash)
 	if err != nil || job.FileHash == "" {

@@ -16,7 +16,7 @@ The Linux amd64 agent also supports the separate [managed Vulkan runtime](#manag
 
 `HSA_OVERRIDE` and `HSA_OVERRIDE_GFX_VERSION` are never set, and the gfx target is never guessed.
 
-Cert still means **Fyber-published hashes**. `image_digest` stays `repo@digest`. This slice does not pull GHCR and does not fabricate a completion.
+Cert still means **reviewed pins**. `image_digest` is an approved `repo:tag` or `repo@sha256`; digest is optional verification only. This slice does not pull GHCR and does not fabricate a completion.
 
 ## How a future ROCm host image enables it
 

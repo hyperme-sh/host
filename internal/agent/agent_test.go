@@ -1827,6 +1827,36 @@ func TestLeaseStartRequiresCatalogAlias(t *testing.T) {
 	}
 }
 
+func TestLeaseStartAcceptsApprovedRuntimeTag(t *testing.T) {
+	t.Setenv("HYPERMESH_RUNTIME_IMAGE_REPOSITORIES", `["example.invalid/hypermesh/workload"]`)
+	const tag = "example.invalid/hypermesh/workload:test"
+	dir := t.TempDir()
+	uptime := filepath.Join(dir, "uptime")
+	_ = os.WriteFile(uptime, []byte("1 1\n"), 0o644)
+	var joined string
+	a := newTestAgent(t, "http://127.0.0.1:9", dir, uptime, "", "")
+	_ = readyLeaseStart(t, a)
+	a.runtime = &runtime.NVIDIA{Run: func(_ context.Context, _ string, args ...string) ([]byte, error) {
+		joined += strings.Join(args, " ") + " "
+		if len(args) > 0 && args[0] == "run" {
+			return []byte("cid-tag\n"), nil
+		}
+		return []byte("ok\n"), nil
+	}}
+	a.leaseReady = func(context.Context, *runtime.Handle) error { return nil }
+	got := a.runJob(context.Background(), api.Job{
+		JobID: "j-tag", Kind: api.KindLeaseStart, DeviceID: testDevice, LeaseID: "lease-tag",
+		CatalogID: "llama-3.1-8b-q4", ImageDigest: tag, FileHash: fixtureGGUFHash(),
+		Runtime: "nvidia", Backend: "cuda-jetson",
+	})
+	if !got.Passed || got.Reason != "lease_start" {
+		t.Fatalf("tag lease_start %+v", got)
+	}
+	if !strings.Contains(joined, "pull "+tag) {
+		t.Fatalf("docker must pull tag ref: %s", joined)
+	}
+}
+
 func TestLeaseStartBareDigestReasonUnchanged(t *testing.T) {
 	dir := t.TempDir()
 	uptime := filepath.Join(dir, "uptime")
