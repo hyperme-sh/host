@@ -1563,7 +1563,7 @@ Runtime images use registry tags: version tags for releases, `ghcr.io/hyperme-sh
 1. Finish the prerequisite plan and place the reviewed GGUF in that plan's
    models directory. Obtain the model SHA-256 from reviewed catalog metadata and
    the runtime tag (or optional digest) from the matching release. Do not treat a
-   hash from an untrusted download as reviewed evidence.
+   hash from an untrusted download as reviewed verification.
 2. Generate a read-only workload plan (no Docker invocation or download):
 
    ```sh

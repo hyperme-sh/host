@@ -54,8 +54,8 @@ func readForumCertificationIdentity(p agentInstallPlan) (registrationJournal, er
 		return journal, err
 	}
 	if journal.State != "registered-inactive" ||
-		validateRegistrationWithPause(journal, p, network.Issuer, network.Dashboard, forumTestProfile.class, true) != nil {
-		return journal, fmt.Errorf("certification requires the current paused TEST registration")
+		validateRegistrationWithPause(journal, p, network.Issuer, network.Dashboard, forumTestProfile.class, false) != nil {
+		return journal, fmt.Errorf("certification requires the current unpaused TEST registration")
 	}
 	return journal, nil
 }
@@ -123,7 +123,7 @@ func scopedCertificationPreflight(ctx context.Context, p certificationPlan, jour
 		}
 		matches, err := agentFileMatches(file.Path, file)
 		if err != nil || !matches {
-			return fmt.Errorf("installed TEST identity or paused service configuration differs")
+			return fmt.Errorf("installed TEST identity or service configuration differs")
 		}
 	}
 	return nil

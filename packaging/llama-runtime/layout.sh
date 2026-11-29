@@ -43,9 +43,9 @@ image_refs() {
   local ghcr_repo=${GHCR_REPOSITORY:-ghcr.io/hyperme-sh/llama-runtime}
   local acr_server=${ACR_LOGIN_SERVER:?set ACR_LOGIN_SERVER}
   local acr_repo=${ACR_IMAGE_REPO:-llama-runtime}
-  GHCR_IMAGE=$ghcr_repo
-  ACR_IMAGE="$acr_server/$acr_repo"
-  VERSION_TAG=$version_tag
+  export GHCR_IMAGE=$ghcr_repo
+  export ACR_IMAGE="$acr_server/$acr_repo"
+  export VERSION_TAG=$version_tag
 }
 
 test_record_tag() {

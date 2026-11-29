@@ -20,17 +20,17 @@ for row in json.load(sys.stdin):
         print(tag)
         break' "$to_tag"
 )
-if [ -z "$record" ]; then
+if [[ -z "$record" ]]; then
   echo "llama-runtime: no test-<sha> record for $to_tag" >&2
   exit 1
 fi
 
 body=$(gh release view "$record" --json body --jq .body)
 SOURCE_SHA=${PROMOTE_SOURCE_SHA:-}
-if [ -z "$SOURCE_SHA" ]; then
+if [[ -z "$SOURCE_SHA" ]]; then
   SOURCE_SHA=$(printf '%s' "$body" | sed -n 's/^source_sha: \([0-9a-f]\{40\}\)$/\1/p')
 fi
-if [ -z "$SOURCE_SHA" ]; then
+if [[ -z "$SOURCE_SHA" ]]; then
   echo "llama-runtime: could not resolve source_sha for promotion" >&2
   exit 1
 fi
@@ -43,7 +43,7 @@ fi
 
 from_tag=${CURRENT_PROD_VERSION:-}
 note_from=${from_tag:-none}
-if [ -n "$from_tag" ]; then
+if [[ -n "$from_tag" ]]; then
   from_tag=$(semver_tag "$from_tag")
   python3 "$root/packaging/llama-runtime/promotion.py" minor-line "$from_tag" "$to_tag"
 fi

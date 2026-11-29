@@ -308,7 +308,13 @@ func loadIsolatedRegistration(path string, p agentInstallPlan, network guidedNet
 	if err != nil {
 		return j, err
 	}
-	return j, validateRegistrationWithPause(j, p, network.Issuer, network.Dashboard, class, false)
+	if err := validateRegistrationWithPause(j, p, network.Issuer, network.Dashboard, class, false); err != nil {
+		if j.Request.PauseSelling {
+			return j, fmt.Errorf("remove the outdated registration journal at %s and run register-agent again (pre-v1: paused journals are not migrated)", path)
+		}
+		return j, err
+	}
+	return j, nil
 }
 
 func checkIsolatedUnitPaths(ctx context.Context, source setupSource, unit string) error {

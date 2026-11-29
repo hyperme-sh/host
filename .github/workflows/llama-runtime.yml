@@ -24,7 +24,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 concurrency:
   group: llama-runtime-publish
@@ -54,7 +53,7 @@ jobs:
 
       - name: Azure login (test)
         # azure/login v3.1.0
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92da0dfaf60723
+        uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc
         with:
           client-id: ${{ vars.HYPERMESH_HOST_RELEASE_TEST_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
@@ -116,7 +115,7 @@ jobs:
 
       - name: Azure login (prod)
         # azure/login v3.1.0
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92da0dfaf60723
+        uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc
         with:
           client-id: ${{ vars.HYPERMESH_HOST_RELEASE_PROD_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}

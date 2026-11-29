@@ -9,9 +9,9 @@ source "$root/packaging/llama-runtime/layout.sh"
 
 ref=${GITHUB_REF:-$(git -C "$root" symbolic-ref -q HEAD || echo "refs/heads/main")}
 version_tag=$(version_for_ref "$root" "$ref")
-if [ "$ref" != refs/heads/main ] && [ -f "$root/packaging/llama-runtime/VERSION" ]; then
+if [[ "$ref" != refs/heads/main ]] && [[ -f "$root/packaging/llama-runtime/VERSION" ]]; then
   want=$(semver_tag "$(tr -d '[:space:]' < "$root/packaging/llama-runtime/VERSION")")
-  if [ "$want" != "$version_tag" ]; then
+  if [[ "$want" != "$version_tag" ]]; then
     echo "llama-runtime: tag $version_tag disagrees with VERSION ($want)" >&2
     exit 1
   fi
@@ -39,7 +39,7 @@ verify_same_digest "$digest" \
   "$ACR_IMAGE:$VERSION_TAG" "$ACR_IMAGE:test"
 
 record=$(test_record_tag)
-if [ "${GITHUB_ACTIONS:-}" = true ] && command -v gh >/dev/null; then
+if [[ "${GITHUB_ACTIONS:-}" == true ]] && command -v gh >/dev/null; then
   gh release view "$record" >/dev/null 2>&1 ||
     gh release create "$record" --prerelease --title "llama-runtime TEST $SOURCE_SHA" \
       --notes "version: $VERSION_TAG
