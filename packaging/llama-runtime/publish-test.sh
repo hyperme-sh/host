@@ -59,8 +59,28 @@ dockerfile="$root/deploy/agx/workload/Dockerfile"
 context="$root/deploy/agx/workload"
 platform=linux/arm64
 
+llama_cpp_ref=$(tr -d '[:space:]' < "$root/packaging/llama-runtime/LLAMA_CPP_REF")
+mapfile -t _upstream_kv < <(
+  python3 "$root/packaging/llama-runtime/upstream_verify.py" publish-preamble "$root" "$platform"
+)
+llama_cpp_commit=""
+cuda_base_image=""
+cuda_base_digest=""
+for kv in "${_upstream_kv[@]}"; do
+  key=${kv%%=*}
+  value=${kv#*=}
+  case "$key" in
+    llama_cpp_commit) llama_cpp_commit=$value ;;
+    cuda_base_image) cuda_base_image=$value ;;
+    cuda_base_digest) cuda_base_digest=$value ;;
+  esac
+done
+echo "llama-runtime: llama.cpp ${llama_cpp_ref} at ${llama_cpp_commit} (verified)"
+echo "llama-runtime: cuda base ${cuda_base_image} (provenance digest ${cuda_base_digest})"
+
 docker buildx build --platform "$platform" \
   -f "$dockerfile" \
+  --build-arg "LLAMA_CPP_REF=${llama_cpp_ref}" \
   -t "$GHCR_IMAGE:$VERSION_TAG" \
   --push \
   "$context"
@@ -115,7 +135,11 @@ if command -v gh >/dev/null; then
       --title "llama-runtime TEST $SOURCE_SHA" \
       --notes "version: $VERSION_TAG
 source_sha: $SOURCE_SHA
-digest: $digest"
+digest: $digest
+llama_cpp_ref: $llama_cpp_ref
+llama_cpp_commit: $llama_cpp_commit
+cuda_base_image: $cuda_base_image
+cuda_base_digest: $cuda_base_digest"
   fi
 fi
 

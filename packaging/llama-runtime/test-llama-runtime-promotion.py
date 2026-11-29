@@ -16,6 +16,36 @@ find_spec = importlib.util.spec_from_file_location(
 find_test_record = importlib.util.module_from_spec(find_spec)
 find_spec.loader.exec_module(find_test_record)
 
+upstream_spec = importlib.util.spec_from_file_location(
+    "upstream_verify", Path(__file__).with_name("upstream_verify.py")
+)
+upstream_verify = importlib.util.module_from_spec(upstream_spec)
+upstream_spec.loader.exec_module(upstream_verify)
+
+
+class LlamaCommitVerify(unittest.TestCase):
+    def test_matching_commit_passes(self):
+        sha = "a" * 40
+        upstream_verify.assert_llama_commit_matches(sha, sha.upper())
+
+    def test_mismatch_fails(self):
+        documented = "a" * 40
+        actual = "b" * 40
+        with self.assertRaises(SystemExit) as ctx:
+            upstream_verify.assert_llama_commit_matches(actual, documented)
+        self.assertEqual(ctx.exception.code, 1)
+
+    def test_dockerfile_base_must_stay_tag_based(self):
+        text = "FROM nvcr.io/nvidia/cuda:13.2.1-devel-ubuntu24.04\n"
+        self.assertEqual(
+            upstream_verify.parse_dockerfile_base_image(text),
+            "nvcr.io/nvidia/cuda:13.2.1-devel-ubuntu24.04",
+        )
+        with self.assertRaises(SystemExit):
+            upstream_verify.parse_dockerfile_base_image(
+                "FROM nvcr.io/nvidia/cuda:13.2.1-devel-ubuntu24.04@sha256:deadbeef\n"
+            )
+
 
 class PromotionContract(unittest.TestCase):
     def test_minor_line_blocks_new_minor(self):

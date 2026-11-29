@@ -4,7 +4,7 @@ Images are built for `linux/arm64` and published to `ghcr.io/hyperme-sh/llama-ru
 
 ## TEST (`publish-test.sh`)
 
-Triggered from `main` or a `v*` tag via `.github/workflows/llama-runtime.yml`. Pushes the version tag from `VERSION` (or the git tag) plus `:test` to both registries. Each build also gets an immutable `test-<sha>` image tag on GHCR and ACR so a later push that reuses the same version number cannot replace the digest you already recorded. A matching `test-<sha>` GitHub prerelease stores the version, source commit, and digest.
+Triggered from `main` or a `v*` tag via `.github/workflows/llama-runtime.yml`. Pushes the version tag from `VERSION` (or the git tag) plus `:test` to both registries. Before build, `upstream_verify.py` clones the `LLAMA_CPP_REF` tag and checks it matches `LLAMA_CPP_COMMIT`, and records the tag-based CUDA `FROM` image digest as provenance in the TEST release (digest changes do not fail the build). Each build also gets an immutable `test-<sha>` image tag on GHCR and ACR so a later push that reuses the same version number cannot replace the digest you already recorded. A matching `test-<sha>` GitHub prerelease stores the version, source commit, and digest.
 
 ## Production (`promote.sh`)
 
