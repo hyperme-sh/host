@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - main
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
     paths:
       - deploy/agx/workload/**
       - deploy/seeed-j4012/workload/**
@@ -11,13 +13,14 @@ on:
       - .github/workflows/llama-runtime.yml
   workflow_dispatch:
     inputs:
-      channel:
-        description: Publish channel
-        type: choice
-        options:
-          - test
-          - prod
-        default: test
+      promote_version:
+        description: vX.Y.Z already on TEST (retag to prod/latest only; no rebuild)
+        type: string
+        default: ""
+      current_prod_version:
+        description: Current prod vX.Y.Z (minor-line check); leave empty for first prod
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -28,35 +31,129 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish:
-    name: publish
-    runs-on: ${{ github.ref == 'refs/heads/main' && '["self-hosted","linux","arm64","debrunner"]' || '["ubuntu-24.04"]' }}
+  test-publish:
+    name: test publish
+    if: github.event_name != 'workflow_dispatch' || inputs.promote_version == ''
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
     steps:
+      - name: Azure config dir
+        run: echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/az" >> "$GITHUB_ENV"
+
       - name: Checkout
+        # actions/checkout v7.0.1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
 
-      - name: Select channel
+      - name: Set up Docker Buildx
+        # docker/setup-buildx-action v3.11.0
+        uses: docker/setup-buildx-action@18ce135bb5112fa8ce4ed6c17ab05699d7f3a5e0
+
+      - name: Azure login (test)
+        # azure/login v3.1.0
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92da0dfaf60723
+        with:
+          client-id: ${{ vars.HYPERMESH_HOST_RELEASE_TEST_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+
+      - name: Log in to ACR
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
         run: |
           set -euo pipefail
-          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
-            channel="${{ inputs.channel }}"
-          else
-            channel=test
-          fi
-          echo "channel=$channel" >> "$GITHUB_ENV"
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@7c778a62a4fa2c4409dbaad7fc92da0dfaf60723
+          : "${ACR_NAME:?Missing repository variable ACR_NAME}"
+          token=$(az acr login --name "$ACR_NAME" --expose-token --output tsv --query accessToken)
+          echo "::add-mask::$token"
+          echo "CR_PAT=$token" >> "$GITHUB_ENV"
 
       - name: Log in to GHCR
-        uses: docker/login-action@5e21d27307d2578b7612aaacd60fd52f9ee488d
+        # docker/login-action v3.6.0
+        uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish image
+      - name: Log in to ACR docker
         env:
-          CR_PAT: ${{ secrets.GITHUB_TOKEN }}
-        run: bash packaging/llama-runtime/publish.sh "$channel"
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+        run: |
+          set -euo pipefail
+          : "${ACR_LOGIN_SERVER:?Missing repository variable ACR_LOGIN_SERVER}"
+          printf '%s' "$CR_PAT" | docker login "$ACR_LOGIN_SERVER" -u 00000000-0000-0000-0000-000000000000 --password-stdin
+
+      - name: Publish TEST (build + version + :test)
+        env:
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash packaging/llama-runtime/publish-test.sh
+
+  promote:
+    name: promote
+    if: github.event_name == 'workflow_dispatch' && inputs.promote_version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - name: Azure config dir
+        run: echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/az" >> "$GITHUB_ENV"
+
+      - name: Checkout
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up Docker Buildx
+        # docker/setup-buildx-action v3.11.0
+        uses: docker/setup-buildx-action@18ce135bb5112fa8ce4ed6c17ab05699d7f3a5e0
+
+      - name: Azure login (prod)
+        # azure/login v3.1.0
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92da0dfaf60723
+        with:
+          client-id: ${{ vars.HYPERMESH_HOST_RELEASE_PROD_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+
+      - name: Log in to ACR
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+        run: |
+          set -euo pipefail
+          : "${ACR_NAME:?Missing repository variable ACR_NAME}"
+          token=$(az acr login --name "$ACR_NAME" --expose-token --output tsv --query accessToken)
+          echo "::add-mask::$token"
+          echo "CR_PAT=$token" >> "$GITHUB_ENV"
+
+      - name: Log in to GHCR
+        # docker/login-action v3.6.0
+        uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to ACR docker
+        env:
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+        run: |
+          set -euo pipefail
+          : "${ACR_LOGIN_SERVER:?Missing repository variable ACR_LOGIN_SERVER}"
+          printf '%s' "$CR_PAT" | docker login "$ACR_LOGIN_SERVER" -u 00000000-0000-0000-0000-000000000000 --password-stdin
+
+      - name: Promote existing TEST image (no rebuild)
+        env:
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+          PROMOTE_VERSION: ${{ inputs.promote_version }}
+          CURRENT_PROD_VERSION: ${{ inputs.current_prod_version }}
+          PROMOTION_TRIGGER: ${{ github.actor }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash packaging/llama-runtime/promote.sh

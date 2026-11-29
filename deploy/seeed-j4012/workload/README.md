@@ -27,17 +27,7 @@ sudo docker build --runtime=nvidia -t ghcr.io/hyperme-sh/llama-runtime .
 sudo docker image inspect --format '{{.Id}}' ghcr.io/hyperme-sh/llama-runtime
 ```
 
-`lease_start` accepts an approved `repo:tag` or `repo@sha256:…`. **Empty `image_digest` fails lease_start only** (`passed=false`, no running instance). Bare `sha256:hex` fails. The host never generates a registry reference.
-
-Catalog id stays `llama-3.1-8b-q4`. Suite stays `thin-v1`.
-
-## Field ownership
-
-| Field | Who sets it | Synthesized? |
-|---|---|---|
-| job `image_digest` | control plane (`repo:tag` or `repo@sha256`) | no |
-| result `image_hash` | this box (telem/host, or started handle GGUF hash) | no — host-certification pass needs it non-empty |
-| heartbeat `loaded_model_hash` | this box (running lease runtime ref) | no — omitempty if no handle |
+Runtime `image_digest`, field ownership, and catalog id: [AGX workload README](../../agx/workload/README.md#field-ownership) (routine TEST hosts use `ghcr.io/hyperme-sh/llama-runtime:test` from CI). Suite stays `thin-v1`.
 
 ## What it serves
 

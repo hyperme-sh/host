@@ -36,7 +36,7 @@ The entrypoint stays the same (`llama-server -m /models/model.gguf --host 0.0.0.
 
 The entrypoint does not forward CMD args (`"$@"`). Use env, not extra argv.
 
-CI publishes `ghcr.io/hyperme-sh/llama-runtime` from this Dockerfile (see `.github/workflows/llama-runtime.yml`). Every build gets a version tag; `main` also moves `:test`. `:prod` and `:latest` move only on weekly promotion per [staged prod promotion](https://github.com/hyperme-sh/hypermesh-docs/blob/main/deployment/staged-prod-promotion.md). You can still rebuild on the AGX when validating a recipe change before CI picks it up.
+CI publishes `ghcr.io/hyperme-sh/llama-runtime` and the matching `ACR_LOGIN_SERVER` image from this Dockerfile (see `.github/workflows/llama-runtime.yml` and `packaging/llama-runtime/VERSION`). `main` and `v*` tags publish the version tag plus `:test` only. Production `:prod`/`:latest` are retags of that TEST image (no rebuild) via manual or weekly promotion per [staged prod promotion](https://github.com/hyperme-sh/hypermesh-docs/blob/main/deployment/staged-prod-promotion.md). You can still rebuild on the AGX when validating a recipe change before CI picks it up.
 
 ## Build this on the AGX
 

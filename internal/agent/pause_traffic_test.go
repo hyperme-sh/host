@@ -13,6 +13,19 @@ import (
 	"github.com/FyberLabs/hypermesh-host/internal/runtime"
 )
 
+func assertOwnerSellPauseOK(t *testing.T, a *Agent) {
+	t.Helper()
+	resp := ownerDoAuth(t, a, http.MethodPost, "/v0/sell_pause", ownerSellPauseRequest{})
+	defer resp.Body.Close()
+	var out ownerSellPauseResponse
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusOK || !out.Passed || out.SellState != api.SellPaused {
+		t.Fatalf("owner pause failed: HTTP %d, %+v", resp.StatusCode, out)
+	}
+}
+
 func TestPauseCutsOffIssuedLeaseTraffic(t *testing.T) {
 	for _, name := range []string{"ordinary", "self-use"} {
 		t.Run(name, func(t *testing.T) {
@@ -65,27 +78,7 @@ func TestPauseCutsOffIssuedLeaseTraffic(t *testing.T) {
 				t.Fatalf("pre-pause traffic failed: %q, %v", reply, err)
 			}
 
-			if name == "self-use" {
-				resp := ownerDoAuth(t, a, http.MethodPost, "/v0/sell_pause", ownerSellPauseRequest{})
-				defer resp.Body.Close()
-				var out ownerSellPauseResponse
-				if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-					t.Fatal(err)
-				}
-				if resp.StatusCode != http.StatusOK || !out.Passed || out.SellState != api.SellPaused {
-					t.Fatalf("owner pause failed: HTTP %d, %+v", resp.StatusCode, out)
-				}
-			} else {
-				resp := ownerDoAuth(t, a, http.MethodPost, "/v0/sell_pause", ownerSellPauseRequest{})
-				defer resp.Body.Close()
-				var out ownerSellPauseResponse
-				if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-					t.Fatal(err)
-				}
-				if resp.StatusCode != http.StatusOK || !out.Passed || out.SellState != api.SellPaused {
-					t.Fatalf("owner pause failed: HTTP %d, %+v", resp.StatusCode, out)
-				}
-			}
+			assertOwnerSellPauseOK(t, a)
 			if _, err := conn.Read(reply); err != io.EOF {
 				t.Fatalf("pause did not close the in-flight connection: %v", err)
 			}

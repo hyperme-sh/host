@@ -18,6 +18,9 @@ import (
 // matrixDigest is a fake repo@digest. Not GHCR. Not invented at POST time.
 const matrixDigest = "example.invalid/hypermesh/workload@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
+const matrixApprovedWorkloadRepos = `["example.invalid/hypermesh/workload"]`
+const matrixApprovedWorkloadTag = "example.invalid/hypermesh/workload:test"
+
 // TestJobKindFailPassMatrix is the README fail/pass table for
 // lab soak, instance_check, lease_start, lease_stop, and sell_pause.
 // Existing *_test.go coverage stays; this file is the single matrix.
@@ -179,19 +182,19 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			job: api.Job{
 				JobID: "m-start-tag", Kind: api.KindLeaseStart, DeviceID: testDevice,
 				LeaseID: "lease-tag", CatalogID: "llama-3.1-8b-q4",
-				ImageDigest: "example.invalid/hypermesh/workload:test",
+				ImageDigest: matrixApprovedWorkloadTag,
 				FileHash:    fixtureGGUFHash(), Runtime: "nvidia",
 			},
 			setup: func(t *testing.T, a *Agent) {
 				t.Helper()
-				t.Setenv("HYPERMESH_RUNTIME_IMAGE_REPOSITORIES", `["example.invalid/hypermesh/workload"]`)
+				t.Setenv("HYPERMESH_RUNTIME_IMAGE_REPOSITORIES", matrixApprovedWorkloadRepos)
 				readyLeaseStart(t, a)
 			},
 			wantPass:      true,
 			wantReason:    "lease_start",
 			requireHash:   true,
 			dockerFirst:   []string{"pull", "run"},
-			dockerPullRef: "example.invalid/hypermesh/workload:test",
+			dockerPullRef: matrixApprovedWorkloadTag,
 		},
 		{
 			name: "lease_start/unapproved_runtime_tag",
@@ -203,7 +206,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			},
 			setup: func(t *testing.T, a *Agent) {
 				t.Helper()
-				t.Setenv("HYPERMESH_RUNTIME_IMAGE_REPOSITORIES", `["example.invalid/hypermesh/workload"]`)
+				t.Setenv("HYPERMESH_RUNTIME_IMAGE_REPOSITORIES", matrixApprovedWorkloadRepos)
 				readyLeaseStart(t, a)
 			},
 			wantPass:   false,
