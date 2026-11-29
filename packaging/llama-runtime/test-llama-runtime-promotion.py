@@ -103,6 +103,11 @@ class UpstreamVerifyAbort(unittest.TestCase):
             upstream_verify.require_upstream_verify_success(1, "")
         self.assertEqual(ctx.exception.code, 1)
 
+    def test_upstream_exit_code_propagates(self):
+        with self.assertRaises(SystemExit) as ctx:
+            upstream_verify.require_upstream_verify_success(2, "")
+        self.assertEqual(ctx.exception.code, 2)
+
     def test_upstream_empty_preamble_aborts(self):
         with self.assertRaises(SystemExit):
             upstream_verify.parse_preamble_env("llama_cpp_ref=v0.5.0\n")

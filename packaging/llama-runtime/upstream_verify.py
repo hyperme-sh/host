@@ -208,7 +208,7 @@ def parse_preamble_env(output: str) -> dict[str, str]:
 def require_upstream_verify_success(exit_code: int, output: str) -> dict[str, str]:
     if exit_code != 0:
         print("llama-runtime: upstream verification failed", file=sys.stderr)
-        raise SystemExit(exit_code if exit_code != 0 else 1)
+        raise SystemExit(exit_code)
     return parse_preamble_env(output)
 
 
