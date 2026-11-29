@@ -51,7 +51,7 @@ ARG CUDA_HOME=/usr/local/cuda
 ENV PATH="${CUDA_HOME}/bin:${PATH}"
 ENV LD_LIBRARY_PATH="${CUDA_HOME}/lib64:/usr/local/lib:${LD_LIBRARY_PATH:-}"
 
-# AGX Orin is SM 8.7. Override LLAMA_CPP_REF if you need a different llama.cpp tag.
+# AGX Orin is SM 8.7. Override both source arguments together for a different tag.
 # Pin v0.5.0 (latest stable ggml-org/llama.cpp release, 2026-09-23; tag
 # commit 7fe450e19305b828c199d602c23a8337aaa1f03b). Previous pin b4689
 # (90e4dba, 2025-02-11) predates streamed tool calls: llama-server returned
@@ -61,6 +61,7 @@ ENV LD_LIBRARY_PATH="${CUDA_HOME}/lib64:/usr/local/lib:${LD_LIBRARY_PATH:-}"
 # landed in ggml-org/llama.cpp#12379 (merge f5cd27b, 2025-05-25).
 # In v0.5.0 --jinja is ON by default (LLAMA_ARG_JINJA env still honoured).
 ARG LLAMA_CPP_REF=v0.5.0
+ARG LLAMA_CPP_COMMIT=7fe450e19305b828c199d602c23a8337aaa1f03b
 WORKDIR /src
 # llama.cpp v0.5.0 defaults BUILD_SHARED_LIBS=ON. CMAKE_LIBRARY_OUTPUT_DIRECTORY
 # is build/bin (same dir as llama-server). cmake --install of the whole
@@ -93,6 +94,7 @@ WORKDIR /src
 # — runtime --runtime=nvidia provides the real driver.
 RUN ln -sf "${CUDA_HOME}/lib64/stubs/libcuda.so" "${CUDA_HOME}/lib64/stubs/libcuda.so.1" \
     && git clone --depth 1 --branch "${LLAMA_CPP_REF}" https://github.com/ggml-org/llama.cpp.git \
+    && test "$(git -C llama.cpp rev-parse HEAD)" = "${LLAMA_CPP_COMMIT}" \
     && cmake -S llama.cpp -B build \
         -DGGML_CUDA=ON \
         -DCMAKE_CUDA_ARCHITECTURES=87 \

@@ -105,7 +105,7 @@ sudo docker run --runtime=nvidia --platform linux/arm64 \
   --log-driver none --ulimit core=0 \
   --cap-drop ALL --security-opt no-new-privileges:true \
   -v "$HOME"/hypermesh/workload/model.gguf:/models/model.gguf:ro \
-  ghcr.io/hyperme-sh/llama-runtime
+  ghcr.io/hyperme-sh/llama-runtime:test
 ```
 
 ## What it serves

@@ -21,10 +21,10 @@ The AGX recipe in `deploy/agx/workload/` is the JP7 starting point (Ubuntu 24.04
 # Place the GGUF next to the Dockerfile as model.gguf (not committed).
 ls -l model.gguf
 
-sudo docker build --runtime=nvidia -t ghcr.io/hyperme-sh/llama-runtime .
+sudo docker build --platform linux/arm64 -t llama-runtime:local .
 
-# Push your on-box build only when validating a recipe change; routine TEST hosts use :test from CI.
-sudo docker image inspect --format '{{.Id}}' ghcr.io/hyperme-sh/llama-runtime
+# Inspect the local build. Routine TEST hosts use the :test tag published by CI.
+sudo docker image inspect --format '{{.Id}}' llama-runtime:local
 ```
 
 Runtime `image_digest`, field ownership, and catalog id: [AGX workload README](../../agx/workload/README.md#field-ownership) (routine TEST hosts use `ghcr.io/hyperme-sh/llama-runtime:test` from CI). Suite stays `thin-v1`.

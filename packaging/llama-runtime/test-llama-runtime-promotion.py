@@ -52,6 +52,37 @@ class LlamaCommitVerify(unittest.TestCase):
             )
 
 
+class PublishSourceContract(unittest.TestCase):
+    def test_build_uses_the_verified_llama_commit(self):
+        packaging = Path(__file__).resolve().parent
+        root = packaging.parent.parent
+        dockerfile = (root / "deploy/agx/workload/Dockerfile").read_text()
+        publish = (packaging / "publish-test.sh").read_text()
+        self.assertIn('--build-arg "LLAMA_CPP_COMMIT=${llama_cpp_commit}"', publish)
+        self.assertIn(
+            f"ARG LLAMA_CPP_COMMIT={(packaging / 'LLAMA_CPP_COMMIT').read_text().strip()}",
+            dockerfile.splitlines(),
+        )
+        clone = dockerfile.index('git clone --depth 1 --branch "${LLAMA_CPP_REF}"')
+        verify = dockerfile.index('&& test "$(git -C llama.cpp rev-parse HEAD)" = "${LLAMA_CPP_COMMIT}"')
+        compile_source = dockerfile.index("&& cmake -S llama.cpp")
+        self.assertLess(clone, verify)
+        self.assertLess(verify, compile_source)
+
+    def test_promotion_uses_main_before_registry_credentials(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/llama-runtime.yml").read_text()
+        promote = workflow.split("\n  promote:\n", 1)[1]
+        condition = promote.split("    if: >-", 1)[1].split("    runs-on:", 1)[0]
+        self.assertIn("github.ref == 'refs/heads/main' &&", condition)
+        checkout = promote.split("      - name: Checkout main dispatch commit", 1)[1]
+        checkout, verify = checkout.split("      - name: Verify main dispatch checkout", 1)
+        self.assertIn("ref: ${{ github.sha }}", checkout)
+        pre_login = verify.split("      - name: Azure login (prod)", 1)[0]
+        self.assertIn('[ "$GITHUB_REF" != refs/heads/main ]', pre_login)
+        self.assertIn('[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]', pre_login)
+
+
 class PromotionContract(unittest.TestCase):
     def test_minor_line_blocks_new_minor(self):
         self.assertFalse(promotion.minor_line_allows("v0.1.9", "v0.2.0"))

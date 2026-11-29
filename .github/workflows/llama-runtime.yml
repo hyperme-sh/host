@@ -36,7 +36,11 @@ concurrency:
 jobs:
   test-publish:
     name: test publish
-    if: github.event_name != 'workflow_dispatch' || inputs.promote_version == ''
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.ref == 'refs/heads/main' &&
+        (github.event_name == 'push' ||
+          (github.event_name == 'workflow_dispatch' && inputs.promote_version == '')))
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     permissions:
@@ -113,7 +117,10 @@ jobs:
 
   promote:
     name: promote
-    if: github.event_name == 'workflow_dispatch' && inputs.promote_version != ''
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.promote_version != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
@@ -124,9 +131,20 @@ jobs:
       - name: Azure config dir
         run: echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/az" >> "$GITHUB_ENV"
 
-      - name: Checkout
+      - name: Checkout main dispatch commit
         # actions/checkout v7.0.1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify main dispatch checkout
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "llama-runtime: promotion requires the main dispatch commit" >&2
+            exit 1
+          fi
 
       - name: Set up Docker Buildx
         # docker/setup-buildx-action v3.11.0

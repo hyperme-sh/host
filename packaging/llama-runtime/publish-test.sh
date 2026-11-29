@@ -87,6 +87,7 @@ echo "llama-runtime: cuda base ${cuda_base_image} (provenance digest ${cuda_base
 
 docker buildx build --platform "$platform" \
   -f "$dockerfile" \
+  --build-arg "LLAMA_CPP_COMMIT=${llama_cpp_commit}" \
   --build-arg "LLAMA_CPP_REF=${llama_cpp_ref}" \
   -t "$GHCR_IMAGE:$VERSION_TAG" \
   --push \
