@@ -236,7 +236,7 @@ class PublishChannelContract(unittest.TestCase):
         self.assertEqual(shell_paths, workflow_paths)
         self.assertLess(advance.index('sign-image.sh" test "$version_tag"'), moving_write)
         sign = (packaging / "sign-image.sh").read_text()
-        self.assertLess(sign.index('--detach-sign "$proof_dir/$asset"'), sign.index('gh release upload "$record" "$proof_dir/$asset.sig"'))
+        self.assertLess(sign.index('--detach-sign "$proof_dir/signed-input"'), sign.index('gh release upload "$record" "$proof_dir/$asset.sig"'))
         self.assertIn("prod) asset=llama-runtime-prod-image.json", sign)
         self.assertIn('--label "org.opencontainers.image.revision=$SOURCE_SHA"', publisher)
         self.assertNotIn('-t "$GHCR_IMAGE:test"', publisher)

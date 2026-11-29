@@ -2,7 +2,10 @@ package runtime
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
 	"reflect"
 	"strings"
 	"testing"
@@ -97,5 +100,46 @@ func TestAllOfficialLlamaTagsRequireVerification(t *testing.T) {
 				t.Fatal("accepted a missing verifier")
 			}
 		})
+	}
+}
+
+type llamaProofTransport func(*http.Request) (*http.Response, error)
+
+func (f llamaProofTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestCurrentLlamaProofSelectsLatestSignedAssetAcrossReleasePages(t *testing.T) {
+	oldSource := strings.Repeat("a", 40)
+	currentSource := strings.Repeat("b", 40)
+	incompleteSource := strings.Repeat("c", 40)
+	data := map[string]any{
+		"1": []any{
+			map[string]any{"tag_name": "test-" + oldSource, "assets": []map[string]any{
+				{"id": 12, "name": llamaProdManifestAsset}, {"id": 13, "name": llamaProdManifestAsset + ".sig"},
+			}},
+			map[string]any{"tag_name": "test-" + incompleteSource, "assets": []map[string]any{
+				{"id": 30, "name": llamaProdManifestAsset},
+			}},
+		},
+		"2": []any{
+			map[string]any{"tag_name": "test-" + currentSource, "assets": []map[string]any{
+				{"id": 20, "name": llamaProdManifestAsset}, {"id": 21, "name": llamaProdManifestAsset + ".sig"},
+			}},
+		},
+	}
+	client := &http.Client{Transport: llamaProofTransport(func(r *http.Request) (*http.Response, error) {
+		page := r.URL.Query().Get("page")
+		body, err := json.Marshal(data[page])
+		if err != nil {
+			return nil, err
+		}
+		resp := &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(string(body)))}
+		if page == "1" {
+			resp.Header.Set("Link", `<https://example.invalid/releases?page=2>; rel="next"`)
+		}
+		return resp, nil
+	})}
+	current, err := currentLlamaProof(context.Background(), client, "https://example.invalid/releases", llamaProdManifestAsset)
+	if err != nil || current.source != currentSource || current.id != 20 {
+		t.Fatalf("incorrect current publication: %+v, %v", current, err)
 	}
 }

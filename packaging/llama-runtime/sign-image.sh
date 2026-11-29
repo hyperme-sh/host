@@ -66,11 +66,22 @@ if [[ -f "$proof_dir/existing/$asset" ]]; then
 else
   gh release upload "$record" "$proof_dir/$asset"
 fi
+# GitHub allocates a new asset ID on upload. Sign it with the manifest to
+# prevent re-uploading an old proof as a new channel publication.
+asset_id=$(gh api "repos/${GITHUB_REPOSITORY:-hyperme-sh/host}/releases/tags/$record" \
+  --jq ".assets[] | select(.name == \"$asset\") | .id")
+if [[ ! "$asset_id" =~ ^[1-9][0-9]*$ ]]; then
+  echo "llama-runtime: GitHub release asset ID is unavailable" >&2
+  exit 1
+fi
+printf 'hypermesh-llama-runtime-v1:%s\n' "$asset_id" > "$proof_dir/signed-input"
+cat "$proof_dir/$asset" >> "$proof_dir/signed-input"
+
 if [[ -f "$proof_dir/existing/$asset.sig" ]]; then
-  gpg --batch --verify "$proof_dir/existing/$asset.sig" "$proof_dir/$asset"
+  gpg --batch --verify "$proof_dir/existing/$asset.sig" "$proof_dir/signed-input"
 else
   gpg --batch --pinentry-mode loopback --passphrase-file "$GNUPGHOME/pass" \
-    --local-user "$signing_fpr" --output "$proof_dir/$asset.sig" --detach-sign "$proof_dir/$asset"
+    --local-user "$signing_fpr" --output "$proof_dir/$asset.sig" --detach-sign "$proof_dir/signed-input"
   gh release upload "$record" "$proof_dir/$asset.sig"
 fi
 wipe_gnupg_home "$GNUPGHOME"
