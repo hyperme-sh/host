@@ -188,6 +188,18 @@ class PublishChannelContract(unittest.TestCase):
         self.assertLess(tail.index('verify_immutable_images "$digest"'), last_step)
         self.assertLess(tail.index('gh release create "$record"'), last_step)
 
+    def test_all_moving_tag_writes_require_the_current_main_source(self):
+        script = Path(__file__).with_name("publish-test.sh").read_text()
+        function = script.split("publish_channels() {", 1)[1].split("\n}", 1)[0]
+        check = function.index("ls-remote --exit-code origin refs/heads/main")
+        skip = function.index("return 0")
+        publish = function.index('docker buildx imagetools create')
+        self.assertLess(check, skip)
+        self.assertLess(skip, publish)
+        self.assertIn('publish_channels "$immutable_digest"', script)
+        self.assertIn('publish_channels "$digest"', script)
+        self.assertEqual(script.count('-t "$image:test"'), 1)
+
 
 class UpstreamVerifyAbort(unittest.TestCase):
     def test_upstream_nonzero_exit_aborts(self):

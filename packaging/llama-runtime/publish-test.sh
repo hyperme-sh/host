@@ -49,12 +49,18 @@ verify_channels() {
 }
 
 publish_channels() {
-  local digest=$1 image
+  local digest=$1 image main_ref
+  main_ref=$(git -C "$root" ls-remote --exit-code origin refs/heads/main)
+  if [[ "${main_ref%%$'\t'*}" != "$SOURCE_SHA" ]]; then
+    echo "llama-runtime: retained historical TEST record $record without moving tags"
+    return 0
+  fi
   for image in "$GHCR_IMAGE" "$ACR_IMAGE"; do
     docker buildx imagetools create --prefer-index=false \
       -t "$image:$VERSION_TAG" -t "$image:test" "$image@$digest"
   done
   verify_channels "$digest"
+  echo "published $VERSION_TAG to TEST (ghcr + acr); digest=$digest"
 }
 
 immutable_arg=${immutable_digest:-'-'}
@@ -79,13 +85,7 @@ case "$rerun_class" in
       echo "published $VERSION_TAG to TEST (ghcr + acr); digest=$immutable_digest (unchanged)"
       exit 0
     fi
-    main_ref=$(git -C "$root" ls-remote --exit-code origin refs/heads/main)
-    if [[ "${main_ref%%$'\t'*}" != "$SOURCE_SHA" ]]; then
-      echo "llama-runtime: retained historical TEST record $record"
-      exit 0
-    fi
     publish_channels "$immutable_digest"
-    echo "published $VERSION_TAG to TEST (ghcr + acr); digest=$immutable_digest"
     exit 0
     ;;
 esac
@@ -176,5 +176,3 @@ fi
 
 publish_channels "$digest"
 report_digest "$digest"
-
-echo "published $VERSION_TAG to TEST (ghcr + acr); digest=$digest"
