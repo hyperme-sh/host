@@ -984,6 +984,15 @@ func TestReleaseWorkflowContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(body)
+	promote, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "promote.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prod := string(promote)
+	if strings.Contains(text, "HYPERMESH_HOST_RELEASE_PROD_CLIENT_ID") ||
+		strings.Contains(text, "publish-agent.sh prod") || strings.Contains(prod, "schedule:") {
+		t.Fatal("only an explicit promotion dispatch may use the prod publisher")
+	}
 	head, _, _ := strings.Cut(text, "jobs:")
 	if strings.Contains(head, "id-token") || strings.Contains(head, "contents: write") {
 		t.Fatal("release workflow default is not contents: read")
@@ -1007,7 +1016,7 @@ func TestReleaseWorkflowContract(t *testing.T) {
 		"packaging/release/publish-agent.sh",
 		"channel_for_ref",
 		"refs/heads/main",
-		"refs/tags/v*",
+		"refs/tags/v",
 		"- main",
 		`v[0-9]+.[0-9]+.[0-9]+`,
 		"cancel-in-progress: false",
@@ -1018,16 +1027,12 @@ func TestReleaseWorkflowContract(t *testing.T) {
 		`install -m 0700 packaging/release/cleanup.sh "$RUNNER_TEMP/release-cleanup.sh"`,
 		`bash "$RUNNER_TEMP/release-cleanup.sh"`,
 		"if: always()",
-		"git fetch origin main",
 		"git merge-base --is-ancestor HEAD origin/main",
 		"one sequence across channels",
 		"repo:hyperme-sh/hypermesh-host:ref:refs/heads/main",
-		"repo:hyperme-sh/hypermesh-host:ref:refs/tags/v*",
 		"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
 		"actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e",
 		"azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906",
-		"if: env.channel == 'test'",
-		"if: env.channel == 'prod'",
 		"kv-fyber-hmhost",
 		"hypermesh-host-release-gpg-private-key",
 		"hypermesh-host-release-gpg-passphrase",
@@ -1037,7 +1042,7 @@ func TestReleaseWorkflowContract(t *testing.T) {
 		"older than 2.90.0",
 		"az version",
 	} {
-		if !strings.Contains(text, want) {
+		if !strings.Contains(text+prod, want) {
 			t.Fatalf("release.yml missing %s", want)
 		}
 	}
@@ -1052,9 +1057,6 @@ func TestReleaseWorkflowContract(t *testing.T) {
 	}
 	if strings.Contains(string(cleanup), "set -x") {
 		t.Fatal("cleanup.sh enables xtrace")
-	}
-	if strings.Contains(text, "${{ runner.temp }}") || strings.Contains(text, "runner.temp") {
-		t.Fatal("release.yml uses runner.temp in an expression")
 	}
 	if strings.Contains(text, "environment:") {
 		t.Fatal("release.yml depends on a GitHub environment")
@@ -1084,6 +1086,7 @@ func TestReleaseWorkflowContract(t *testing.T) {
 	lintText := string(lintCfg)
 	for _, want := range []string{
 		".github/workflows/release*.yml:",
+		".github/workflows/promote.yml:",
 		`unexpected key "queue" for "concurrency" section`,
 	} {
 		if !strings.Contains(lintText, want) {

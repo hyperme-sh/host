@@ -11,7 +11,44 @@ The test channel tracks `main` and the prod channel tracks tagged releases. Host
 | `test` | Builds of `main`. The commit in `release.json` is the identity. The binary version stays `0.0.0`. | `test/<release-id>/`. release-id is `<build>-<first 12 hex chars of the commit>` (`58-0123456789ab`). The directory is not overwritten. Order is the integer `build`, not the string order of the release-id. |
 | `prod` | Tagged semver `vX.Y.Z`. A newer version installs. An older one does not. | `prod/<X.Y.Z>/`. release-id is the semver with no leading `v`. The directory is not overwritten. The publisher also refuses to move the pointer to a semver or a build number that is not strictly newer. |
 
-One workflow, `.github/workflows/release.yml`, publishes both channels: a push to `main` is `test`, and a tag `vX.Y.Z` is `prod`. It runs `packaging/release/publish-agent.sh`. A GitHub Release is also created so a person can download the files. The agent does not read it. `workflow_dispatch` uses the same ref guard: test only when `github.ref` is `refs/heads/main`, prod only when `github.ref` matches `refs/tags/v*` and that commit is an ancestor of `origin/main`. Any other ref fails before login.
+The `release.yml` workflow moves TEST on a push to `main`. It also supports a
+main dispatch to replay an exact TEST source. Pushing a new `vX.Y.Z` tag from
+main history copies the verified TEST downloads to a versioned GitHub
+prerelease. The automatic publisher also attaches its signed
+`tested-release-manifest.json` to `test-<build>-<short-sha>` and publishes
+the durable record as `test-<full-sha>`.
+
+The `promote.yml` workflow accepts a single `version` input. Dispatch it at the
+same `vX.Y.Z` tag so the existing tag-scoped Azure identity can publish. Infra's
+weekly caller uses that same dispatch. The workflow verifies the tag commit,
+the signed TEST record and its successful CI run, and the prerelease's TEST
+assets before it signs the versioned production package in the existing Host
+update format. It advances `channels/prod.json` and appends a
+`hypermesh-promotion` block to the version's release notes. Hosts continue to
+read the blob channel through the plane and verify the GPG-signed checksums.
+
+To verify a version's TEST downloads, obtain the manifest from the version
+prerelease and verify its signature and the recorded workflow attempt. Compare
+each downloaded `tested-<name>` with the SHA-256 for `<name>` in
+`.channel.artifacts`. Production downloads have their own signed checksums
+because their package metadata and embedded build number are allocated at
+promotion.
+
+```sh
+gh attestation verify tested-release-manifest.json --repo hyperme-sh/host \
+  --signer-workflow hyperme-sh/host/.github/workflows/release.yml \
+  --source-ref refs/heads/main \
+  --source-digest "$(jq -r .workflow.sha tested-release-manifest.json)" \
+  --deny-self-hosted-runners --format json
+```
+
+Match the result's certificate `runInvocationURI` to the exact run and
+attempt in `.workflow`, and confirm that run and the recorded `.ci_run_id`
+and `.ci_run_attempt` succeeded in GitHub Actions. For the live prod pointer,
+use the plane response for the `prod` channel and compare the selected
+version, source commit, and binary digest against `release.json` and
+`checksums.txt` after verifying the signature with the established Host release
+public key. This check leaves the channel moving.
 
 The channel pointer is a different object, outside `test/` and `prod/`:
 
@@ -43,7 +80,7 @@ Binaries are `CGO_ENABLED=0` builds of `./cmd/agent` for `linux/arm64` and `linu
 
 The storage account name and container name are repository variables. This repo does not write them into the workflow or the publish script. Upload uses `az storage blob upload --auth-mode login` after `azure/login` (`allow-no-subscriptions: true`, because the release app has no subscription role). There is no storage account key in the workflow.
 
-Test and prod publish through one concurrency group, `release-publish`, with `cancel-in-progress: false` and `queue: max`. `queue: max` keeps every pending run of that group. actionlint 1.7.12's schema does not list the key, so `.github/actionlint.yaml` ignores that exact error on `.github/workflows/release*.yml`. The publish script also acquires a 60-second lease on the blob `locks/release-publish`, retries while another publisher holds it, and renews the lease until the job exits. That blob is the one write and lease both publishers have outside their channel prefix. `max+1` is computed only after that lease is held. `AZURE_CONFIG_DIR` is set from `$RUNNER_TEMP` in a step (`$GITHUB_ENV`), not in the job `env` block. An always-run step shreds `GNUPGHOME` when that directory is still present, removes it, runs `gpgconf --kill all`, logs `az` out, and removes the Azure config directory. Third-party actions are pinned by commit SHA. Both workflows run on GitHub-hosted `ubuntu-24.04` runners, which include `gpg` and azure-cli 2.90.0. There is no deployment environment on this job. Test publishes only from `refs/heads/main` and logs in with repository variable `HYPERMESH_HOST_RELEASE_TEST_CLIENT_ID`. Prod publishes only from `refs/tags/v*` after `git merge-base --is-ancestor HEAD origin/main` succeeds, and logs in with `HYPERMESH_HOST_RELEASE_PROD_CLIENT_ID`. `AZURE_TENANT_ID` is shared. The OIDC subjects are `repo:hyperme-sh/hypermesh-host:ref:refs/heads/main` for test and `repo:hyperme-sh/hypermesh-host:ref:refs/tags/v*` for prod. The test identity writes `test/`, `channels/test.json`, and `locks/release-publish`. It reads `channels/prod.json` and does not write it. It sets `superseded=true` on older test artifacts. The prod identity writes `prod/`, `channels/prod.json`, and `locks/release-publish`. It reads `channels/test.json` and does not write it. Prod does not delete blobs and does not set blob tags.
+Test and prod publish through one concurrency group, `release-publish`, with `cancel-in-progress: false` and `queue: max`. `queue: max` keeps every pending run of that group. actionlint 1.7.12's schema does not list the key, so `.github/actionlint.yaml` ignores that exact error on the release and promotion workflows. The publish script also acquires a 60-second lease on the blob `locks/release-publish`, retries while another publisher holds it, and renews the lease until the job exits. That blob is the one write and lease both publishers have outside their channel prefix. `max+1` is computed only after that lease is held. `AZURE_CONFIG_DIR` is set from `$RUNNER_TEMP` in a step (`$GITHUB_ENV`), not in the job `env` block. An always-run step shreds `GNUPGHOME` when that directory is still present, removes it, runs `gpgconf --kill all`, logs `az` out, and removes the Azure config directory. Third-party actions are pinned by commit SHA. Main TEST publication uses debrunners. Record signing, tag publication, and promotion use GitHub-hosted `ubuntu-24.04` runners. There is no deployment environment on this job. Test publishes only from `refs/heads/main` and logs in with repository variable `HYPERMESH_HOST_RELEASE_TEST_CLIENT_ID`. Prod publishes only from `refs/tags/v*` after `git merge-base --is-ancestor HEAD origin/main` succeeds, and logs in with `HYPERMESH_HOST_RELEASE_PROD_CLIENT_ID`. `AZURE_TENANT_ID` is shared. The OIDC subjects are `repo:hyperme-sh/hypermesh-host:ref:refs/heads/main` for test and `repo:hyperme-sh/hypermesh-host:ref:refs/tags/v*` for prod. The test identity writes `test/`, `channels/test.json`, and `locks/release-publish`. It reads `channels/prod.json` and does not write it. It sets `superseded=true` on older test artifacts. The prod identity writes `prod/`, `channels/prod.json`, and `locks/release-publish`. It reads `channels/test.json` and does not write it. Prod does not delete blobs and does not set blob tags.
 
 ## What the host calls
 
@@ -198,7 +235,7 @@ On `hyperme-sh/hypermesh-host`, a repo admin sets repository variables. Do not c
 
 The release job's token scopes are `contents: write` (the human GitHub Release) and `id-token: write` (OIDC). `azure/login` reads the client, tenant, and subscription variables and sets `allow-no-subscriptions: true` because that app has no subscription role. The workflow default and CI stay `contents: read`.
 
-The workflow refuses every ref except `refs/heads/main` (test) and `refs/tags/v*` whose commit is an ancestor of `origin/main` (prod). That includes `workflow_dispatch` from any other ref. A tag ruleset so only maintainers can push `v*` lives in infra, not in this repo.
+TEST publication requires `refs/heads/main`. The production dispatch requires the selected tag ref and a commit in `origin/main` history. A tag ruleset so only maintainers can push `v*` lives in infra, not in this repo.
 
 The first real publish needs these six repository variables set: `HYPERMESH_HOST_RELEASE_TEST_CLIENT_ID`, `HYPERMESH_HOST_RELEASE_PROD_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `AZURE_STORAGE_ACCOUNT`, and `AZURE_STORAGE_CONTAINER`.
 

@@ -19,6 +19,7 @@ FILES = [
     ROOT / "packaging/release/layout.sh",
     ROOT / "packaging/release/cleanup.sh",
     ROOT / ".github/workflows/release.yml",
+    ROOT / ".github/workflows/promote.yml",
     ROOT / ".github/workflows/ci.yml",
 ]
 
