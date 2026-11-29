@@ -21,6 +21,10 @@ on:
         description: Current prod vX.Y.Z for minor-line check; omit when no prod release exists yet
         type: string
         default: ""
+      promote_source_sha:
+        description: Source commit sha when multiple TEST records share promote_version
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -153,6 +157,7 @@ jobs:
           ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
           PROMOTE_VERSION: ${{ inputs.promote_version }}
           CURRENT_PROD_VERSION: ${{ inputs.current_prod_version }}
+          PROMOTE_SOURCE_SHA: ${{ inputs.promote_source_sha }}
           PROMOTION_TRIGGER: ${{ github.actor }}
           GH_TOKEN: ${{ github.token }}
         run: bash packaging/llama-runtime/promote.sh

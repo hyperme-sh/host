@@ -33,12 +33,15 @@ docker buildx imagetools create -t "$ACR_IMAGE:$VERSION_TAG" "$GHCR_IMAGE:$VERSI
 docker buildx imagetools create -t "$ACR_IMAGE:test" "$GHCR_IMAGE:$VERSION_TAG"
 
 SOURCE_SHA=${GITHUB_SHA:-$(git -C "$root" rev-parse HEAD)}
-digest=$(image_digest "$GHCR_IMAGE:$VERSION_TAG")
-verify_same_digest "$digest" \
-  "$GHCR_IMAGE:$VERSION_TAG" "$GHCR_IMAGE:test" \
-  "$ACR_IMAGE:$VERSION_TAG" "$ACR_IMAGE:test"
-
 record=$(test_record_tag)
+
+docker buildx imagetools create -t "$GHCR_IMAGE:$record" "$GHCR_IMAGE:$VERSION_TAG"
+docker buildx imagetools create -t "$ACR_IMAGE:$record" "$GHCR_IMAGE:$VERSION_TAG"
+
+digest=$(image_digest "$GHCR_IMAGE:$record")
+verify_same_digest "$digest" \
+  "$GHCR_IMAGE:$VERSION_TAG" "$GHCR_IMAGE:test" "$GHCR_IMAGE:$record" \
+  "$ACR_IMAGE:$VERSION_TAG" "$ACR_IMAGE:test" "$ACR_IMAGE:$record"
 if [[ "${GITHUB_ACTIONS:-}" == true ]] && command -v gh >/dev/null; then
   gh release view "$record" >/dev/null 2>&1 ||
     gh release create "$record" --prerelease --title "llama-runtime TEST $SOURCE_SHA" \

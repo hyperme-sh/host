@@ -9,33 +9,34 @@ source "$root/packaging/llama-runtime/layout.sh"
 to_tag=$(semver_tag "${PROMOTE_VERSION:?set PROMOTE_VERSION}")
 image_refs "$to_tag"
 
+want_sha=${PROMOTE_SOURCE_SHA:-}
 record=$(
-  gh release list --limit 100 --json tagName,body |
-    python3 -c 'import json,sys
-version=sys.argv[1]
-for row in json.load(sys.stdin):
-    tag=row["tagName"]
-    body=row.get("body") or ""
-    if tag.startswith("test-") and f"version: {version}" in body:
-        print(tag)
-        break' "$to_tag"
-)
-if [[ -z "$record" ]]; then
-  echo "llama-runtime: no test-<sha> record for $to_tag" >&2
+  python3 "$root/packaging/llama-runtime/find_test_record.py" "$to_tag" "$want_sha"
+) || {
+  status=$?
+  if [[ $status -eq 2 ]]; then
+    echo "llama-runtime: multiple test-<sha> records for $to_tag; set PROMOTE_SOURCE_SHA" >&2
+  else
+    echo "llama-runtime: no test-<sha> record for $to_tag" >&2
+  fi
   exit 1
-fi
+}
 
 body=$(gh release view "$record" --json body --jq .body)
-SOURCE_SHA=${PROMOTE_SOURCE_SHA:-}
+SOURCE_SHA=${want_sha:-}
 if [[ -z "$SOURCE_SHA" ]]; then
   SOURCE_SHA=$(printf '%s' "$body" | sed -n 's/^source_sha: \([0-9a-f]\{40\}\)$/\1/p')
+fi
+if [[ -z "$SOURCE_SHA" ]]; then
+  SOURCE_SHA=${record#test-}
 fi
 if [[ -z "$SOURCE_SHA" ]]; then
   echo "llama-runtime: could not resolve source_sha for promotion" >&2
   exit 1
 fi
 
-digest=$(image_digest "$GHCR_IMAGE:$to_tag")
+source_ref="$GHCR_IMAGE:$record"
+digest=$(image_digest "$source_ref")
 if ! printf '%s' "$body" | grep -q "$digest"; then
   echo "llama-runtime: TEST record $record does not list digest $digest" >&2
   exit 1
@@ -52,8 +53,8 @@ for registry_image in "$GHCR_IMAGE" "$ACR_IMAGE"; do
   docker buildx imagetools create \
     -t "$registry_image:prod" \
     -t "$registry_image:latest" \
-    "$GHCR_IMAGE:$to_tag"
-  docker buildx imagetools create -t "$registry_image:$to_tag" "$GHCR_IMAGE:$to_tag"
+    "$source_ref"
+  docker buildx imagetools create -t "$registry_image:$to_tag" "$source_ref"
 done
 
 verify_same_digest "$digest" \
