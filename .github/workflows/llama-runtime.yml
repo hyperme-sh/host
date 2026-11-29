@@ -259,6 +259,15 @@ jobs:
           : "${ACR_LOGIN_SERVER:?Missing repository variable ACR_LOGIN_SERVER}"
           printf '%s' "$CR_PAT" | docker login "$ACR_LOGIN_SERVER" -u 00000000-0000-0000-0000-000000000000 --password-stdin
 
+      - name: Azure login (Host signer)
+        # azure/login v3.1.0
+        uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc
+        with:
+          client-id: ${{ vars.HYPERMESH_HOST_RELEASE_TEST_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+
       - name: Promote existing TEST image (no rebuild)
         env:
           ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
@@ -266,5 +275,8 @@ jobs:
           CURRENT_PROD_VERSION: ${{ inputs.current_prod_version }}
           PROMOTE_SOURCE_SHA: ${{ inputs.promote_source_sha }}
           PROMOTION_TRIGGER: ${{ github.actor }}
+          HYPERMESH_RELEASE_KV_NAME: ${{ vars.HYPERMESH_RELEASE_KV_NAME || 'kv-fyber-hmhost' }}
+          HYPERMESH_RELEASE_GPG_KEY_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_KEY_SECRET || 'hypermesh-host-release-gpg-private-key' }}
+          HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET || 'hypermesh-host-release-gpg-passphrase' }}
           GH_TOKEN: ${{ github.token }}
         run: bash packaging/llama-runtime/promote.sh

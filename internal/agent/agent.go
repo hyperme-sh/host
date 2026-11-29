@@ -249,7 +249,7 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 	capture := nativeContainer(cfg)
 	nvidia, hip, cpu := runtime.NewNVIDIA(), runtime.NewHIP(), runtime.NewCPU()
 	nvidia.Capture, hip.Capture, cpu.Capture = capture, capture, capture
-	verifyRuntimeImage := runtime.NewLlamaTestVerifier(cfg.UpdatePubKey, cfg.UpdateFingerprints)
+	verifyRuntimeImage := runtime.NewLlamaImageVerifier(cfg.UpdatePubKey, cfg.UpdateFingerprints)
 	nvidia.VerifyWorkloadImage, hip.VerifyWorkloadImage, cpu.VerifyWorkloadImage = verifyRuntimeImage, verifyRuntimeImage, verifyRuntimeImage
 	return &Agent{
 		installBinary: installBinary,
@@ -1531,7 +1531,7 @@ func (a *Agent) starterFor(path runtime.Path) runtime.Starter {
 	switch path {
 	case runtime.VulkanContainer:
 		starter := runtime.NewVulkan()
-		starter.VerifyWorkloadImage = runtime.NewLlamaTestVerifier(a.cfg.UpdatePubKey, a.cfg.UpdateFingerprints)
+		starter.VerifyWorkloadImage = runtime.NewLlamaImageVerifier(a.cfg.UpdatePubKey, a.cfg.UpdateFingerprints)
 		return starter
 	case runtime.CPUContainer:
 		if a.cpu != nil {

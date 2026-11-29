@@ -111,12 +111,12 @@ func runLocalWorkloadPreflight(ctx context.Context, r WorkloadPreflight, state s
 	return WorkloadReceipt{Request: r, HostImageHash: res.ImageHash, SampleMS: res.SampleMs, TokensPerSecond: res.DecodeTokS, CleanupComplete: true, ContextFit: res.ContextFit, ThermalC: res.ThermalC}, nil
 }
 
-func verifyInstalledLlamaImage(ctx context.Context, imageID, source string) error {
+func verifyInstalledLlamaImage(ctx context.Context, ref, imageID, source string) error {
 	key, fingerprints, err := installedRuntimeTrust(DefaultEnvFile)
 	if err != nil {
 		return err
 	}
-	return runtime.NewLlamaTestVerifier(key, fingerprints)(ctx, imageID, source)
+	return runtime.NewLlamaImageVerifier(key, fingerprints)(ctx, ref, imageID, source)
 }
 
 func installedRuntimeTrust(path string) (string, []string, error) {

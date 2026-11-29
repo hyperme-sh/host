@@ -48,8 +48,8 @@ func TestLlamaTestStartsOnlyTheVerifiedContainer(t *testing.T) {
 					return nil, nil
 				}
 			}
-			verify := func(_ context.Context, gotID, gotSource string) error {
-				if gotID != imageID || gotSource != source || len(calls) != 3 {
+			verify := func(_ context.Context, gotRef, gotID, gotSource string) error {
+				if gotRef != llamaTestImage || gotID != imageID || gotSource != source || len(calls) != 3 {
 					t.Fatalf("verification used the wrong subject or ran out of order: %q %q %v", gotID, gotSource, calls)
 				}
 				return tc.verifyErr
@@ -69,14 +69,32 @@ func TestLlamaManifestBindsChannelSourceAndActualImage(t *testing.T) {
 		name, manifest string
 		ok             bool
 	}{
-		{"matching", `{"schema":1,"channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"source","image_id":"selected"}`, true},
-		{"other channel", `{"schema":1,"channel":"ghcr.io/hyperme-sh/llama-runtime:prod","source_sha":"source","image_id":"selected"}`, false},
-		{"other source", `{"schema":1,"channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"old","image_id":"selected"}`, false},
-		{"other image", `{"schema":1,"channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"source","image_id":"modified"}`, false},
+		{"matching", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"source","image_id":"selected"}`, true},
+		{"other channel", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:prod","source_sha":"source","image_id":"selected"}`, false},
+		{"other version", `{"schema":1,"version":"v0.1.1","channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"source","image_id":"selected"}`, false},
+		{"other source", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"old","image_id":"selected"}`, false},
+		{"other image", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"source","image_id":"modified"}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			if err := matchLlamaManifest([]byte(tc.manifest), "selected", "source"); (err == nil) != tc.ok {
+			if err := matchLlamaManifest([]byte(tc.manifest), "test", "v0.1.0", "selected", "source"); (err == nil) != tc.ok {
 				t.Fatalf("unexpected binding result: %v", err)
+			}
+		})
+	}
+}
+
+func TestAllOfficialLlamaTagsRequireVerification(t *testing.T) {
+	for _, ref := range []string{
+		llamaTestImage, llamaRepository + ":prod", llamaRepository + ":latest", llamaRepository + ":v0.1.0",
+		"registry.example.azurecr.io/llama-runtime:prod",
+	} {
+		t.Run(ref, func(t *testing.T) {
+			raw := func(context.Context, ...string) ([]byte, error) {
+				t.Fatal("ran the container without a verifier")
+				return nil, nil
+			}
+			if _, err := llamaWorkloadRunner(ref, raw, nil)(context.Background(), "run", "-d", ref); err == nil {
+				t.Fatal("accepted a missing verifier")
 			}
 		})
 	}

@@ -187,8 +187,8 @@ func TestSustainedCertificationAcceptsApprovedRuntimeTag(t *testing.T) {
 	source := strings.Repeat("d", 40)
 	baseRun := a.runtime.Run
 	inspectionCount := 0
-	a.runtime.VerifyWorkloadImage = func(_ context.Context, gotID, gotSource string) error {
-		if gotID != imageID || gotSource != source {
+	a.runtime.VerifyWorkloadImage = func(_ context.Context, gotRef, gotID, gotSource string) error {
+		if gotRef != job.ImageDigest || gotID != imageID || gotSource != source {
 			t.Fatalf("verified unexpected image or source: %q %q", gotID, gotSource)
 		}
 		return nil

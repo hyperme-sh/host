@@ -16,37 +16,71 @@ import (
 	"github.com/FyberLabs/hypermesh-host/internal/update"
 )
 
-const llamaTestImage = "ghcr.io/hyperme-sh/llama-runtime:test"
+const llamaRepository = "ghcr.io/hyperme-sh/llama-runtime"
+const llamaTestImage = llamaRepository + ":test"
 const llamaTestRelease = "https://github.com/hyperme-sh/host/releases/download/test-"
 const llamaManifestAsset = "llama-runtime-image.json"
+const llamaProdManifestAsset = "llama-runtime-prod-image.json"
 
 var fullContainerID = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var fullSourceRevision = regexp.MustCompile(`^[a-f0-9]{40}$`)
+var llamaVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
-type WorkloadImageVerifier func(ctx context.Context, imageID, source string) error
+type WorkloadImageVerifier func(ctx context.Context, ref, imageID, source string) error
 
-// NewLlamaTestVerifier uses the same independently installed trust as Host updates.
-func NewLlamaTestVerifier(keyPath string, fingerprints []string) WorkloadImageVerifier {
+// NewLlamaImageVerifier uses the same independently installed trust as Host updates.
+func NewLlamaImageVerifier(keyPath string, fingerprints []string) WorkloadImageVerifier {
 	client := &http.Client{Timeout: 15 * time.Second}
-	return func(ctx context.Context, imageID, source string) error {
+	return func(ctx context.Context, ref, imageID, source string) error {
+		tag, ok := llamaChannelTag(ref)
+		if !ok || !fullSourceRevision.MatchString(source) || !containerImageID.MatchString(imageID) {
+			return errors.New("invalid llama runtime identity")
+		}
 		key, err := os.ReadFile(keyPath)
 		if err != nil || len(fingerprints) == 0 {
 			return errors.New("llama runtime signing trust is unavailable")
 		}
-		base := llamaTestRelease + source + "/" + llamaManifestAsset
-		manifest, err := fetchLlamaProof(ctx, client, base)
-		if err != nil {
-			return err
+		switch {
+		case tag == "test":
+			return verifyLlamaProof(ctx, client, key, fingerprints, llamaManifestAsset, "test", tag, imageID, source)
+		case tag == "prod" || tag == "latest":
+			return verifyLlamaProof(ctx, client, key, fingerprints, llamaProdManifestAsset, "prod", tag, imageID, source)
+		case llamaVersion.MatchString(tag):
+			if err := verifyLlamaProof(ctx, client, key, fingerprints, llamaManifestAsset, "test", tag, imageID, source); err == nil {
+				return nil
+			}
+			return verifyLlamaProof(ctx, client, key, fingerprints, llamaProdManifestAsset, "prod", tag, imageID, source)
+		default:
+			return errors.New("llama runtime tag is not an official channel or version")
 		}
-		signature, err := fetchLlamaProof(ctx, client, base+".sig")
-		if err != nil {
-			return err
-		}
-		if err := update.GPGVerify(manifest, signature, key, fingerprints); err != nil {
-			return fmt.Errorf("llama runtime signature rejected: %w", err)
-		}
-		return matchLlamaManifest(manifest, imageID, source)
 	}
+}
+
+func llamaChannelTag(ref string) (string, bool) {
+	repository, tag, ok := strings.Cut(ref, ":")
+	if !ok || strings.Contains(ref, "@") {
+		return "", false
+	}
+	registry := strings.TrimSuffix(repository, "/llama-runtime")
+	return tag, repository == llamaRepository ||
+		(registry != repository && strings.HasSuffix(registry, ".azurecr.io"))
+}
+
+func verifyLlamaProof(ctx context.Context, client *http.Client, key []byte, fingerprints []string,
+	asset, channel, tag, imageID, source string) error {
+	base := llamaTestRelease + source + "/" + asset
+	manifest, err := fetchLlamaProof(ctx, client, base)
+	if err != nil {
+		return err
+	}
+	signature, err := fetchLlamaProof(ctx, client, base+".sig")
+	if err != nil {
+		return err
+	}
+	if err := update.GPGVerify(manifest, signature, key, fingerprints); err != nil {
+		return fmt.Errorf("llama runtime signature rejected: %w", err)
+	}
+	return matchLlamaManifest(manifest, channel, tag, imageID, source)
 }
 
 func fetchLlamaProof(ctx context.Context, client *http.Client, url string) ([]byte, error) {
@@ -70,7 +104,7 @@ func fetchLlamaProof(ctx context.Context, client *http.Client, url string) ([]by
 	return data, nil
 }
 
-func matchLlamaManifest(raw []byte, imageID, source string) error {
+func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error {
 	var manifest struct {
 		Schema  int    `json:"schema"`
 		Channel string `json:"channel"`
@@ -78,7 +112,8 @@ func matchLlamaManifest(raw []byte, imageID, source string) error {
 		ImageID string `json:"image_id"`
 	}
 	if json.Unmarshal(raw, &manifest) != nil || manifest.Schema != 1 ||
-		manifest.Channel != llamaTestImage || manifest.Source != source || manifest.ImageID != imageID {
+		manifest.Channel != llamaRepository+":"+channel || manifest.Source != source || manifest.ImageID != imageID ||
+		!llamaVersion.MatchString(manifest.Version) || (llamaVersion.MatchString(tag) && manifest.Version != tag) {
 		return errors.New("signed llama runtime manifest does not match the created container")
 	}
 	return nil
@@ -87,7 +122,7 @@ func matchLlamaManifest(raw []byte, imageID, source string) error {
 // llamaWorkloadRunner creates the tagged container without executing it, then
 // verifies the exact image Docker selected before starting that container by ID.
 func llamaWorkloadRunner(ref string, run DockerRunner, verify WorkloadImageVerifier) DockerRunner {
-	if ref != llamaTestImage {
+	if _, ok := llamaChannelTag(ref); !ok {
 		return run
 	}
 	return func(ctx context.Context, args ...string) ([]byte, error) {
@@ -129,7 +164,7 @@ func llamaWorkloadRunner(ref string, run DockerRunner, verify WorkloadImageVerif
 		if err != nil || !fullSourceRevision.MatchString(source) {
 			return nil, errors.New("llama runtime source label unavailable")
 		}
-		if err := verify(ctx, imageID, source); err != nil {
+		if err := verify(ctx, ref, imageID, source); err != nil {
 			return nil, err
 		}
 		if out, err := run(ctx, "start", id); err != nil {

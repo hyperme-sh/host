@@ -109,6 +109,7 @@ class PromotionContract(unittest.TestCase):
         self.assertIn('--commit "$SOURCE_SHA" --status success', checks)
         self.assertIn('runtime_inputs_current "$root" "$SOURCE_SHA"', checks)
         self.assertIn('verify_same_digest "$digest" "$GHCR_IMAGE:test" "$ACR_IMAGE:test"', checks)
+        self.assertIn('sign-image.sh" prod "$to_tag" "$SOURCE_SHA" "$digest"', checks)
         self.assertIn('"$registry_image@$digest"', writes)
 
     def test_test_publish_attests_the_reported_digest(self):
@@ -233,8 +234,10 @@ class PublishChannelContract(unittest.TestCase):
         push_filters = workflow.split("    paths:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
         workflow_paths = [line.strip().removeprefix("- ").removesuffix("/**") for line in push_filters.splitlines()]
         self.assertEqual(shell_paths, workflow_paths)
-        self.assertLess(advance.index('--detach-sign "$proof_dir/$asset"'), moving_write)
-        self.assertLess(advance.index('gh release upload "$record" "$proof_dir/$asset.sig"'), moving_write)
+        self.assertLess(advance.index('sign-image.sh" test "$version_tag"'), moving_write)
+        sign = (packaging / "sign-image.sh").read_text()
+        self.assertLess(sign.index('--detach-sign "$proof_dir/$asset"'), sign.index('gh release upload "$record" "$proof_dir/$asset.sig"'))
+        self.assertIn("prod) asset=llama-runtime-prod-image.json", sign)
         self.assertIn('--label "org.opencontainers.image.revision=$SOURCE_SHA"', publisher)
         self.assertNotIn('-t "$GHCR_IMAGE:test"', publisher)
         self.assertLess(workflow.index("Attest the fresh TEST image"), workflow.index("Record the signed GHCR TEST image"))
