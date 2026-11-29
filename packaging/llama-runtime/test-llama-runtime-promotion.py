@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
+import base64
 import importlib.util
 import json
 import os
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -258,6 +260,34 @@ class PublishChannelContract(unittest.TestCase):
             self.assertNotIn("ACR_", (packaging / script).read_text())
         copy = (packaging / "mirror-test.sh").read_text()
         self.assertLess(copy.index('"$GHCR_IMAGE:test"'), copy.index('-t "$ACR_IMAGE:test"'))
+
+    def test_signed_pointer_update_compares_the_snapshot_it_will_replace(self):
+        def envelope(asset_id):
+            payload = json.dumps({"channel": "test", "source_sha": "a" * 40, "asset_id": asset_id})
+            return json.dumps({"payload": base64.b64encode(payload.encode()).decode(), "signature": "c2ln"})
+
+        layout = Path(__file__).with_name("layout.sh").resolve()
+        runner = '''
+set -euo pipefail
+source "$1"
+gh() { cat; }
+check_runtime_pointer test "$2"
+'''
+        with tempfile.TemporaryDirectory() as directory:
+            pointer = Path(directory) / "pointer.json"
+            pointer.write_text(envelope(20))
+            for asset_id, expected in [(19, True), (20, True), (21, False)]:
+                with self.subTest(asset_id=asset_id):
+                    snapshot = json.dumps({
+                        "sha": "previous-blob",
+                        "content": base64.b64encode(envelope(asset_id).encode()).decode(),
+                    })
+                    result = subprocess.run(
+                        ["bash", "-c", runner, "test", str(layout), str(pointer)],
+                        input=snapshot, text=True, capture_output=True, check=False,
+                    )
+                    self.assertEqual(result.returncode == 0, expected, result.stderr)
+                    self.assertEqual(result.stdout.strip(), "previous-blob" if expected else "")
 
 
 class UpstreamVerifyAbort(unittest.TestCase):

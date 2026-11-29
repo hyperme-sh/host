@@ -124,25 +124,32 @@ verify_test_attestation() {
 runtime_pointer_branch=llama-runtime-channels
 
 check_runtime_pointer() {
-  local channel=$1 pointer=$2 repo=${GITHUB_REPOSITORY:-hyperme-sh/host} current
-  current=$(gh api -H 'Accept: application/vnd.github.raw+json' \
-    "repos/$repo/contents/runtime-channels/$channel.json?ref=$runtime_pointer_branch" 2>/dev/null || true)
-  if [[ -n "$current" ]] && ! jq -e --slurpfile wanted "$pointer" \
-    '.asset_id < $wanted[0].asset_id or . == $wanted[0]' <<<"$current" >/dev/null; then
+  local channel=$1 pointer=$2 repo=${GITHUB_REPOSITORY:-hyperme-sh/host} current published wanted
+  if ! current=$(gh api "repos/$repo/contents/runtime-channels/$channel.json?ref=$runtime_pointer_branch" 2>&1); then
+    if [[ "$current" == *"(HTTP 404)"* ]]; then
+      return 0
+    fi
+    echo "$current" >&2
+    return 1
+  fi
+  published=$(jq -er '.content' <<<"$current" | base64 -d | jq -er '.payload' | base64 -d) || return 1
+  wanted=$(jq -er '.payload' "$pointer" | base64 -d) || return 1
+  if ! jq -e --arg channel "$channel" --argjson wanted "$wanted" \
+    '.channel == $channel and (.asset_id < $wanted.asset_id or . == $wanted)' <<<"$published" >/dev/null; then
     echo "llama-runtime: current channel pointer would move backwards" >&2
     return 1
   fi
+  jq -er '.sha' <<<"$current"
 }
 
 publish_runtime_pointer() {
   local channel=$1 pointer=$2 repo=${GITHUB_REPOSITORY:-hyperme-sh/host} location current_sha content
-  check_runtime_pointer "$channel" "$pointer"
   if ! gh api "repos/$repo/git/ref/heads/$runtime_pointer_branch" >/dev/null 2>&1; then
     gh api --method POST "repos/$repo/git/refs" -f "ref=refs/heads/$runtime_pointer_branch" \
       -f "sha=${GITHUB_SHA:?}" --silent
   fi
   location="repos/$repo/contents/runtime-channels/$channel.json"
-  current_sha=$(gh api "$location?ref=$runtime_pointer_branch" --jq .sha 2>/dev/null || true)
+  current_sha=$(check_runtime_pointer "$channel" "$pointer")
   content=$(base64 -w0 "$pointer")
   jq -n --arg channel "$channel" --arg branch "$runtime_pointer_branch" \
     --arg content "$content" --arg sha "$current_sha" \

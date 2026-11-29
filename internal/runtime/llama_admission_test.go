@@ -6,7 +6,10 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -109,19 +112,73 @@ func (f llamaProofTransport) RoundTrip(r *http.Request) (*http.Response, error) 
 
 func TestCurrentLlamaProofUsesOnlyTheDirectChannelPointer(t *testing.T) {
 	source := strings.Repeat("b", 40)
+	payload := []byte(`{"channel":"prod","source_sha":"` + source + `","asset_id":20}` + "\n")
+	signature := []byte("valid signature")
 	client := &http.Client{Transport: llamaProofTransport(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path != "/runtime-channels/prod.json" || r.URL.Query().Get("ref") != llamaPointerBranch ||
 			r.Header.Get("Accept") != "application/vnd.github.raw+json" || r.Header.Get("Cache-Control") != "no-cache" {
 			t.Fatalf("unexpected publication lookup: %s %v", r.URL, r.Header)
 		}
-		body, err := json.Marshal(map[string]any{"source_sha": source, "asset_id": 20})
+		body, err := json.Marshal(map[string][]byte{"payload": payload, "signature": signature})
 		if err != nil {
 			return nil, err
 		}
 		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(string(body)))}, nil
 	})}
-	current, err := currentLlamaProof(context.Background(), client, "https://example.invalid/runtime-channels", "prod", llamaProdManifestAsset)
+	verify := func(data, gotSignature []byte) error {
+		want := "hypermesh-llama-channel-pointer-v1\n" + string(payload)
+		if string(data) != want || string(gotSignature) != "valid signature" {
+			return errors.New("signature rejected")
+		}
+		return nil
+	}
+	read := func() (llamaProof, error) {
+		return currentLlamaProof(context.Background(), client, "https://example.invalid/runtime-channels", "prod", llamaProdManifestAsset, verify)
+	}
+	current, err := read()
 	if err != nil || current.source != source || current.id != 20 {
 		t.Fatalf("incorrect current publication: %+v, %v", current, err)
+	}
+	signature = []byte("invalid signature")
+	if _, err := read(); err == nil || !strings.Contains(err.Error(), "pointer signature rejected") {
+		t.Fatalf("accepted invalid pointer signature: %v", err)
+	}
+	signature = []byte("valid signature")
+	payload = []byte(strings.Replace(string(payload), `"prod"`, `"test"`, 1))
+	if _, err := read(); err == nil {
+		t.Fatal("accepted a pointer signed for another channel")
+	}
+}
+
+func TestLlamaChannelFloorPersistsAcrossCalls(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("profile locking is supported on Linux and Darwin")
+	}
+	dir := t.TempDir()
+	for _, step := range []struct {
+		channel string
+		id      int64
+		wantOK  bool
+	}{
+		{"prod", 20, true},
+		{"test", 5, true},
+		{"prod", 19, false},
+		{"prod", 20, true},
+		{"prod", 21, true},
+		{"prod", 20, false},
+	} {
+		if err := advanceLlamaChannelFloor(dir, step.channel, step.id); (err == nil) != step.wantOK {
+			t.Fatalf("channel %s, asset %d, want success %t: %v", step.channel, step.id, step.wantOK, err)
+		}
+	}
+	floor := filepath.Join(dir, "llama-runtime-prod.floor")
+	if stored, err := os.ReadFile(floor); err != nil || string(stored) != "21\n" {
+		t.Fatalf("stored floor = %q, %v", stored, err)
+	}
+	if err := os.WriteFile(floor, []byte("invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := advanceLlamaChannelFloor(dir, "prod", 22); err == nil {
+		t.Fatal("accepted an invalid stored floor")
 	}
 }

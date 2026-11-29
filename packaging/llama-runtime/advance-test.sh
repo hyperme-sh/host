@@ -22,7 +22,7 @@ verify_same_digest "$digest" "$GHCR_IMAGE:$record"
 pointer=$(mktemp)
 trap 'rm -f -- "$pointer"' EXIT
 bash "$root/packaging/llama-runtime/sign-image.sh" test "$version_tag" "$SOURCE_SHA" "$digest" "$pointer"
-check_runtime_pointer test "$pointer"
+check_runtime_pointer test "$pointer" >/dev/null
 
 skip_if_superseded "$root" "$SOURCE_SHA"
 docker buildx imagetools create --prefer-index=false \

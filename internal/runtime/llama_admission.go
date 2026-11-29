@@ -8,10 +8,11 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/FyberLabs/hypermesh-host/internal/update"
@@ -25,6 +26,7 @@ const llamaPointerBranch = "llama-runtime-channels"
 const llamaTestRelease = "https://github.com/hyperme-sh/host/releases/download/test-"
 const llamaManifestAsset = "llama-runtime-image.json"
 const llamaProdManifestAsset = "llama-runtime-prod-image.json"
+const llamaPointerSignatureDomain = "hypermesh-llama-channel-pointer-v1\n"
 
 var fullContainerID = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var fullSourceRevision = regexp.MustCompile(`^[a-f0-9]{40}$`)
@@ -47,10 +49,8 @@ type llamaRelease struct {
 }
 
 // NewLlamaImageVerifier uses the same independently installed trust as Host updates.
-func NewLlamaImageVerifier(keyPath string, fingerprints []string) WorkloadImageVerifier {
+func NewLlamaImageVerifier(keyPath string, fingerprints []string, stateDir string) WorkloadImageVerifier {
 	client := &http.Client{Timeout: 15 * time.Second}
-	var mu sync.Mutex
-	highest := make(map[string]int64)
 	return func(ctx context.Context, ref, imageID, source string) error {
 		tag, ok := llamaChannelTag(ref)
 		if !ok || !fullSourceRevision.MatchString(source) || !containerImageID.MatchString(imageID) {
@@ -81,20 +81,19 @@ func NewLlamaImageVerifier(keyPath string, fingerprints []string) WorkloadImageV
 		default:
 			return errors.New("llama runtime tag is not an official channel or version")
 		}
-		current, err := currentLlamaProof(ctx, client, llamaPointerAPI, channel, asset)
+		current, err := currentLlamaProof(ctx, client, llamaPointerAPI, channel, asset, func(payload, signature []byte) error {
+			return update.GPGVerify(payload, signature, key, fingerprints)
+		})
 		if err != nil {
 			return err
 		}
-		mu.Lock()
-		defer mu.Unlock()
-		if current.source != source || current.id < highest[channel] {
+		if current.source != source {
 			return errors.New("llama runtime image does not match the current channel publication")
 		}
 		if err := verifyLlamaProof(ctx, client, key, fingerprints, current, channel, tag, imageID); err != nil {
 			return err
 		}
-		highest[channel] = current.id
-		return nil
+		return advanceLlamaChannelFloor(stateDir, channel, current.id)
 	}
 }
 
@@ -119,20 +118,91 @@ func (r llamaRelease) proof(name string) llamaProof {
 	return llamaProof{source, name, proofID}
 }
 
-// GitHub Git holds the current pointer independently of registry tag writes.
-func currentLlamaProof(ctx context.Context, client *http.Client, base, channel, name string) (llamaProof, error) {
+func currentLlamaProof(ctx context.Context, client *http.Client, base, channel, name string,
+	verify func(payload, signature []byte) error) (llamaProof, error) {
+	var signed struct {
+		Payload   []byte `json:"payload"`
+		Signature []byte `json:"signature"`
+	}
+	url := base + "/" + channel + ".json?ref=" + llamaPointerBranch
+	if err := readLlamaJSON(ctx, client, url, "application/vnd.github.raw+json", &signed); err != nil {
+		return llamaProof{}, err
+	}
+	if len(signed.Payload) == 0 || len(signed.Signature) == 0 {
+		return llamaProof{}, errors.New("llama runtime pointer signature is unavailable")
+	}
+	if err := verify(append([]byte(llamaPointerSignatureDomain), signed.Payload...), signed.Signature); err != nil {
+		return llamaProof{}, fmt.Errorf("llama runtime pointer signature rejected: %w", err)
+	}
 	var pointer struct {
+		Channel string `json:"channel"`
 		Source  string `json:"source_sha"`
 		AssetID int64  `json:"asset_id"`
 	}
-	url := base + "/" + channel + ".json?ref=" + llamaPointerBranch
-	if err := readLlamaJSON(ctx, client, url, "application/vnd.github.raw+json", &pointer); err != nil {
-		return llamaProof{}, err
-	}
-	if !fullSourceRevision.MatchString(pointer.Source) || pointer.AssetID <= 0 {
+	if json.Unmarshal(signed.Payload, &pointer) != nil || pointer.Channel != channel ||
+		!fullSourceRevision.MatchString(pointer.Source) || pointer.AssetID <= 0 {
 		return llamaProof{}, errors.New("invalid current llama runtime pointer")
 	}
 	return llamaProof{pointer.Source, name, pointer.AssetID}, nil
+}
+
+// A moving tag can be advanced by a newer publication across agent restarts.
+// Use a separate lock per channel to serialize readers and writers, including
+// installer preflight and the running agent.
+func advanceLlamaChannelFloor(stateDir, channel string, id int64) error {
+	if !filepath.IsAbs(stateDir) {
+		return errors.New("llama runtime rollback state is unavailable")
+	}
+	path := filepath.Join(stateDir, "llama-runtime-"+channel+".floor")
+	unlock, err := update.LockProfile(path + ".lock")
+	if err != nil {
+		return fmt.Errorf("lock llama runtime rollback state: %w", err)
+	}
+	defer unlock()
+
+	switch raw, err := os.ReadFile(path); {
+	case err == nil:
+		floor, err := strconv.ParseInt(strings.TrimSpace(string(raw)), 10, 64)
+		if err != nil || floor <= 0 {
+			return errors.New("invalid llama runtime rollback state")
+		}
+		if id < floor {
+			return errors.New("llama runtime channel publication would roll back")
+		}
+		if id == floor {
+			return nil
+		}
+	case !errors.Is(err, os.ErrNotExist):
+		return fmt.Errorf("read llama runtime rollback state: %w", err)
+	}
+	return writeLlamaChannelFloor(stateDir, path, id)
+}
+
+func writeLlamaChannelFloor(stateDir, path string, id int64) error {
+	file, err := os.CreateTemp(stateDir, ".llama-runtime-floor-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	defer file.Close()
+	if _, err := fmt.Fprintln(file, id); err != nil {
+		return err
+	}
+	if err := file.Sync(); err != nil {
+		return err
+	}
+	if err := file.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(file.Name(), path); err != nil {
+		return err
+	}
+	dir, err := os.Open(stateDir)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+	return dir.Sync()
 }
 
 func readLlamaJSON(ctx context.Context, client *http.Client, url, accept string, out any) error {

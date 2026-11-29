@@ -85,6 +85,14 @@ else
     --local-user "$signing_fpr" --output "$proof_dir/$asset.sig" --detach-sign "$proof_dir/signed-input"
   gh release upload "$record" "$proof_dir/$asset.sig"
 fi
-jq -n --arg source "$SOURCE_SHA" --argjson id "$asset_id"   '{source_sha:$source,asset_id:$id}' > "$pointer"
+jq -n --arg channel "$channel" --arg source "$SOURCE_SHA" --argjson id "$asset_id" \
+  '{channel:$channel,source_sha:$source,asset_id:$id}' > "$proof_dir/pointer-payload"
+printf 'hypermesh-llama-channel-pointer-v1\n' > "$proof_dir/signed-pointer"
+cat "$proof_dir/pointer-payload" >> "$proof_dir/signed-pointer"
+gpg --batch --pinentry-mode loopback --passphrase-file "$GNUPGHOME/pass" \
+  --local-user "$signing_fpr" --output "$proof_dir/pointer.sig" --detach-sign "$proof_dir/signed-pointer"
+jq -n --arg payload "$(base64 -w0 "$proof_dir/pointer-payload")" \
+  --arg signature "$(base64 -w0 "$proof_dir/pointer.sig")" \
+  '{payload:$payload,signature:$signature}' > "$pointer"
 wipe_gnupg_home "$GNUPGHOME"
 unset GNUPGHOME

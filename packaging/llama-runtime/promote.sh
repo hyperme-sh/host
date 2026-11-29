@@ -85,7 +85,7 @@ fi
 pointer=$(mktemp)
 trap 'rm -f -- "$pointer"' EXIT
 bash "$root/packaging/llama-runtime/sign-image.sh" prod "$to_tag" "$SOURCE_SHA" "$digest" "$pointer"
-check_runtime_pointer prod "$pointer"
+check_runtime_pointer prod "$pointer" >/dev/null
 
 for registry_image in "$GHCR_IMAGE" "$ACR_IMAGE"; do
   docker buildx imagetools create --prefer-index=false \
