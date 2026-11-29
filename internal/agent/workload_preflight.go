@@ -64,10 +64,17 @@ func ValidateWorkloadPreflight(r WorkloadPreflight) error {
 // client, starting a service, reading a credential or changing enrollment.
 func RunWorkloadPreflight(ctx context.Context, r WorkloadPreflight, state string,
 	run func(context.Context, string, ...string) ([]byte, error)) (WorkloadReceipt, error) {
-	return runLocalWorkloadPreflight(ctx, r, state, run, "")
+	return RunWorkloadPreflightWithTrust(ctx, r, state, DefaultEnvFile, run)
 }
+
+// RunWorkloadPreflightWithTrust uses the selected installation's key configuration.
+func RunWorkloadPreflightWithTrust(ctx context.Context, r WorkloadPreflight, state, trustEnv string,
+	run func(context.Context, string, ...string) ([]byte, error)) (WorkloadReceipt, error) {
+	return runLocalWorkloadPreflight(ctx, r, state, run, "", trustEnv)
+}
+
 func runLocalWorkloadPreflight(ctx context.Context, r WorkloadPreflight, state string,
-	run func(context.Context, string, ...string) ([]byte, error), endpoint string) (WorkloadReceipt, error) {
+	run func(context.Context, string, ...string) ([]byte, error), endpoint, trustEnv string) (WorkloadReceipt, error) {
 	if err := ValidateWorkloadPreflight(r); err != nil {
 		return WorkloadReceipt{}, err
 	}
@@ -88,7 +95,9 @@ func runLocalWorkloadPreflight(ctx context.Context, r WorkloadPreflight, state s
 			LlamaCtxSize: strconv.Itoa(r.ContextTokens), LlamaTimeout: "120", LlamaJinja: "1"},
 		pathb: pathb.Runner{Collector: src},
 		runtime: &runtime.NVIDIA{
-			Docker: "/usr/bin/docker", Run: run, VerifyWorkloadImage: verifyInstalledLlamaImage,
+			Docker: "/usr/bin/docker", Run: run, VerifyWorkloadImage: func(ctx context.Context, ref, imageID, source string) error {
+				return verifyInstalledLlamaImage(ctx, trustEnv, ref, imageID, source)
+			},
 		},
 		log:           slog.New(slog.NewTextHandler(io.Discard, nil)),
 		certModelPath: r.ModelPath, certEndpoint: endpoint,
@@ -111,8 +120,8 @@ func runLocalWorkloadPreflight(ctx context.Context, r WorkloadPreflight, state s
 	return WorkloadReceipt{Request: r, HostImageHash: res.ImageHash, SampleMS: res.SampleMs, TokensPerSecond: res.DecodeTokS, CleanupComplete: true, ContextFit: res.ContextFit, ThermalC: res.ThermalC}, nil
 }
 
-func verifyInstalledLlamaImage(ctx context.Context, ref, imageID, source string) error {
-	key, fingerprints, err := installedRuntimeTrust(DefaultEnvFile)
+func verifyInstalledLlamaImage(ctx context.Context, trustEnv, ref, imageID, source string) error {
+	key, fingerprints, err := installedRuntimeTrust(trustEnv)
 	if err != nil {
 		return err
 	}

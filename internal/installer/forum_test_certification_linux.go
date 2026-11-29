@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/FyberLabs/hypermesh-host/internal/agent"
 	"github.com/FyberLabs/hypermesh-host/internal/hostregistration"
 )
 
@@ -23,6 +24,13 @@ func certificationSetupState(forum bool) string {
 		return forumState + "/installer"
 	}
 	return defaultSetupState
+}
+
+func certificationWorkloadProfile(forum bool) (state, trustEnv string) {
+	if forum {
+		return forumTestProfile.state, filepath.Join(forumTestProfile.config, "agent.env")
+	}
+	return "/var/lib/hypermesh", agent.DefaultEnvFile
 }
 
 func certificationLockState(forum bool) string {

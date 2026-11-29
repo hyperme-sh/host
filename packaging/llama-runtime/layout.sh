@@ -120,3 +120,33 @@ verify_test_attestation() {
     return 1
   fi
 }
+
+runtime_pointer_branch=llama-runtime-channels
+
+check_runtime_pointer() {
+  local channel=$1 pointer=$2 repo=${GITHUB_REPOSITORY:-hyperme-sh/host} current
+  current=$(gh api -H 'Accept: application/vnd.github.raw+json' \
+    "repos/$repo/contents/runtime-channels/$channel.json?ref=$runtime_pointer_branch" 2>/dev/null || true)
+  if [[ -n "$current" ]] && ! jq -e --slurpfile wanted "$pointer" \
+    '.asset_id < $wanted[0].asset_id or . == $wanted[0]' <<<"$current" >/dev/null; then
+    echo "llama-runtime: current channel pointer would move backwards" >&2
+    return 1
+  fi
+}
+
+publish_runtime_pointer() {
+  local channel=$1 pointer=$2 repo=${GITHUB_REPOSITORY:-hyperme-sh/host} location current_sha content
+  check_runtime_pointer "$channel" "$pointer"
+  if ! gh api "repos/$repo/git/ref/heads/$runtime_pointer_branch" >/dev/null 2>&1; then
+    gh api --method POST "repos/$repo/git/refs" -f "ref=refs/heads/$runtime_pointer_branch" \
+      -f "sha=${GITHUB_SHA:?}" --silent
+  fi
+  location="repos/$repo/contents/runtime-channels/$channel.json"
+  current_sha=$(gh api "$location?ref=$runtime_pointer_branch" --jq .sha 2>/dev/null || true)
+  content=$(base64 -w0 "$pointer")
+  jq -n --arg channel "$channel" --arg branch "$runtime_pointer_branch" \
+    --arg content "$content" --arg sha "$current_sha" \
+    '{message:("Advance Llama runtime "+$channel+" pointer"),branch:$branch,content:$content}
+      + (if $sha == "" then {} else {sha:$sha} end)' |
+    gh api --method PUT "$location" --input - --silent
+}

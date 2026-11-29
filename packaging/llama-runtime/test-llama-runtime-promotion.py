@@ -111,6 +111,7 @@ class PromotionContract(unittest.TestCase):
         self.assertIn('verify_same_digest "$digest" "$GHCR_IMAGE:test" "$ACR_IMAGE:test"', checks)
         self.assertIn('sign-image.sh" prod "$to_tag" "$SOURCE_SHA" "$digest"', checks)
         self.assertIn('"$registry_image@$digest"', writes)
+        self.assertLess(writes.index('verify_same_digest "$digest"'), writes.index('publish_runtime_pointer prod "$pointer"'))
 
     def test_test_publish_attests_the_reported_digest(self):
         root = Path(__file__).resolve().parents[2]
@@ -229,6 +230,8 @@ class PublishChannelContract(unittest.TestCase):
         workflow = (packaging.parents[1] / ".github/workflows/llama-runtime.yml").read_text()
         moving_write = advance.index('-t "$GHCR_IMAGE:test"')
         self.assertLess(advance.rindex("\nskip_if_superseded"), moving_write)
+        self.assertGreater(advance.index('publish_runtime_pointer test "$pointer"'), moving_write)
+        self.assertIn('repos/$repo/contents/runtime-channels/$channel.json', layout)
         self.assertIn('diff --quiet "$source_sha" "$main" -- "${runtime_paths[@]}"', layout)
         shell_paths = layout.split("runtime_paths=(\n", 1)[1].split("\n)", 1)[0].split()
         push_filters = workflow.split("    paths:\n", 1)[1].split("  workflow_dispatch:", 1)[0]

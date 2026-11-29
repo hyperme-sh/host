@@ -82,7 +82,10 @@ if [[ -z "$tag_commit" ]]; then
   verify_same_digest "$digest" "$GHCR_IMAGE:test" "$ACR_IMAGE:test"
 fi
 
-bash "$root/packaging/llama-runtime/sign-image.sh" prod "$to_tag" "$SOURCE_SHA" "$digest"
+pointer=$(mktemp)
+trap 'rm -f -- "$pointer"' EXIT
+bash "$root/packaging/llama-runtime/sign-image.sh" prod "$to_tag" "$SOURCE_SHA" "$digest" "$pointer"
+check_runtime_pointer prod "$pointer"
 
 for registry_image in "$GHCR_IMAGE" "$ACR_IMAGE"; do
   docker buildx imagetools create --prefer-index=false \
@@ -95,6 +98,7 @@ done
 verify_same_digest "$digest" \
   "$GHCR_IMAGE:$to_tag" "$GHCR_IMAGE:prod" "$GHCR_IMAGE:latest" \
   "$ACR_IMAGE:$to_tag" "$ACR_IMAGE:prod" "$ACR_IMAGE:latest"
+publish_runtime_pointer prod "$pointer"
 
 trigger=${PROMOTION_TRIGGER:-${GITHUB_ACTOR:-manual}}
 run_url=${GITHUB_SERVER_URL:-https://github.com}/${GITHUB_REPOSITORY:-hyperme-sh/host}/actions/runs/${GITHUB_RUN_ID:-0}

@@ -19,10 +19,14 @@ GHCR_IMAGE=$(ghcr_image)
 record=$(test_record_tag)
 verify_same_digest "$digest" "$GHCR_IMAGE:$record"
 
-bash "$root/packaging/llama-runtime/sign-image.sh" test "$version_tag" "$SOURCE_SHA" "$digest"
+pointer=$(mktemp)
+trap 'rm -f -- "$pointer"' EXIT
+bash "$root/packaging/llama-runtime/sign-image.sh" test "$version_tag" "$SOURCE_SHA" "$digest" "$pointer"
+check_runtime_pointer test "$pointer"
 
 skip_if_superseded "$root" "$SOURCE_SHA"
 docker buildx imagetools create --prefer-index=false \
   -t "$GHCR_IMAGE:$version_tag" -t "$GHCR_IMAGE:test" "$GHCR_IMAGE@$digest"
 verify_same_digest "$digest" "$GHCR_IMAGE:$version_tag" "$GHCR_IMAGE:test"
+publish_runtime_pointer test "$pointer"
 echo "published $version_tag to GHCR TEST; digest=$digest"

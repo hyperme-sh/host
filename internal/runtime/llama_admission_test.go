@@ -107,39 +107,21 @@ type llamaProofTransport func(*http.Request) (*http.Response, error)
 
 func (f llamaProofTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestCurrentLlamaProofSelectsLatestSignedAssetAcrossReleasePages(t *testing.T) {
-	oldSource := strings.Repeat("a", 40)
-	currentSource := strings.Repeat("b", 40)
-	incompleteSource := strings.Repeat("c", 40)
-	data := map[string]any{
-		"1": []any{
-			map[string]any{"tag_name": "test-" + oldSource, "assets": []map[string]any{
-				{"id": 12, "name": llamaProdManifestAsset}, {"id": 13, "name": llamaProdManifestAsset + ".sig"},
-			}},
-			map[string]any{"tag_name": "test-" + incompleteSource, "assets": []map[string]any{
-				{"id": 30, "name": llamaProdManifestAsset},
-			}},
-		},
-		"2": []any{
-			map[string]any{"tag_name": "test-" + currentSource, "assets": []map[string]any{
-				{"id": 20, "name": llamaProdManifestAsset}, {"id": 21, "name": llamaProdManifestAsset + ".sig"},
-			}},
-		},
-	}
+func TestCurrentLlamaProofUsesOnlyTheDirectChannelPointer(t *testing.T) {
+	source := strings.Repeat("b", 40)
 	client := &http.Client{Transport: llamaProofTransport(func(r *http.Request) (*http.Response, error) {
-		page := r.URL.Query().Get("page")
-		body, err := json.Marshal(data[page])
+		if r.URL.Path != "/runtime-channels/prod.json" || r.URL.Query().Get("ref") != llamaPointerBranch ||
+			r.Header.Get("Accept") != "application/vnd.github.raw+json" || r.Header.Get("Cache-Control") != "no-cache" {
+			t.Fatalf("unexpected publication lookup: %s %v", r.URL, r.Header)
+		}
+		body, err := json.Marshal(map[string]any{"source_sha": source, "asset_id": 20})
 		if err != nil {
 			return nil, err
 		}
-		resp := &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(string(body)))}
-		if page == "1" {
-			resp.Header.Set("Link", `<https://example.invalid/releases?page=2>; rel="next"`)
-		}
-		return resp, nil
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(string(body)))}, nil
 	})}
-	current, err := currentLlamaProof(context.Background(), client, "https://example.invalid/releases", llamaProdManifestAsset)
-	if err != nil || current.source != currentSource || current.id != 20 {
+	current, err := currentLlamaProof(context.Background(), client, "https://example.invalid/runtime-channels", "prod", llamaProdManifestAsset)
+	if err != nil || current.source != source || current.id != 20 {
 		t.Fatalf("incorrect current publication: %+v, %v", current, err)
 	}
 }

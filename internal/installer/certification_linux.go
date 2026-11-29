@@ -243,9 +243,8 @@ func runScopedCertificationCommand(ctx context.Context,args []string,out,diagnos
      m:=p.Run.Manifest
      request:=agent.WorkloadPreflight{PlanSHA256:p.SHA256,CatalogID:m.CatalogID,ImageDigest:m.ImageDigest,ModelPath:p.ModelPath,FileHash:m.FileHash,ContextTokens:m.ContextTokens,FullContext:true,SuiteID:m.SuiteID}
      config,err:=os.MkdirTemp(state,".certification-docker-");if err!=nil{return hostregistration.CertificationEvidence{},err};defer os.RemoveAll(config)
-     workloadState:="/var/lib/hypermesh"
-     if forum {workloadState=forumState}
-     receipt,err:=agent.RunWorkloadPreflight(ctx,request,workloadState,func(ctx context.Context,_ string,args ...string)([]byte,error){return workloadDocker(ctx,config,args...)})
+     workloadState,trustEnv:=certificationWorkloadProfile(forum)
+     receipt,err:=agent.RunWorkloadPreflightWithTrust(ctx,request,workloadState,trustEnv,func(ctx context.Context,_ string,args ...string)([]byte,error){return workloadDocker(ctx,config,args...)})
      if err!=nil||receipt.ContextFit==nil||!receipt.ContextFit.ValidFor(m.ContextTokens)||!receipt.CleanupComplete{return hostregistration.CertificationEvidence{},fmt.Errorf("workload evidence incomplete")}
      return hostregistration.CertificationEvidence{HostImageHash:receipt.HostImageHash,FileHash:m.FileHash,ImageDigest:m.ImageDigest,
       SampleMS:receipt.SampleMS,TokensPerSecond:receipt.TokensPerSecond,ThermalC:receipt.ThermalC,

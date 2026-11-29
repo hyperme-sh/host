@@ -12,6 +12,7 @@ channel=${1:?}
 version_tag=${2:?}
 SOURCE_SHA=${3:?}
 digest=${4:?}
+pointer=${5:?}
 if [[ "${GITHUB_REF:?}" != refs/heads/main ||
       ! "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ || ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ||
       ! "$version_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
@@ -84,5 +85,6 @@ else
     --local-user "$signing_fpr" --output "$proof_dir/$asset.sig" --detach-sign "$proof_dir/signed-input"
   gh release upload "$record" "$proof_dir/$asset.sig"
 fi
+jq -n --arg source "$SOURCE_SHA" --argjson id "$asset_id"   '{source_sha:$source,asset_id:$id}' > "$pointer"
 wipe_gnupg_home "$GNUPGHOME"
 unset GNUPGHOME

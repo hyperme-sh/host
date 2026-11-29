@@ -33,7 +33,7 @@ func TestLocalWorkloadPreflightUsesApprovedFileWithoutEnrollment(t *testing.T) {
 		calls = append(calls, strings.Join(args, " "))
 		return []byte("local-preflight"), nil
 	}
-	receipt, err := runLocalWorkloadPreflight(context.Background(), r, state, run, server.URL)
+	receipt, err := runLocalWorkloadPreflight(context.Background(), r, state, run, server.URL, DefaultEnvFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestLocalFullContextFailureStillCleans(t *testing.T) {
 			calls = append(calls, strings.Join(args, " "))
 			return []byte("context-container"), nil
 		}
-		receipt, err := runLocalWorkloadPreflight(context.Background(), r, state, run, server.URL)
+		receipt, err := runLocalWorkloadPreflight(context.Background(), r, state, run, server.URL, DefaultEnvFile)
 		server.Close()
 		if (err == nil) != pass {
 			t.Fatalf("pass=%v receipt=%+v err=%v", pass, receipt, err)

@@ -20,6 +20,8 @@ import (
 const llamaRepository = "ghcr.io/hyperme-sh/llama-runtime"
 const llamaTestImage = llamaRepository + ":test"
 const llamaReleaseAPI = "https://api.github.com/repos/hyperme-sh/host/releases"
+const llamaPointerAPI = "https://api.github.com/repos/hyperme-sh/host/contents/runtime-channels"
+const llamaPointerBranch = "llama-runtime-channels"
 const llamaTestRelease = "https://github.com/hyperme-sh/host/releases/download/test-"
 const llamaManifestAsset = "llama-runtime-image.json"
 const llamaProdManifestAsset = "llama-runtime-prod-image.json"
@@ -60,7 +62,7 @@ func NewLlamaImageVerifier(keyPath string, fingerprints []string) WorkloadImageV
 		}
 		if llamaVersion.MatchString(tag) {
 			var release llamaRelease
-			_, err := readLlamaReleases(ctx, client, llamaReleaseAPI+"/tags/test-"+source, &release)
+			err := readLlamaJSON(ctx, client, llamaReleaseAPI+"/tags/test-"+source, "application/vnd.github+json", &release)
 			if err != nil {
 				return err
 			}
@@ -79,7 +81,7 @@ func NewLlamaImageVerifier(keyPath string, fingerprints []string) WorkloadImageV
 		default:
 			return errors.New("llama runtime tag is not an official channel or version")
 		}
-		current, err := currentLlamaProof(ctx, client, llamaReleaseAPI, asset)
+		current, err := currentLlamaProof(ctx, client, llamaPointerAPI, channel, asset)
 		if err != nil {
 			return err
 		}
@@ -117,51 +119,43 @@ func (r llamaRelease) proof(name string) llamaProof {
 	return llamaProof{source, name, proofID}
 }
 
-// GitHub's release service is independent of container tag writes. Select the
-// most recently attached complete pointer and verify its signed asset identity.
-func currentLlamaProof(ctx context.Context, client *http.Client, base, name string) (llamaProof, error) {
-	var current llamaProof
-	for page := 1; page <= 30; page++ {
-		var releases []llamaRelease
-		next, err := readLlamaReleases(ctx, client, fmt.Sprintf("%s?per_page=100&page=%d", base, page), &releases)
-		if err != nil {
-			return llamaProof{}, err
-		}
-		for _, release := range releases {
-			if proof := release.proof(name); proof.id > current.id {
-				current = proof
-			}
-		}
-		if !next {
-			if current.id == 0 {
-				return llamaProof{}, errors.New("current signed llama runtime publication is unavailable")
-			}
-			return current, nil
-		}
+// GitHub Git holds the current pointer independently of registry tag writes.
+func currentLlamaProof(ctx context.Context, client *http.Client, base, channel, name string) (llamaProof, error) {
+	var pointer struct {
+		Source  string `json:"source_sha"`
+		AssetID int64  `json:"asset_id"`
 	}
-	return llamaProof{}, errors.New("llama runtime release pagination limit exceeded")
+	url := base + "/" + channel + ".json?ref=" + llamaPointerBranch
+	if err := readLlamaJSON(ctx, client, url, "application/vnd.github.raw+json", &pointer); err != nil {
+		return llamaProof{}, err
+	}
+	if !fullSourceRevision.MatchString(pointer.Source) || pointer.AssetID <= 0 {
+		return llamaProof{}, errors.New("invalid current llama runtime pointer")
+	}
+	return llamaProof{pointer.Source, name, pointer.AssetID}, nil
 }
 
-func readLlamaReleases(ctx context.Context, client *http.Client, url string, out any) (bool, error) {
+func readLlamaJSON(ctx context.Context, client *http.Client, url, accept string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return false, err
+		return err
 	}
-	req.Header.Set("Accept", "application/vnd.github+json")
+	req.Header.Set("Accept", accept)
+	req.Header.Set("Cache-Control", "no-cache")
 	resp, err := client.Do(req)
 	if err != nil {
-		return false, fmt.Errorf("read llama runtime publication: %w", err)
+		return fmt.Errorf("read llama runtime publication: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return false, fmt.Errorf("llama runtime release lookup failed (HTTP %d)", resp.StatusCode)
+		return fmt.Errorf("llama runtime publication lookup failed (HTTP %d)", resp.StatusCode)
 	}
-	const maxReleases = 8 << 20
+	const maxReleases = 1 << 20
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxReleases+1))
 	if err != nil || len(raw) > maxReleases || json.Unmarshal(raw, out) != nil {
-		return false, errors.New("invalid llama runtime release response")
+		return errors.New("invalid llama runtime publication response")
 	}
-	return strings.Contains(resp.Header.Get("Link"), `rel="next"`), nil
+	return nil
 }
 
 func llamaChannelTag(ref string) (string, bool) {
