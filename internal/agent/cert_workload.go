@@ -37,8 +37,8 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 	if job.MeasurementProtocol != "" && !sustained {
 		return pathb.Result{Reason: "unsupported measurement protocol"}
 	}
-	if sustained && (job.SuiteID != job.MeasurementProtocol || job.CertificationContextTokens == 0 || !certImagePin.MatchString(job.ImageDigest)) {
-		return pathb.Result{Reason: "sustained certification requires explicit suite, context and immutable runtime"}
+	if sustained && (job.SuiteID != job.MeasurementProtocol || job.CertificationContextTokens == 0 || !validCertificationImage(job.ImageDigest)) {
+		return pathb.Result{Reason: "sustained certification requires explicit suite, context and runtime image"}
 	}
 	if sustained {
 		job.SuiteID = pathb.SuitePackV1

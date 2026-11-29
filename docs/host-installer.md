@@ -2191,7 +2191,7 @@ sudo hypermesh-host install-forum-test --tenant-id TENANT_UUID \
 ```
 
 Sign in with the scoped s3r.ch TEST host owner and approve the request through
-the normal device approval flow. The installer stages a paused enrollment
-and an inactive service. Preserve the private registration journal for retries.
+the normal device approval flow. The installer stages an inactive service without
+pausing selling. Preserve the private registration journal for retries.
 Activate the service after Infra has bound the returned device ID to the
 existing J4012-1 shared capacity slot.

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/FyberLabs/hypermesh-host/internal/api"
+	"github.com/FyberLabs/hypermesh-host/internal/pathb"
 	"github.com/FyberLabs/hypermesh-host/internal/runtime"
 )
 
@@ -171,6 +172,41 @@ func TestCertScoresOnlyExecutedCatalogAndRequiresAcceptance(t *testing.T) {
 		if passed!=(status==200){t.Fatalf("passed=%v status=%d",passed,status)}
 		if (*calls)[len(*calls)-1][0]!="rm"{t.Fatal("cleanup incomplete")}
 	})}
+}
+
+func TestSustainedCertificationAcceptsApprovedRuntimeTag(t *testing.T) {
+	t.Setenv("HYPERMESH_RUNTIME_IMAGE_REPOSITORIES", `["ghcr.io/hyperme-sh/llama-runtime"]`)
+	a, job, _ := certFixture(t, 200)
+	job.Kind = api.KindPathB
+	job.SuiteID = pathb.SustainedDecodeProtocol
+	job.MeasurementProtocol = pathb.SustainedDecodeProtocol
+	job.CertificationContextTokens = 512
+	job.ImageDigest = "ghcr.io/hyperme-sh/llama-runtime:test"
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/props":
+			w.Write([]byte(`{"default_generation_settings":{"n_ctx":512},"total_slots":1}`))
+		case "/tokenize":
+			w.Write([]byte(`{"tokens":[123]}`))
+		case "/completion":
+			var req map[string]any
+			json.NewDecoder(r.Body).Decode(&req)
+			if req["n_predict"] == float64(16) {
+				time.Sleep(2 * time.Millisecond)
+				w.Write([]byte(`{"tokens_evaluated":496,"tokens_predicted":16,"truncated":false,"stop":true,"stop_type":"limit","generation_settings":{"n_ctx":512}}`))
+			} else {
+				w.Write([]byte(`{"tokens_predicted":64,"stop":true,"stop_type":"limit","timings":{"predicted_n":64,"predicted_ms":6400}}`))
+			}
+		default:
+			w.Write([]byte(`{"choices":[{"message":{"content":"ready"}}],"usage":{"completion_tokens":1}}`))
+		}
+	}))
+	defer server.Close()
+	a.certEndpoint = server.URL
+	got := a.runJob(context.Background(), job)
+	if !got.Passed || !got.WorkloadVerified || got.Measurement == nil || got.Measurement.ImageDigest != job.ImageDigest {
+		t.Fatalf("tag-based sustained cert %+v", got)
+	}
 }
 
 func TestCertHashHonorsCancellation(t *testing.T) {

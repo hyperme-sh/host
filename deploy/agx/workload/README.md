@@ -1,8 +1,8 @@
-# hypermesh-test (build on the AGX)
+# llama-runtime (build on the AGX)
 
 OCI wrapper that serves OpenAI-shaped `POST /v1/chat/completions` on `0.0.0.0:8080`. The GGUF is **volume-mounted at run**, not baked into the image (the AGX eMMC cannot store a 4.9G COPY). The host program passes `docker -p <client_address>:8080:8080` on the internal `hypermesh-workload` network (not host network), plus the GGUF bind-mount. That `-p` does not open a host port: Docker does not publish ports for a container whose only network is internal. The agent listens on the WireGuard address and forwards TCP to the container. The customer HTTPS path is `http://<client_address>:8080/v1/chat/completions`.
 
-Target name: **`ghcr.io/fyberlabs/hypermesh-test`**.
+Target name: **`ghcr.io/hyperme-sh/llama-runtime`**.
 
 Catalog id stays **`llama-3.1-8b-q4`**.
 
@@ -26,7 +26,7 @@ The agent listens on the WireGuard address and forwards to the container. It als
 
 `LLAMA_CPP_REF=v0.5.0` (ggml-org/llama.cpp stable release 2026-09-23, commit `7fe450e`). The earlier pin `b4689` (`90e4dba`, 2025-02) answered `stream:true` + `tools` with HTTP 500 `Cannot use tools with stream` and returned empty `tool_call` ids, so editor clients (Cursor, Cline, Continue, Copilot) could not use a lease. Streamed tool-call deltas with generated ids arrived in ggml-org/llama.cpp#12379 (merged 2025-05-25). v0.5.0 also turns `--jinja` on by default.
 
-The entrypoint stays the same (`llama-server -m /models/model.gguf --host 0.0.0.0 --port 8080 --alias hypermesh-test`). llama-server reads `LLAMA_ARG_*` from the environment, so Host can tune a lease with `docker run -e` without changing the image:
+The entrypoint stays the same (`llama-server -m /models/model.gguf --host 0.0.0.0 --port 8080 --alias llama-runtime`). llama-server reads `LLAMA_ARG_*` from the environment, so Host can tune a lease with `docker run -e` without changing the image:
 
 | Env | Effect | v0.5.0 default |
 |---|---|---|
@@ -36,7 +36,7 @@ The entrypoint stays the same (`llama-server -m /models/model.gguf --host 0.0.0.
 
 The entrypoint does not forward CMD args (`"$@"`). Use env, not extra argv.
 
-This does not publish anything by itself. No CI workflow builds `hypermesh-test`. Rebuild on the AGX as described below, push, then pin the new `repo@digest`.
+CI publishes `ghcr.io/hyperme-sh/llama-runtime` from this Dockerfile (see `.github/workflows/llama-runtime.yml`). Every build gets a version tag; `main` also moves `:test`. `:prod` and `:latest` move only on weekly promotion per [staged prod promotion](https://github.com/hyperme-sh/hypermesh-docs/blob/main/deployment/staged-prod-promotion.md). You can still rebuild on the AGX when validating a recipe change before CI picks it up.
 
 ## Build this on the AGX
 
@@ -58,7 +58,7 @@ nvcr.io/nvidia/cuda:13.2.1-devel-ubuntu24.04
 
 Runtime alternative if a later recipe only copies a prebuilt binary: `nvcr.io/nvidia/cuda:13.2.1-runtime-ubuntu24.04`. Not this recipe.
 
-That matches JetPack 7.2 host CUDA **13.2.1**, SBSA / aarch64, Ubuntu 24.04. The tag was **registry-listed** (linux/amd64 + linux/arm64) when this recipe was drafted. It is **not** an on-box pull. Treat the FROM as **not yet verified by an on-box build**. No digest is assumed. Do not quote a Hub listing as `ghcr.io/fyberlabs/hypermesh-test` `repo@digest`. Pin a digest in CI only after a good on-box build.
+That matches JetPack 7.2 host CUDA **13.2.1**, SBSA / aarch64, Ubuntu 24.04. The tag was **registry-listed** (linux/amd64 + linux/arm64) when this recipe was drafted. It is **not** an on-box pull. Treat the FROM as **not yet verified by an on-box build**. No digest is assumed. Do not quote a Hub listing as `ghcr.io/hyperme-sh/llama-runtime` `repo@digest`. Pin a digest in CI only after a good on-box build.
 
 **L4T major MUST match the host (r39).** Orin is **sm_87** (`CMAKE_CUDA_ARCHITECTURES=87`).
 
@@ -73,11 +73,11 @@ Plain `cuda:*-ubuntu24.04` does **not** ship Jetson cuDNN / TensorRT. llama.cpp 
 # Tag :llama-v0.5.0 only. :latest is retagged separately, after the
 # control-plane image_digest pin moves to this build.
 sudo docker build --platform linux/arm64 \
-  -t ghcr.io/fyberlabs/hypermesh-test:llama-v0.5.0 .
+  -t ghcr.io/hyperme-sh/llama-runtime:llama-v0.5.0 .
 
 # Pin the sha256 after a good on-box build. Record
 # image_hash or a repo@digest.
-sudo docker image inspect --format '{{.Id}}' ghcr.io/fyberlabs/hypermesh-test:llama-v0.5.0
+sudo docker image inspect --format '{{.Id}}' ghcr.io/hyperme-sh/llama-runtime:llama-v0.5.0
 ```
 
 ## Field ownership
@@ -110,7 +110,7 @@ sudo docker run --runtime=nvidia --platform linux/arm64 \
   --log-driver none --ulimit core=0 \
   --cap-drop ALL --security-opt no-new-privileges:true \
   -v "$HOME"/hypermesh/workload/model.gguf:/models/model.gguf:ro \
-  ghcr.io/fyberlabs/hypermesh-test
+  ghcr.io/hyperme-sh/llama-runtime
 ```
 
 ## What it serves
@@ -120,4 +120,4 @@ sudo docker run --runtime=nvidia --platform linux/arm64 \
 - GPU path: `--runtime=nvidia` (not x86 `--gpus`)
 - CUDA build target: SM **87** (`CMAKE_CUDA_ARCHITECTURES=87`)
 
-`entrypoint.sh` still checks `/models/model.gguf` and execs `llama-server` with `--alias hypermesh-test`. The host agent does not use that alias: llama.cpp CLI flags beat `LLAMA_ARG_*`, so `lease_start` overrides the entrypoint and serves the lease catalog id (for example `llama-3.1-8b-q4`) with `LLAMA_ARG_JINJA=1`, `LLAMA_ARG_CTX_SIZE=16384`, and `LLAMA_ARG_TIMEOUT=1800`. A later image that keeps this entrypoint contract does not need a rebuild for those settings.
+`entrypoint.sh` still checks `/models/model.gguf` and execs `llama-server` with `--alias llama-runtime`. The host agent does not use that alias: llama.cpp CLI flags beat `LLAMA_ARG_*`, so `lease_start` overrides the entrypoint and serves the lease catalog id (for example `llama-3.1-8b-q4`) with `LLAMA_ARG_JINJA=1`, `LLAMA_ARG_CTX_SIZE=16384`, and `LLAMA_ARG_TIMEOUT=1800`. A later image that keeps this entrypoint contract does not need a rebuild for those settings.

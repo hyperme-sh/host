@@ -1,0 +1,62 @@
+name: Llama runtime
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - deploy/agx/workload/**
+      - deploy/seeed-j4012/workload/**
+      - packaging/llama-runtime/**
+      - .github/workflows/llama-runtime.yml
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Publish channel
+        type: choice
+        options:
+          - test
+          - prod
+        default: test
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: llama-runtime-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: publish
+    runs-on: ${{ github.ref == 'refs/heads/main' && '["self-hosted","linux","arm64","debrunner"]' || '["ubuntu-24.04"]' }}
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Select channel
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then
+            channel="${{ inputs.channel }}"
+          else
+            channel=test
+          fi
+          echo "channel=$channel" >> "$GITHUB_ENV"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@7c778a62a4fa2c4409dbaad7fc92da0dfaf60723
+
+      - name: Log in to GHCR
+        uses: docker/login-action@5e21d27307d2578b7612aaacd60fd52f9ee488d
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish image
+        env:
+          CR_PAT: ${{ secrets.GITHUB_TOKEN }}
+        run: bash packaging/llama-runtime/publish.sh "$channel"

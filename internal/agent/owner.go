@@ -339,7 +339,7 @@ func (a *Agent) handleOwnerSellPause(w http.ResponseWriter, r *http.Request) {
 		deviceID = strings.TrimSpace(a.state.DeviceID)
 	}
 	a.maintenanceMu.Lock()
-	out := a.sellPause(r.Context(), api.Job{
+	out := a.sellPauseOwner(r.Context(), api.Job{
 		Kind:     api.KindSellPause,
 		DeviceID: deviceID,
 		Until:    req.Until,

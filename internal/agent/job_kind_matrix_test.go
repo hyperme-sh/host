@@ -285,7 +285,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			},
 			setup: func(t *testing.T, a *Agent) {
 				t.Helper()
-				pause := a.runJob(context.Background(), api.Job{
+				pause := a.sellPauseOwner(context.Background(), api.Job{
 					JobID: "m-pause-first", Kind: api.KindSellPause, DeviceID: testDevice,
 				})
 				if !pause.Passed {
@@ -345,9 +345,9 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			name:       "sell_pause/match",
 			kind:       api.KindSellPause,
 			job:        api.Job{JobID: "m-sell-ok", Kind: api.KindSellPause, DeviceID: testDevice},
-			wantPass:   true,
-			wantReason: "sell_pause",
-			wantSell:   api.SellPaused,
+			wantPass:   false,
+			wantReason: "sell_pause requires owner authorization",
+			wantSell:   api.SellSelling,
 			noDocker:   true,
 		},
 		{
@@ -368,15 +368,15 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			job:  api.Job{JobID: "m-sell-again", Kind: api.KindSellPause, DeviceID: testDevice},
 			setup: func(t *testing.T, a *Agent) {
 				t.Helper()
-				first := a.runJob(context.Background(), api.Job{
+				first := a.sellPauseOwner(context.Background(), api.Job{
 					JobID: "m-sell-first", Kind: api.KindSellPause, DeviceID: testDevice,
 				})
 				if !first.Passed || first.SellState != api.SellPaused {
 					t.Fatalf("setup pause %+v", first)
 				}
 			},
-			wantPass:   true,
-			wantReason: "sell_pause",
+			wantPass:   false,
+			wantReason: "sell_pause requires owner authorization",
 			wantSell:   api.SellPaused,
 			noDocker:   true,
 		},

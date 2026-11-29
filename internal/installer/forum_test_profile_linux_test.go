@@ -14,7 +14,7 @@ import (
 	"github.com/FyberLabs/hypermesh-host/internal/hostregistration"
 )
 
-func TestJ4012ForumProfileUsesAnIndependentPausedEnrollment(t *testing.T) {
+func TestJ4012ForumProfileUsesAnIndependentEnrollment(t *testing.T) {
 	network, _ := installationNetwork("test")
 	fresh := Plan{
 		Hardware: hardware.Profile{Backend: "cuda", Facts: hardware.Facts{Arch: "arm64", Tegra: true, Model: "NVIDIA Jetson Orin NX"}},
@@ -32,13 +32,13 @@ func TestJ4012ForumProfileUsesAnIndependentPausedEnrollment(t *testing.T) {
 	if err := validateForumTestScope(plan, network.Issuer, network.Dashboard, fresh); err != nil {
 		t.Fatal(err)
 	}
-	j, err := newRegistrationWithPause(plan, network.Issuer, network.Dashboard, "nx-volume", fresh, true)
-	if err != nil || !j.Request.PauseSelling {
-		t.Fatalf("paused registration unavailable: %v", err)
+	j, err := newRegistrationWithPause(plan, network.Issuer, network.Dashboard, "nx-volume", fresh, false)
+	if err != nil || j.Request.PauseSelling {
+		t.Fatalf("registration must not request a selling pause: %v", err)
 	}
 	j.DeviceID, j.State = "1753f9d3-cc40-415b-a6b8-a54029bc3348", "registered-inactive"
 	j.Owner = "3a03f17b-26b6-438d-9f06-6ca6c889baa0"
-	if err := validateRegistrationWithPause(j, plan, network.Issuer, network.Dashboard, "nx-volume", true); err != nil {
+	if err := validateRegistrationWithPause(j, plan, network.Issuer, network.Dashboard, "nx-volume", false); err != nil {
 		t.Fatal(err)
 	}
 	files := isolatedTestAgent(plan, j, forumTestProfile)

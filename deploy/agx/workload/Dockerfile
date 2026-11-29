@@ -1,4 +1,4 @@
-# hypermesh-test — GGUF + OpenAI-shaped /v1/chat/completions on :8080
+# llama-runtime — GGUF + OpenAI-shaped /v1/chat/completions on :8080
 #
 # JP7 / L4T R39 host — Ubuntu 24.04 + CUDA 13 SBSA (aarch64)
 # Pin a digest in CI after a good on-box build. No repo@digest is set here.
@@ -14,7 +14,7 @@
 #
 # Build this ON the AGX after the JetPack 7.2.1 / L4T R39.2.1 overlay:
 #   sudo docker build --platform linux/arm64 \
-#     -t ghcr.io/fyberlabs/hypermesh-test .
+#     -t ghcr.io/hyperme-sh/llama-runtime .
 # Docker 29 Buildx does not accept --runtime=nvidia at build. CDI
 # --allow device + RUN --device= also failed the llama-server link
 # (libcuda.so.1 / CUDA symbols undefined). Link against CUDA devel

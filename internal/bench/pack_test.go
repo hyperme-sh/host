@@ -14,7 +14,7 @@ func TestFirstRepoDigestIgnoresBareHashes(t *testing.T) {
 }
 
 func TestFirstRepoDigestKeepsRepoPin(t *testing.T) {
-	want := "ghcr.io/fyberlabs/hypermesh-test@sha256:" + strings.Repeat("ab", 32)
+	want := "ghcr.io/hyperme-sh/llama-runtime@sha256:" + strings.Repeat("ab", 32)
 	raw := []byte(`["` + want + `"]`)
 	if got := FirstRepoDigest(raw); got != want {
 		t.Fatalf("got %q", got)
@@ -22,7 +22,7 @@ func TestFirstRepoDigestKeepsRepoPin(t *testing.T) {
 }
 
 func TestPullRefusesAPin(t *testing.T) {
-	err := Pull(context.Background(), "ghcr.io/fyberlabs/hypermesh-test@sha256:"+strings.Repeat("ab", 32))
+	err := Pull(context.Background(), "ghcr.io/hyperme-sh/llama-runtime@sha256:"+strings.Repeat("ab", 32))
 	if err == nil {
 		t.Fatal("pull must not accept a repo pin")
 	}

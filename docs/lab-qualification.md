@@ -141,7 +141,7 @@ up the temporary container.
 ### Continuing after baseline approval
 
 Rerun the same installer after the network admin publishes the reference. The
-saved device credential continues onboarding, certification, and initial paused
+saved device credential continues onboarding, certification, and initial
 activation without a second device-code login or owner browser approval. The
 completed owner-approved registration is durable; current owner membership,
 device binding, certification, model pins, scheduling restrictions and leases are still checked
