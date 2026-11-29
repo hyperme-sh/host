@@ -10,11 +10,40 @@ import tempfile
 from pathlib import Path
 
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
+LLAMA_REF_RE = re.compile(r"^v[0-9]+\.[0-9]+\.[0-9]+$")
+CUDA_IMAGE_RE = re.compile(
+    r"^nvcr\.io/nvidia/cuda:[0-9]+(?:\.[0-9]+)*-[a-z0-9]+-ubuntu[0-9]+(?:\.[0-9]+)*$"
+)
+PLATFORM_RE = re.compile(r"^linux/[a-z0-9]+$")
 LLAMA_REMOTE = "https://github.com/ggml-org/llama.cpp.git"
 
 
 def read_pin(path: Path) -> str:
     return path.read_text(encoding="utf-8").strip()
+
+
+def validate_llama_ref(ref: str) -> str:
+    value = ref.strip()
+    if not LLAMA_REF_RE.fullmatch(value):
+        print(f"llama-runtime: invalid LLAMA_CPP_REF {value!r}", file=sys.stderr)
+        raise SystemExit(1)
+    return value
+
+
+def validate_cuda_image(image_ref: str) -> str:
+    value = image_ref.strip()
+    if not CUDA_IMAGE_RE.fullmatch(value):
+        print(f"llama-runtime: invalid CUDA base image {value!r}", file=sys.stderr)
+        raise SystemExit(1)
+    return value
+
+
+def validate_platform(platform: str) -> str:
+    value = platform.strip()
+    if not PLATFORM_RE.fullmatch(value):
+        print(f"llama-runtime: invalid platform {value!r}", file=sys.stderr)
+        raise SystemExit(1)
+    return value
 
 
 def normalize_commit(sha: str) -> str:
@@ -56,6 +85,8 @@ def parse_dockerfile_base_image(dockerfile_text: str) -> str:
 
 
 def resolve_registry_digest(image_ref: str, platform: str) -> str:
+    image_ref = validate_cuda_image(image_ref)
+    platform = validate_platform(platform)
     try:
         out = subprocess.check_output(
             [
@@ -96,6 +127,8 @@ def resolve_registry_digest(image_ref: str, platform: str) -> str:
 
 
 def verify_llama_cpp_clone(ref: str, documented_commit: str) -> str:
+    ref = validate_llama_ref(ref)
+    documented_commit = normalize_commit(documented_commit)
     with tempfile.TemporaryDirectory(prefix="llama-cpp-verify-") as tmp:
         dest = Path(tmp) / "llama.cpp"
         try:
@@ -131,7 +164,7 @@ def verify_llama_cpp_clone(ref: str, documented_commit: str) -> str:
 
 def publish_preamble(root: Path, platform: str) -> dict[str, str]:
     pin_dir = root / "packaging" / "llama-runtime"
-    llama_ref = read_pin(pin_dir / "LLAMA_CPP_REF")
+    llama_ref = validate_llama_ref(read_pin(pin_dir / "LLAMA_CPP_REF"))
     llama_commit = normalize_commit(read_pin(pin_dir / "LLAMA_CPP_COMMIT"))
     dockerfile = (root / "deploy" / "agx" / "workload" / "Dockerfile").read_text(
         encoding="utf-8"
@@ -159,7 +192,7 @@ def main(argv: list[str]) -> int:
     if cmd != "publish-preamble":
         raise SystemExit(f"unknown command {cmd!r}")
     root = Path(argv[2]).resolve()
-    platform = argv[3] if len(argv) > 3 else "linux/arm64"
+    platform = validate_platform(argv[3] if len(argv) > 3 else "linux/arm64")
     fields = publish_preamble(root, platform)
     sys.stdout.write(format_preamble_env(fields))
     return 0

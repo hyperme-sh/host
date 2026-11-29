@@ -35,6 +35,10 @@ class LlamaCommitVerify(unittest.TestCase):
             upstream_verify.assert_llama_commit_matches(actual, documented)
         self.assertEqual(ctx.exception.code, 1)
 
+    def test_invalid_llama_ref_rejected(self):
+        with self.assertRaises(SystemExit):
+            upstream_verify.validate_llama_ref("v0.5.0;rm -rf /")
+
     def test_dockerfile_base_must_stay_tag_based(self):
         text = "FROM nvcr.io/nvidia/cuda:13.2.1-devel-ubuntu24.04\n"
         self.assertEqual(
