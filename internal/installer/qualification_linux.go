@@ -120,11 +120,8 @@ func qualificationSample(ctx context.Context, p certificationPlan, measurementID
 		return hostregistration.QualificationSample{}, err
 	}
 	defer os.RemoveAll(config)
-	workloadState := "/var/lib/hypermesh"
-	if forum {
-		workloadState = forumState
-	}
-	receipt, err := agent.RunWorkloadPreflight(ctx, request, workloadState, func(ctx context.Context, _ string, args ...string) ([]byte, error) {
+	workloadState, trustEnv := certificationWorkloadProfile(forum)
+	receipt, err := agent.RunWorkloadPreflightWithTrust(ctx, request, workloadState, trustEnv, func(ctx context.Context, _ string, args ...string) ([]byte, error) {
 		return workloadDocker(ctx, config, args...)
 	})
 	if err != nil {

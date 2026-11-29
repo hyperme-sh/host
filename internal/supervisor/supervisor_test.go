@@ -190,7 +190,7 @@ func TestHostPlacementEnrollsHeartbeatsAndRefusesLease(t *testing.T) {
 			DeviceID:    "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
 			LeaseID:     "lease-weight",
 			CatalogID:   "llama-3.1-8b-q4",
-			ImageDigest: "ghcr.io/fyberlabs/hypermesh-test@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			ImageDigest: "ghcr.io/hyperme-sh/llama-runtime:test",
 			Runtime:     "nvidia",
 			Backend:     "cuda-jetson",
 		})

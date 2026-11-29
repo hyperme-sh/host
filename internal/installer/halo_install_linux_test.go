@@ -38,8 +38,8 @@ func TestHaloNativeScope(t *testing.T) {
 				TenantID: "4d0316b7-ba19-40c9-931b-39a1ba4cd81a",
 				Setup:    SetupPlan{Preflight: fresh, WireGuardMode: "kernel", Profile: setup, ReadinessURL: n.Plane + "/api/v1/hypermesh/public/host-installation"}}
 			j, err := newRegistration(p, n.Issuer, n.Dashboard, haloClass, fresh)
-			if err != nil || !j.Request.PauseSelling {
-				t.Fatalf("expected paused TEST registration: %v", err)
+			if err != nil || j.Request.PauseSelling {
+				t.Fatalf("registration must not request a selling pause: %v", err)
 			}
 			j.DeviceID = "1753f9d3-cc40-415b-a6b8-a54029bc3348"
 			files := haloProfile(p, j)

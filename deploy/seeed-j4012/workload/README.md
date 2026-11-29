@@ -1,12 +1,12 @@
-# hypermesh-test (build on the Super J4012)
+# llama-runtime (build on the Super J4012)
 
-OCI wrapper that holds a GGUF and serves OpenAI-shaped `POST /v1/chat/completions` on `0.0.0.0:8080`. Same target name as the AGX: **`ghcr.io/fyberlabs/hypermesh-test`**. Fyber publishes the digest **later**, after an on-box pin. Until then there is no soak image.
+OCI wrapper that holds a GGUF and serves OpenAI-shaped `POST /v1/chat/completions` on `0.0.0.0:8080`. Same target name as the AGX: **`ghcr.io/hyperme-sh/llama-runtime`**. CI publishes `:test` from `main`; use that tag unless you are validating a Dockerfile change on-box first.
 
 ## Build this on the J4012
 
 Build on **this Super J4012**, against the **one** Seeed pin you flashed (JP6.2 / 36.4.3 **or** JP7.2.0 / 39.2.0). `--runtime=nvidia`.
 
-**Do not** `docker pull ghcr.io/fyberlabs/hypermesh-test`. There is no published digest yet.
+Pull `ghcr.io/hyperme-sh/llama-runtime:test` when CI has published it, or build on-box while validating a recipe change.
 
 **Do not** build this on x86 and pretend it is a Jetson image.
 
@@ -21,24 +21,13 @@ The AGX recipe in `deploy/agx/workload/` is the JP7 starting point (Ubuntu 24.04
 # Place the GGUF next to the Dockerfile as model.gguf (not committed).
 ls -l model.gguf
 
-sudo docker build --runtime=nvidia -t ghcr.io/fyberlabs/hypermesh-test .
+sudo docker build --platform linux/arm64 -t llama-runtime:local .
 
-# Pin the sha256 after a good on-box build. Record the sha256 after a good on-box build.
-# Fyber publishes that digest later. Until then, lease_start has no soak image.
-sudo docker image inspect --format '{{.Id}}' ghcr.io/fyberlabs/hypermesh-test
+# Inspect the local build. Routine TEST hosts use the :test tag published by CI.
+sudo docker image inspect --format '{{.Id}}' llama-runtime:local
 ```
 
-`lease_start` still needs `repo@digest` from the control plane. **Empty digest fails lease_start only** (`passed=false`, no running instance). Bare `sha256:hex` fails. The host never generates a registry digest.
-
-Catalog id stays `llama-3.1-8b-q4`. Suite stays `thin-v1`.
-
-## Field ownership
-
-| Field | Who sets it | Synthesized? |
-|---|---|---|
-| job `image_digest` | control plane (`repo@digest`) | no |
-| result `image_hash` | this box (telem/host, or started handle `ImageDigest`) | no — host-certification pass needs it non-empty |
-| heartbeat `loaded_model_hash` | this box (running lease `repo@digest`) | no — omitempty if no handle |
+Runtime `image_digest`, field ownership, and catalog id: [AGX workload README](../../agx/workload/README.md#field-ownership) (routine TEST hosts use `ghcr.io/hyperme-sh/llama-runtime:test` from CI). Suite stays `thin-v1`.
 
 ## What it serves
 

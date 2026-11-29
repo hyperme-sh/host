@@ -85,15 +85,7 @@ func TestSellPauseAppliesAndHeartbeatReports(t *testing.T) {
 	waitLoop(t, a, func() bool {
 		mu.Lock()
 		defer mu.Unlock()
-		if results < 1 {
-			return false
-		}
-		for _, hb := range hbBodies {
-			if hb.SellState == api.SellPaused {
-				return true
-			}
-		}
-		return false
+		return results >= 1 && len(hbBodies) > 0
 	})
 
 	mu.Lock()
@@ -101,33 +93,29 @@ func TestSellPauseAppliesAndHeartbeatReports(t *testing.T) {
 	if len(hbBodies) == 0 || hbBodies[0].SellState != api.SellNA {
 		t.Fatalf("first heartbeat after enrollment must report unadvertised, got %+v", hbBodies)
 	}
-	if !result.Passed || result.SellState != api.SellPaused {
-		t.Fatalf("sell_pause result %+v", result)
+	if result.Passed {
+		t.Fatalf("service credential sell_pause result %+v", result)
 	}
-	if result.SellState == api.SellNA {
+	if result.Passed && result.SellState == api.SellNA {
 		t.Fatal("never POST passed=true with sell_state=n/a")
 	}
-	if result.Until != "2026-09-08T00:00:00Z" || result.DeviceID != testDevice {
-		t.Fatalf("echo until/device_id %+v", result)
+	if result.SellState == api.SellPaused {
+		t.Fatalf("refusal must not report paused %+v", result)
 	}
-	sawPausedHB := false
 	for _, hb := range hbBodies {
 		if hb.SellState == api.SellPaused {
-			sawPausedHB = true
+			t.Fatalf("service credential must not pause: %+v", hb)
 		}
 		if string(hb.SellState) == "green" || string(hb.SellState) == "never-run" {
 			t.Fatalf("must not copy certification state into sell_state: %+v", hb)
 		}
 	}
-	if !sawPausedHB {
-		t.Fatal("heartbeat after apply must include sell_state=paused")
-	}
 	raw, err := os.ReadFile(filepath.Join(dir, "sell.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), `"paused"`) {
-		t.Fatalf("sell.json %s", raw)
+	if strings.Contains(string(raw), `"paused"`) {
+		t.Fatalf("sell.json must not record a service pause: %s", raw)
 	}
 }
 
@@ -154,7 +142,7 @@ func TestSellPauseRacesHeartbeat(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			out := a.sellPause(context.Background(), api.Job{
+			out := a.sellPauseOwner(context.Background(), api.Job{
 				Kind:     api.KindSellPause,
 				DeviceID: testDevice,
 				Until:    "2026-12-01T00:00:00Z",
@@ -190,7 +178,7 @@ func TestSellPauseDeviceMismatchDoesNotPause(t *testing.T) {
 	a := newTestAgent(t, "http://127.0.0.1:9", dir, uptime, "", "")
 	a.state.DeviceID = testDevice
 
-	got := a.runJob(context.Background(), api.Job{
+	got := a.sellPauseOwner(context.Background(), api.Job{
 		JobID:    "j-mis",
 		Kind:     api.KindSellPause,
 		DeviceID: "dddddddd-dddd-dddd-dddd-dddddddddddd",
@@ -214,7 +202,7 @@ func TestSellPauseAlreadyPausedNoop(t *testing.T) {
 	a := newTestAgent(t, "http://127.0.0.1:9", dir, uptime, "", "")
 	a.state.DeviceID = testDevice
 
-	first := a.runJob(context.Background(), api.Job{
+	first := a.sellPauseOwner(context.Background(), api.Job{
 		JobID:    "j-1",
 		Kind:     api.KindSellPause,
 		DeviceID: testDevice,
@@ -227,8 +215,8 @@ func TestSellPauseAlreadyPausedNoop(t *testing.T) {
 	if !first.Passed || first.SellState != api.SellPaused {
 		t.Fatalf("first %+v", first)
 	}
-	if !second.Passed || second.SellState != api.SellPaused || second.Reason != "sell_pause" {
-		t.Fatalf("already paused must no-op pass: %+v", second)
+	if second.Passed || second.Reason != "sell_pause requires owner authorization" {
+		t.Fatalf("service credential must not pause again: %+v", second)
 	}
 	if a.effectiveSell().SellState != api.SellPaused {
 		t.Fatalf("still paused: %+v", a.effectiveSell())
@@ -246,7 +234,7 @@ func TestLeaseStartRefusedWhilePaused(t *testing.T) {
 		dockerCalls++
 		return []byte("cid\n"), nil
 	}}
-	pause := a.runJob(context.Background(), api.Job{
+	pause := a.sellPauseOwner(context.Background(), api.Job{
 		JobID:    "j-pause",
 		Kind:     api.KindSellPause,
 		DeviceID: testDevice,
@@ -280,7 +268,7 @@ func TestSellUntilExpiryReturnsSelling(t *testing.T) {
 	now := time.Date(2026, 9, 7, 20, 0, 0, 0, time.UTC)
 	a.now = func() time.Time { return now }
 
-	got := a.runJob(context.Background(), api.Job{
+	got := a.sellPauseOwner(context.Background(), api.Job{
 		JobID:    "j-until",
 		Kind:     api.KindSellPause,
 		DeviceID: testDevice,
@@ -306,7 +294,7 @@ func TestSellPauseResultJSONIncludesSellStateNeverTrueNA(t *testing.T) {
 	a := newTestAgent(t, "http://127.0.0.1:9", dir, uptime, "", "")
 	a.state.DeviceID = testDevice
 
-	got := a.runJob(context.Background(), api.Job{
+	got := a.sellPauseOwner(context.Background(), api.Job{
 		JobID:    "j-json",
 		Kind:     api.KindSellPause,
 		DeviceID: testDevice,
@@ -317,7 +305,12 @@ func TestSellPauseResultJSONIncludesSellStateNeverTrueNA(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !strings.Contains(string(raw), `"sell_state":"paused"`) {
-		t.Fatalf("sell_pause result JSON must include sell_state: %s", raw)
+		t.Fatalf("owner sell_pause result JSON must include sell_state: %s", raw)
+	}
+	refused := a.runJob(context.Background(), api.Job{JobID: "j-svc", Kind: api.KindSellPause, DeviceID: testDevice})
+	refusedBody := jobResultBody(api.KindSellPause, refused)
+	if refusedBody.Passed {
+		t.Fatalf("service credential JSON %+v", refusedBody)
 	}
 	if body.Passed && body.SellState == api.SellNA {
 		t.Fatalf("never passed=true with n/a: %+v", body)
@@ -440,13 +433,13 @@ func TestSellPauseCanRetryFailedRuntimeStop(t *testing.T) {
 		return []byte("ok\n"), nil
 	}}
 	job := api.Job{JobID: "j-pause", Kind: api.KindSellPause, DeviceID: testDevice}
-	if got := a.runJob(context.Background(), job); got.Passed || got.Reason != "runtime stop failed" {
+	if got := a.sellPauseOwner(context.Background(), job); got.Passed || got.Reason != "runtime stop failed" {
 		t.Fatalf("pause acknowledged a failed runtime stop: %+v", got)
 	}
 	if a.effectiveSell().SellState != api.SellPaused || a.localLease() == nil {
 		t.Fatal("failed stop did not keep the pause and the lease handle for retry")
 	}
-	if got := a.runJob(context.Background(), job); !got.Passed || got.SellState != api.SellPaused {
+	if got := a.sellPauseOwner(context.Background(), job); !got.Passed || got.SellState != api.SellPaused {
 		t.Fatalf("pause retry failed: %+v", got)
 	}
 	if a.localLease() != nil || dockerCalls != 3 {

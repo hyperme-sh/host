@@ -3,7 +3,7 @@
 //
 // The GPU path is `docker --runtime=nvidia`. Do not use x86 `--gpus`.
 //
-// lease_start needs a real image ref `repo@digest`. A bare sha256:hex is
+// lease_start needs an approved repo:tag or repo@sha256. A bare sha256:hex is
 // not runnable. An empty digest is not a running instance: Start fails
 // so the agent POSTs passed=false and the control plane does not go active.
 package runtime
@@ -27,8 +27,11 @@ var (
 	ErrWrongRuntime = errors.New("hypermesh: lease runtime must be nvidia")
 	// ErrNoImage means lease_start has no image_digest. Not a running instance.
 	ErrNoImage = errors.New("hypermesh: no image_digest; no soak image")
-	// ErrBareDigest means we were given sha256:hex without a repository.
+	// ErrBareDigest means we were given sha256:hex without a repository, or a
+	// malformed repository reference.
 	ErrBareDigest = errors.New("hypermesh: image_digest is not repo@digest")
+	// ErrUnapprovedImage means the tag is outside HYPERMESH_RUNTIME_IMAGE_REPOSITORIES.
+	ErrUnapprovedImage = errors.New("hypermesh: image_digest is outside approved repositories")
 	// ErrNoLeaseID means we cannot name the container without a lease_id.
 	ErrNoLeaseID = errors.New("hypermesh: lease_start requires lease_id")
 )
@@ -46,7 +49,7 @@ const DefaultGGUFPath = "/var/lib/hypermesh/models/model.gguf"
 const ContainerGGUFPath = "/models/model.gguf"
 
 // Spec is a leased workload from a lease_start job.
-// ImageDigest must be repo@digest (the fixed job field). No extra CP fields.
+// ImageDigest is repo:tag or repo@sha256 (the fixed job field). No extra CP fields.
 type Spec struct {
 	TrustedMeter *trustedmeter.Binding
 	// SingleSlot reserves the approved context for one preflight sequence.
@@ -120,10 +123,11 @@ func (h *Handle) Serving() bool {
 
 // NVIDIA talks to docker with --runtime=nvidia.
 type NVIDIA struct {
-	cpu     bool
-	Capture ContainerCapture
-	Docker  string
-	Run     func(ctx context.Context, name string, args ...string) ([]byte, error)
+	cpu                 bool
+	Capture             ContainerCapture
+	VerifyWorkloadImage WorkloadImageVerifier
+	Docker              string
+	Run                 func(ctx context.Context, name string, args ...string) ([]byte, error)
 }
 
 // NewNVIDIA uses the docker on PATH.
@@ -142,10 +146,11 @@ func ImageRef(imageDigest string) (string, error) {
 		return "", ErrBareDigest
 	}
 	if !strings.Contains(s, "@") {
-		if ref, err := ChannelRef(imageDigest); err == nil {
-			return ref, nil
+		ref, err := ChannelRef(s)
+		if err != nil {
+			return "", ErrUnapprovedImage
 		}
-		return "", ErrBareDigest
+		return ref, nil
 	}
 	repo, dig, ok := strings.Cut(s, "@")
 	if !ok || strings.TrimSpace(repo) == "" || !strings.HasPrefix(dig, "sha256:") {
@@ -291,11 +296,12 @@ func (n *NVIDIA) start(ctx context.Context, spec Spec, vulkanRender string) (*Ha
 	if err := ensureWorkloadNetwork(ctx, n.run); err != nil {
 		return nil, err
 	}
+	run := llamaWorkloadRunner(ref, n.run, n.VerifyWorkloadImage)
 	var out []byte
 	if n.Capture != nil {
-		out, err = n.Capture.Start(ctx, n.run, args)
+		out, err = n.Capture.Start(ctx, run, args)
 	} else {
-		out, err = n.run(ctx, args...)
+		out, err = run(ctx, args...)
 	}
 	if err != nil {
 		n.removeCreated(ctx, name)

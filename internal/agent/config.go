@@ -161,6 +161,8 @@ type Config struct {
 	TermsTTY    *bool
 }
 
+const defaultUpdatePubKey = "/etc/hypermesh/update-pubkey.asc"
+
 // FromEnv fills defaults and environment variables. Flags should overwrite
 // after this returns.
 func FromEnv() Config {
@@ -208,7 +210,7 @@ func FromEnv() Config {
 		UpdateChannel:             strings.TrimSpace(os.Getenv("HYPERMESH_UPDATE_CHANNEL")),
 		UpdateEvery:               durationEnv("HYPERMESH_UPDATE_EVERY", time.Hour),
 		UpdateRollback:            durationEnv("HYPERMESH_UPDATE_ROLLBACK", 2*time.Minute),
-		UpdatePubKey:              envOr("HYPERMESH_UPDATE_PUBKEY", "/etc/hypermesh/update-pubkey.asc"),
+		UpdatePubKey:              envOr("HYPERMESH_UPDATE_PUBKEY", defaultUpdatePubKey),
 		UpdateFingerprints:        fps,
 		UpdateFingerprintsInvalid: fpErr != nil,
 		UpdateBinary:              strings.TrimSpace(os.Getenv("HYPERMESH_UPDATE_BINARY")),

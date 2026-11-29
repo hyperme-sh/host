@@ -18,6 +18,9 @@ import (
 // matrixDigest is a fake repo@digest. Not GHCR. Not invented at POST time.
 const matrixDigest = "example.invalid/hypermesh/workload@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
+const matrixApprovedWorkloadRepos = `["example.invalid/hypermesh/workload"]`
+const matrixApprovedWorkloadTag = "example.invalid/hypermesh/workload:test"
+
 // TestJobKindFailPassMatrix is the README fail/pass table for
 // lab soak, instance_check, lease_start, lease_stop, and sell_pause.
 // Existing *_test.go coverage stays; this file is the single matrix.
@@ -33,9 +36,10 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 		wantHash    string // exact image_hash; empty means do not require exact
 		requireHash bool   // passed=true must POST a non-empty image_hash
 		forbidHash  bool   // must not invent a hash
-		wantSell    api.SellState
-		dockerFirst []string // expected docker argv[0] sequence (fake runtime)
-		noDocker    bool
+		wantSell      api.SellState
+		dockerFirst   []string // expected docker argv[0] sequence (fake runtime)
+		dockerPullRef string   // pull argv[1]; empty uses matrixDigest
+		noDocker      bool
 	}
 
 	cases := []row{
@@ -166,10 +170,49 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 				t.Helper()
 				readyLeaseStart(t, a)
 			},
-			wantPass:    true,
-			wantReason:  "lease_start",
-			requireHash: true,
-			dockerFirst: []string{"pull", "run"},
+			wantPass:      true,
+			wantReason:    "lease_start",
+			requireHash:   true,
+			dockerFirst:   []string{"pull", "run"},
+			dockerPullRef: matrixDigest,
+		},
+		{
+			name: "lease_start/approved_runtime_tag",
+			kind: api.KindLeaseStart,
+			job: api.Job{
+				JobID: "m-start-tag", Kind: api.KindLeaseStart, DeviceID: testDevice,
+				LeaseID: "lease-tag", CatalogID: "llama-3.1-8b-q4",
+				ImageDigest: matrixApprovedWorkloadTag,
+				FileHash:    fixtureGGUFHash(), Runtime: "nvidia",
+			},
+			setup: func(t *testing.T, a *Agent) {
+				t.Helper()
+				t.Setenv("HYPERMESH_RUNTIME_IMAGE_REPOSITORIES", matrixApprovedWorkloadRepos)
+				readyLeaseStart(t, a)
+			},
+			wantPass:      true,
+			wantReason:    "lease_start",
+			requireHash:   true,
+			dockerFirst:   []string{"pull", "run"},
+			dockerPullRef: matrixApprovedWorkloadTag,
+		},
+		{
+			name: "lease_start/unapproved_runtime_tag",
+			kind: api.KindLeaseStart,
+			job: api.Job{
+				JobID: "m-start-badtag", Kind: api.KindLeaseStart, DeviceID: testDevice,
+				LeaseID: "lease-badtag", CatalogID: "llama-3.1-8b-q4",
+				ImageDigest: "example.invalid/other:latest", Runtime: "nvidia",
+			},
+			setup: func(t *testing.T, a *Agent) {
+				t.Helper()
+				t.Setenv("HYPERMESH_RUNTIME_IMAGE_REPOSITORIES", matrixApprovedWorkloadRepos)
+				readyLeaseStart(t, a)
+			},
+			wantPass:   false,
+			wantReason: "image_digest is outside approved repositories",
+			forbidHash: true,
+			noDocker:   true,
 		},
 		{
 			name: "lease_start/no_tunnel",
@@ -285,7 +328,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			},
 			setup: func(t *testing.T, a *Agent) {
 				t.Helper()
-				pause := a.runJob(context.Background(), api.Job{
+				pause := a.sellPauseOwner(context.Background(), api.Job{
 					JobID: "m-pause-first", Kind: api.KindSellPause, DeviceID: testDevice,
 				})
 				if !pause.Passed {
@@ -345,9 +388,9 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			name:       "sell_pause/match",
 			kind:       api.KindSellPause,
 			job:        api.Job{JobID: "m-sell-ok", Kind: api.KindSellPause, DeviceID: testDevice},
-			wantPass:   true,
-			wantReason: "sell_pause",
-			wantSell:   api.SellPaused,
+			wantPass:   false,
+			wantReason: "sell_pause requires owner authorization",
+			wantSell:   api.SellSelling,
 			noDocker:   true,
 		},
 		{
@@ -368,15 +411,15 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			job:  api.Job{JobID: "m-sell-again", Kind: api.KindSellPause, DeviceID: testDevice},
 			setup: func(t *testing.T, a *Agent) {
 				t.Helper()
-				first := a.runJob(context.Background(), api.Job{
+				first := a.sellPauseOwner(context.Background(), api.Job{
 					JobID: "m-sell-first", Kind: api.KindSellPause, DeviceID: testDevice,
 				})
 				if !first.Passed || first.SellState != api.SellPaused {
 					t.Fatalf("setup pause %+v", first)
 				}
 			},
-			wantPass:   true,
-			wantReason: "sell_pause",
+			wantPass:   false,
+			wantReason: "sell_pause requires owner authorization",
 			wantSell:   api.SellPaused,
 			noDocker:   true,
 		},
@@ -437,7 +480,11 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 				t.Fatalf("must not invoke docker, calls=%v", dockerCalls)
 			}
 			if len(tc.dockerFirst) > 0 {
-				assertDockerLike(t, dockerCalls, tc.dockerFirst, matrixDigest)
+				pullRef := matrixDigest
+				if tc.dockerPullRef != "" {
+					pullRef = tc.dockerPullRef
+				}
+				assertDockerLike(t, dockerCalls, tc.dockerFirst, pullRef)
 			}
 			if strings.Contains(got.Reason, completion) || strings.Contains(got.Reason, "Reply with") {
 				t.Fatalf("probe/completion leaked into reason: %q", got.Reason)

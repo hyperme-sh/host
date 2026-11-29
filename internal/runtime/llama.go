@@ -26,7 +26,7 @@ var ErrNoCatalogID = errors.New("hypermesh: lease catalog_id is required for lla
 
 // llamaServerCommand replaces the image ENTRYPOINT
 // (/usr/local/bin/entrypoint.sh). That script checks /models/model.gguf
-// and then execs llama-server with a hardcoded --alias hypermesh-test.
+// and then execs llama-server with a hardcoded --alias that the host overrides.
 // CLI flags win over LLAMA_ARG_*, so an env alias cannot fix it.
 // This command keeps the missing-or-empty GGUF failure and passes
 // --alias from ServeAliasEnv (the lease catalog id). Jinja, context

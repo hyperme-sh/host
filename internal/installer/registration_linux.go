@@ -45,7 +45,7 @@ func saveRegistration(path string,j registrationJournal)error {
  return nil
 }
 func newRegistration(p agentInstallPlan,issuer,dashboard,class string,fresh Plan)(registrationJournal,error) {
- return newRegistrationWithPause(p,issuer,dashboard,class,fresh,class==haloClass)
+ return newRegistrationWithPause(p,issuer,dashboard,class,fresh,false)
 }
 func newRegistrationWithPause(p agentInstallPlan,issuer,dashboard,class string,fresh Plan,pause bool)(registrationJournal,error) {
  var j registrationJournal
@@ -95,7 +95,7 @@ func registrationClass(class string,p Plan)error {
  return fmt.Errorf("requested class does not have a supported measured hardware match; generic/other class admission remains pending")
 }
 func validateRegistration(j registrationJournal,p agentInstallPlan,issuer,dashboard,class string)error {
- return validateRegistrationWithPause(j,p,issuer,dashboard,class,class==haloClass)
+ return validateRegistrationWithPause(j,p,issuer,dashboard,class,false)
 }
 func validateRegistrationWithPause(j registrationJournal,p agentInstallPlan,issuer,dashboard,class string,pause bool)error {
  pub,err:=tunnel.PublicFromPrivate(j.PrivateKey)

@@ -73,7 +73,7 @@ Host setup is one guided flow:
    sudo ./hypermesh-host
    ```
 
-   It checks hardware, memory, disk and network, shows every change it proposes (packages, headless mode, reboot), and asks for approval. You approve the host in a browser on any device. The host stays paused until certification passes. If setup is interrupted or the machine reboots, a systemd timer (`hypermesh-onboarding.timer`) resumes it. Running `sudo ./hypermesh-host` again also resumes. To give your consent once instead of answering each question, run `sudo ./hypermesh-host --yes` (see [docs/first-install-guide.md](docs/first-install-guide.md)).
+   It checks hardware, memory, disk and network, shows every change it proposes (packages, headless mode, reboot), and asks for approval. You approve the host in a browser on any device. Enrollment leaves selling controls to the owner or an operator. The control plane requires certification and admission before it offers the host for leases. If setup is interrupted or the machine reboots, a systemd timer (`hypermesh-onboarding.timer`) resumes it. Running `sudo ./hypermesh-host` again also resumes. To give your consent once instead of answering each question, run `sudo ./hypermesh-host --yes` (see [docs/first-install-guide.md](docs/first-install-guide.md)).
 
 3. After setup, control selling from the host:
 
@@ -100,7 +100,7 @@ The agent (`hypermesh-agent`, systemd unit `hypermesh-agent.service`) runs one l
    | `instance_check` | Calls the local completions endpoint and fails unless it returns a real `choices[0].message.content`. |
    | `lab_pull` | Downloads a model file (GGUF) into the model cache after a free-space check. |
    | `model_evict` | Removes a privately delivered model from the cache. |
-   | `lease_start` | Starts the inference container, waits for `/health` on the container and through the tunnel listener, then reports the GGUF sha256. Refuses without a tunnel address, a model file or a valid image digest, or if another lease is running. |
+   | `lease_start` | Starts the inference container, waits for `/health` on the container and through the tunnel listener, then reports the GGUF sha256. Refuses without a tunnel address, a model file or an approved runtime image, or if another lease is running. |
    | `lease_stop`, `lease_cancel`, `lease_expiry` | Stop and remove the lease container. |
    | `sell_pause` | Pauses or resumes selling and persists it in `$STATE_DIR/sell.json`. |
 

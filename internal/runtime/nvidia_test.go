@@ -68,8 +68,14 @@ func TestImageRef(t *testing.T) {
 	if _, err := ImageRef("sha256:deadbeef"); !errors.Is(err, ErrBareDigest) {
 		t.Fatalf("bare: %v", err)
 	}
-	if _, err := ImageRef("example.invalid/foo:latest"); !errors.Is(err, ErrBareDigest) {
-		t.Fatalf("tag only: %v", err)
+	if _, err := ImageRef("example.invalid/foo:latest"); !errors.Is(err, ErrUnapprovedImage) {
+		t.Fatalf("unapproved tag: %v", err)
+	}
+	t.Setenv("HYPERMESH_RUNTIME_IMAGE_REPOSITORIES", `["example.invalid/hypermesh/workload"]`)
+	tag := "example.invalid/hypermesh/workload:test"
+	gotTag, err := ImageRef(tag)
+	if err != nil || gotTag != tag {
+		t.Fatalf("approved tag got %q %v", gotTag, err)
 	}
 	got, err := ImageRef(testRef)
 	if err != nil || got != testRef {
