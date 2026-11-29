@@ -182,6 +182,14 @@ func TestSustainedCertificationAcceptsApprovedRuntimeTag(t *testing.T) {
 	job.MeasurementProtocol = pathb.SustainedDecodeProtocol
 	job.CertificationContextTokens = 512
 	job.ImageDigest = "ghcr.io/hyperme-sh/llama-runtime:test"
+	imageID := "sha256:" + strings.Repeat("b", 64)
+	baseRun := a.runtime.Run
+	a.runtime.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+		if strings.Join(args, " ") == "container inspect --format {{.Image}} cert-container" {
+			return []byte(imageID + "\n"), nil
+		}
+		return baseRun(ctx, name, args...)
+	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/props":
@@ -204,8 +212,14 @@ func TestSustainedCertificationAcceptsApprovedRuntimeTag(t *testing.T) {
 	defer server.Close()
 	a.certEndpoint = server.URL
 	got := a.runJob(context.Background(), job)
-	if !got.Passed || !got.WorkloadVerified || got.Measurement == nil || got.Measurement.ImageDigest != job.ImageDigest {
+	if !got.Passed || !got.WorkloadVerified || got.Measurement == nil || got.Measurement.ImageDigest != job.ImageDigest ||
+		got.Measurement.RuntimeImageID != imageID {
 		t.Fatalf("tag-based sustained cert %+v", got)
+	}
+	a.runtime.Run = baseRun
+	got = a.runJob(context.Background(), job)
+	if got.Passed || got.Reason != "certification image identity unavailable" {
+		t.Fatalf("tag-based certification accepted a missing image identity: %+v", got)
 	}
 }
 

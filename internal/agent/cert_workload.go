@@ -186,6 +186,19 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 	}
 	var fit *pathb.ContextFit
 	if sustained {
+		var imageID string
+		if !strings.Contains(job.ImageDigest, "@") {
+			inspector, ok := starter.(interface {
+				CertificationImageID(context.Context, *runtime.Handle) (string, error)
+			})
+			if !ok {
+				return fail("certification runtime cannot identify its image")
+			}
+			imageID, err = inspector.CertificationImageID(ctx, handle)
+			if err != nil {
+				return fail("certification image identity unavailable")
+			}
+		}
 		var measurement *pathb.DecodeMeasurement
 		fit, measurement, err = runner.MeasureSustained(ctx, contextWindow, job.MeasurementProtocol)
 		if err != nil {
@@ -196,6 +209,7 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 			return fail("certification telemetry unavailable")
 		}
 		measurement.ImageDigest = job.ImageDigest
+		measurement.RuntimeImageID = imageID
 		result = pathb.Result{Passed: true, Measured: true, ImageHash: snap.ImageHash, ThermalC: snap.ThermalC,
 			MeasurementProtocol: job.MeasurementProtocol, Measurement: measurement}
 		if measurement.DecodeElapsedMS > 0 {

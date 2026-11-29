@@ -24,6 +24,9 @@ func TestSustainedReportPersistsExactSampleUntilAcknowledged(t *testing.T) {
 			t.Errorf("wrong endpoint %s", r.URL.Path)
 		}
 		raw, _ := io.ReadAll(r.Body)
+		if bytes.Contains(raw, []byte("runtime_image_id")) {
+			t.Error("sent local image identity to the strict Plane result endpoint")
+		}
 		posts++
 		if posts == 1 {
 			first = raw
@@ -39,13 +42,20 @@ func TestSustainedReportPersistsExactSampleUntilAcknowledged(t *testing.T) {
 	a := &Agent{cfg: Config{StateDir: t.TempDir()}, state: State{DeviceID: testDevice}, client: api.NewClient(server.URL, testTenant)}
 	a.client.DeviceSecret = testSecret
 	job := api.Job{JobID: testJob, EnvironmentHash: "sha256:" + strings.Repeat("a", 64), MeasurementProtocol: pathb.SustainedDecodeProtocol}
-	result := pathb.Result{Passed: true, EnvironmentHash: job.EnvironmentHash, MeasuredGGUFHash: "sha256:" + strings.Repeat("b", 64), Measurement: &pathb.DecodeMeasurement{DecodeTokens: 64, DecodeElapsedMS: 6400}}
+	imageID := "sha256:" + strings.Repeat("d", 64)
+	result := pathb.Result{Passed: true, EnvironmentHash: job.EnvironmentHash, MeasuredGGUFHash: "sha256:" + strings.Repeat("b", 64),
+		Measurement: &pathb.DecodeMeasurement{DecodeTokens: 64, DecodeElapsedMS: 6400, RuntimeImageID: imageID}}
 	if err := a.postSustained(context.Background(), job, result); err == nil {
 		t.Fatal("lost upload failure")
 	}
 	info, err := os.Stat(a.sustainedPath(job))
 	if err != nil || info.Mode().Perm() != 0600 {
 		t.Fatal("report not durably private", err)
+	}
+	raw, err := os.ReadFile(a.sustainedPath(job))
+	var saved savedSustainedResult
+	if err != nil || json.Unmarshal(raw, &saved) != nil || saved.RuntimeImageID != imageID {
+		t.Fatalf("local report lost the image identity: %v", err)
 	}
 	changed := job
 	changed.EnvironmentHash = "sha256:" + strings.Repeat("c", 64)
