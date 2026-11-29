@@ -124,6 +124,27 @@ jobs:
           subject-name: ghcr.io/hyperme-sh/llama-runtime
           subject-digest: ${{ steps.publish.outputs.digest }}
 
+      - name: Azure login (Host TEST signer)
+        if: github.ref == 'refs/heads/main'
+        # azure/login v3.1.0
+        uses: azure/login@053f7285eb20bf5469ef084617b0b24d3cec53fc
+        with:
+          client-id: ${{ vars.HYPERMESH_HOST_RELEASE_TEST_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+
+      - name: Sign the image identity and advance TEST
+        if: github.ref == 'refs/heads/main'
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+          GH_TOKEN: ${{ github.token }}
+          HYPERMESH_RELEASE_KV_NAME: ${{ vars.HYPERMESH_RELEASE_KV_NAME || 'kv-fyber-hmhost' }}
+          HYPERMESH_RELEASE_GPG_KEY_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_KEY_SECRET || 'hypermesh-host-release-gpg-private-key' }}
+          HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET || 'hypermesh-host-release-gpg-passphrase' }}
+        run: bash packaging/llama-runtime/advance-test.sh
+
   promote:
     name: promote
     if: >-

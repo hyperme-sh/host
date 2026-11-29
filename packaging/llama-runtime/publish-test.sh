@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build linux/arm64 llama-runtime and publish TEST channels (version tag + :test) to GHCR and ACR.
+# Build linux/arm64 llama-runtime and publish the immutable TEST images and release record.
 # CI logs in to both registries before calling this script.
 set -euo pipefail
 
@@ -43,26 +43,6 @@ report_digest() {
   fi
 }
 
-verify_channels() {
-  verify_same_digest "$1" "$GHCR_IMAGE:$VERSION_TAG" "$GHCR_IMAGE:test" \
-    "$ACR_IMAGE:$VERSION_TAG" "$ACR_IMAGE:test"
-}
-
-publish_channels() {
-  local digest=$1 image main_ref
-  main_ref=$(git -C "$root" ls-remote --exit-code origin refs/heads/main)
-  if [[ "${main_ref%%$'\t'*}" != "$SOURCE_SHA" ]]; then
-    echo "llama-runtime: retained historical TEST record $record without moving tags"
-    return 0
-  fi
-  for image in "$GHCR_IMAGE" "$ACR_IMAGE"; do
-    docker buildx imagetools create --prefer-index=false \
-      -t "$image:$VERSION_TAG" -t "$image:test" "$image@$digest"
-  done
-  verify_channels "$digest"
-  echo "published $VERSION_TAG to TEST (ghcr + acr); digest=$digest"
-}
-
 immutable_arg=${immutable_digest:-'-'}
 rerun_class=$(
   printf '%s' "$release_body" |
@@ -81,11 +61,6 @@ case "$rerun_class" in
   complete)
     verify_immutable_images "$immutable_digest"
     report_digest "$immutable_digest"
-    if verify_channels "$immutable_digest"; then
-      echo "published $VERSION_TAG to TEST (ghcr + acr); digest=$immutable_digest (unchanged)"
-      exit 0
-    fi
-    publish_channels "$immutable_digest"
     exit 0
     ;;
 esac
@@ -125,6 +100,7 @@ docker buildx build --platform "$platform" \
   -f "$dockerfile" \
   --build-arg "LLAMA_CPP_COMMIT=${llama_cpp_commit}" \
   --build-arg "LLAMA_CPP_REF=${llama_cpp_ref}" \
+  --label "org.opencontainers.image.revision=$SOURCE_SHA" \
   --metadata-file "$metadata_file" \
   --output "type=image,name=$GHCR_IMAGE,push=true,push-by-digest=true" \
   "$context"
@@ -174,5 +150,4 @@ cuda_base_image: $cuda_base_image
 cuda_base_digest: $cuda_base_digest"
 fi
 
-publish_channels "$digest"
 report_digest "$digest"

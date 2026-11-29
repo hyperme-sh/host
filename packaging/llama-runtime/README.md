@@ -13,3 +13,6 @@ Manual `workflow_dispatch` on `main` with `promote_version` only retags an image
 Weekly and manual promotion stay within the current production minor line (for example `v0.1.x` after `v0.1.0` is already in production). When nothing has been promoted to production yet, the first promotion establishes that minor line: there is no earlier production version to compare against.
 
 See [staged prod promotion](https://github.com/hyperme-sh/hypermesh-docs/blob/main/deployment/staged-prod-promotion.md) for the org-wide rules and `hypermesh-promotion` release notes.
+## Verification on Host
+
+Host pulls the moving `ghcr.io/hyperme-sh/llama-runtime:test` tag and creates a stopped container. It checks the image configuration digest and source label on that container against the build manifest and detached signature attached to the public TEST prerelease. Verification uses the Host update public key and fingerprints already installed on the host. Host starts the same container ID after verification. The tag remains the configured runtime reference.

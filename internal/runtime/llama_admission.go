@@ -1,0 +1,141 @@
+package runtime
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/FyberLabs/hypermesh-host/internal/update"
+)
+
+const llamaTestImage = "ghcr.io/hyperme-sh/llama-runtime:test"
+const llamaTestRelease = "https://github.com/hyperme-sh/host/releases/download/test-"
+const llamaManifestAsset = "llama-runtime-image.json"
+
+var fullContainerID = regexp.MustCompile(`^[a-f0-9]{64}$`)
+var fullSourceRevision = regexp.MustCompile(`^[a-f0-9]{40}$`)
+
+type WorkloadImageVerifier func(ctx context.Context, imageID, source string) error
+
+// NewLlamaTestVerifier uses the same independently installed trust as Host updates.
+func NewLlamaTestVerifier(keyPath string, fingerprints []string) WorkloadImageVerifier {
+	client := &http.Client{Timeout: 15 * time.Second}
+	return func(ctx context.Context, imageID, source string) error {
+		key, err := os.ReadFile(keyPath)
+		if err != nil || len(fingerprints) == 0 {
+			return errors.New("llama runtime signing trust is unavailable")
+		}
+		base := llamaTestRelease + source + "/" + llamaManifestAsset
+		manifest, err := fetchLlamaProof(ctx, client, base)
+		if err != nil {
+			return err
+		}
+		signature, err := fetchLlamaProof(ctx, client, base+".sig")
+		if err != nil {
+			return err
+		}
+		if err := update.GPGVerify(manifest, signature, key, fingerprints); err != nil {
+			return fmt.Errorf("llama runtime signature rejected: %w", err)
+		}
+		return matchLlamaManifest(manifest, imageID, source)
+	}
+}
+
+func fetchLlamaProof(ctx context.Context, client *http.Client, url string) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("fetch llama runtime proof: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("llama runtime proof unavailable (HTTP %d)", resp.StatusCode)
+	}
+	const maxProof = 32 << 10
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxProof+1))
+	if err != nil || len(data) == 0 || len(data) > maxProof {
+		return nil, errors.New("invalid llama runtime proof response")
+	}
+	return data, nil
+}
+
+func matchLlamaManifest(raw []byte, imageID, source string) error {
+	var manifest struct {
+		Schema  int    `json:"schema"`
+		Channel string `json:"channel"`
+		Source  string `json:"source_sha"`
+		ImageID string `json:"image_id"`
+	}
+	if json.Unmarshal(raw, &manifest) != nil || manifest.Schema != 1 ||
+		manifest.Channel != llamaTestImage || manifest.Source != source || manifest.ImageID != imageID {
+		return errors.New("signed llama runtime manifest does not match the created container")
+	}
+	return nil
+}
+
+// llamaWorkloadRunner creates the tagged container without executing it, then
+// verifies the exact image Docker selected before starting that container by ID.
+func llamaWorkloadRunner(ref string, run DockerRunner, verify WorkloadImageVerifier) DockerRunner {
+	if ref != llamaTestImage {
+		return run
+	}
+	return func(ctx context.Context, args ...string) ([]byte, error) {
+		if len(args) == 0 || args[0] != "run" {
+			return run(ctx, args...)
+		}
+		if verify == nil {
+			return nil, errors.New("llama runtime verifier unavailable")
+		}
+		detach := slices.Index(args, "-d")
+		if detach < 1 {
+			return nil, errors.New("invalid detached workload start")
+		}
+		create := append([]string{"create", "--pull=never"}, args[1:detach]...)
+		create = append(create, args[detach+1:]...)
+		out, err := run(ctx, create...)
+		if err != nil {
+			return nil, wrapDocker("create", out, err)
+		}
+		id := strings.TrimSpace(string(out))
+		if !fullContainerID.MatchString(id) {
+			return nil, errors.New("invalid created workload container ID")
+		}
+		started := false
+		defer func() {
+			if !started {
+				cleanup, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				_, _ = run(cleanup, "rm", "-f", id)
+			}
+		}()
+		imageID, err := certificationImageID(ctx, run, &Handle{ContainerID: id})
+		if err != nil {
+			return nil, err
+		}
+		raw, err := run(ctx, "image", "inspect", "--format",
+			`{{ index .Config.Labels "org.opencontainers.image.revision" }}`, imageID)
+		source := strings.TrimSpace(string(raw))
+		if err != nil || !fullSourceRevision.MatchString(source) {
+			return nil, errors.New("llama runtime source label unavailable")
+		}
+		if err := verify(ctx, imageID, source); err != nil {
+			return nil, err
+		}
+		if out, err := run(ctx, "start", id); err != nil {
+			return nil, wrapDocker("start", out, err)
+		}
+		started = true
+		return []byte(id), nil
+	}
+}

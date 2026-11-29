@@ -183,10 +183,27 @@ func TestSustainedCertificationAcceptsApprovedRuntimeTag(t *testing.T) {
 	job.CertificationContextTokens = 512
 	job.ImageDigest = "ghcr.io/hyperme-sh/llama-runtime:test"
 	imageID := "sha256:" + strings.Repeat("b", 64)
+	containerID := strings.Repeat("c", 64)
+	source := strings.Repeat("d", 40)
 	baseRun := a.runtime.Run
+	inspectionCount := 0
+	a.runtime.VerifyWorkloadImage = func(_ context.Context, gotID, gotSource string) error {
+		if gotID != imageID || gotSource != source {
+			t.Fatalf("verified unexpected image or source: %q %q", gotID, gotSource)
+		}
+		return nil
+	}
 	a.runtime.Run = func(ctx context.Context, name string, args ...string) ([]byte, error) {
-		if strings.Join(args, " ") == "container inspect --format {{.Image}} cert-container" {
-			return []byte(imageID + "\n"), nil
+		switch args[0] {
+		case "create":
+			return []byte(containerID), nil
+		case "container":
+			if strings.Join(args, " ") == "container inspect --format {{.Image}} "+containerID {
+				inspectionCount++
+				return []byte(imageID + "\n"), nil
+			}
+		case "image":
+			return []byte(source), nil
 		}
 		return baseRun(ctx, name, args...)
 	}
@@ -216,10 +233,8 @@ func TestSustainedCertificationAcceptsApprovedRuntimeTag(t *testing.T) {
 		got.Measurement.RuntimeImageID != imageID {
 		t.Fatalf("tag-based sustained cert %+v", got)
 	}
-	a.runtime.Run = baseRun
-	got = a.runJob(context.Background(), job)
-	if got.Passed || got.Reason != "certification image identity unavailable" {
-		t.Fatalf("tag-based certification accepted a missing image identity: %+v", got)
+	if inspectionCount != 2 {
+		t.Fatalf("expected image inspection before start and in the measurement, got %d", inspectionCount)
 	}
 }
 

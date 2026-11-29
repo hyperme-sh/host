@@ -186,22 +186,26 @@ class PublishChannelContract(unittest.TestCase):
         self.assertIn("push-by-digest=true", build)
         self.assertNotIn("$VERSION_TAG", build)
         self.assertNotIn(":test", build)
-        last_step = tail.index('publish_channels "$digest"')
+        last_step = tail.index('report_digest "$digest"')
         self.assertLess(tail.index("immutable-skip-check"), last_step)
         self.assertLess(tail.index('verify_immutable_images "$digest"'), last_step)
         self.assertLess(tail.index('gh release create "$record"'), last_step)
 
-    def test_all_moving_tag_writes_require_the_current_main_source(self):
-        script = Path(__file__).with_name("publish-test.sh").read_text()
-        function = script.split("publish_channels() {", 1)[1].split("\n}", 1)[0]
-        check = function.index("ls-remote --exit-code origin refs/heads/main")
-        skip = function.index("return 0")
-        publish = function.index('docker buildx imagetools create')
-        self.assertLess(check, skip)
-        self.assertLess(skip, publish)
-        self.assertIn('publish_channels "$immutable_digest"', script)
-        self.assertIn('publish_channels "$digest"', script)
-        self.assertEqual(script.count('-t "$image:test"'), 1)
+    def test_moving_tags_require_main_and_the_signed_image_identity(self):
+        packaging = Path(__file__).resolve().parent
+        advance = (packaging / "advance-test.sh").read_text()
+        publisher = (packaging / "publish-test.sh").read_text()
+        workflow = (packaging.parents[1] / ".github/workflows/llama-runtime.yml").read_text()
+        moving_write = advance.index('-t "$image:test"')
+        self.assertLess(advance.rindex("ls-remote --exit-code origin refs/heads/main"), moving_write)
+        self.assertLess(advance.index('--detach-sign "$proof_dir/$asset"'), moving_write)
+        self.assertLess(advance.index('gh release upload "$record" "$proof_dir/$asset.sig"'), moving_write)
+        self.assertIn('--label "org.opencontainers.image.revision=$SOURCE_SHA"', publisher)
+        self.assertNotIn('-t "$image:test"', publisher)
+        self.assertLess(
+            workflow.index("Attest the verified TEST image"),
+            workflow.index("Sign the image identity and advance TEST"),
+        )
 
 
 class UpstreamVerifyAbort(unittest.TestCase):

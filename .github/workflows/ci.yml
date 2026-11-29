@@ -107,7 +107,7 @@ jobs:
           export PATH="$tmp:$PATH"
           "$tmp/actionlint" -shellcheck="$(command -v shellcheck)" -color
           shellcheck -x packaging/release/publish-agent.sh packaging/release/layout.sh packaging/release/cleanup.sh
-          shellcheck -x packaging/llama-runtime/layout.sh packaging/llama-runtime/publish-test.sh packaging/llama-runtime/promote.sh
+          shellcheck -x packaging/llama-runtime/layout.sh packaging/llama-runtime/publish-test.sh packaging/llama-runtime/advance-test.sh packaging/llama-runtime/promote.sh
           # azure-cli 2.90.0 is the CLI that rejects --auth-mode on
           # keyvault secret show. The stubbed tests cannot see that.
           # pip --target avoids python3-venv. A PATH wrapper is what

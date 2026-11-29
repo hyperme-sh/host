@@ -123,10 +123,11 @@ func (h *Handle) Serving() bool {
 
 // NVIDIA talks to docker with --runtime=nvidia.
 type NVIDIA struct {
-	cpu     bool
-	Capture ContainerCapture
-	Docker  string
-	Run     func(ctx context.Context, name string, args ...string) ([]byte, error)
+	cpu                 bool
+	Capture             ContainerCapture
+	VerifyWorkloadImage WorkloadImageVerifier
+	Docker              string
+	Run                 func(ctx context.Context, name string, args ...string) ([]byte, error)
 }
 
 // NewNVIDIA uses the docker on PATH.
@@ -295,11 +296,12 @@ func (n *NVIDIA) start(ctx context.Context, spec Spec, vulkanRender string) (*Ha
 	if err := ensureWorkloadNetwork(ctx, n.run); err != nil {
 		return nil, err
 	}
+	run := llamaWorkloadRunner(ref, n.run, n.VerifyWorkloadImage)
 	var out []byte
 	if n.Capture != nil {
-		out, err = n.Capture.Start(ctx, n.run, args)
+		out, err = n.Capture.Start(ctx, run, args)
 	} else {
-		out, err = n.run(ctx, args...)
+		out, err = run(ctx, args...)
 	}
 	if err != nil {
 		n.removeCreated(ctx, name)
