@@ -37,11 +37,16 @@ func (r llamaPublishRun) channelSource(channel string) string {
 func checkLlamaCheckpoint(ctx context.Context, client *http.Client, base, channel, source string, number int64) error {
 	const pageSize = 20
 	const accept = "application/vnd.github+json"
+	workflow := "llama-runtime.yml"
+	if channel == "prod" {
+		workflow = "llama-runtime-promote.yml"
+	}
 	for page := 1; ; page++ {
 		var list struct {
 			Runs []llamaPublishRun `json:"workflow_runs"`
 		}
-		url := fmt.Sprintf("%s/workflows/llama-runtime.yml/runs?branch=main&per_page=%d&page=%d", base, pageSize, page)
+		// Filter the branch locally. GitHub caps filtered searches at 1,000 runs.
+		url := fmt.Sprintf("%s/workflows/%s/runs?per_page=%d&page=%d", base, workflow, pageSize, page)
 		if err := readLlamaJSON(ctx, client, url, accept, &list); err != nil {
 			return err
 		}

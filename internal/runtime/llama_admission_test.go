@@ -123,12 +123,12 @@ func TestCurrentLlamaProofUsesOnlyTheDirectChannelPointer(t *testing.T) {
 				t.Fatalf("unexpected pointer lookup: %s %v", r.URL, r.Header)
 			}
 			response = map[string][]byte{"payload": payload, "signature": signature}
-		case "/actions/workflows/llama-runtime.yml/runs":
-			if r.URL.Query().Get("branch") != "main" {
-				t.Fatalf("lookup was not limited to main: %s", r.URL)
+		case "/actions/workflows/llama-runtime-promote.yml/runs":
+			if r.URL.Query().Has("branch") {
+				t.Fatalf("lookup risks GitHub's filtered search limit: %s", r.URL)
 			}
 			response = map[string][]llamaPublishRun{"workflow_runs": {
-				{ID: 110, Number: 12, Title: "Llama runtime TEST", HeadBranch: "main", HeadSHA: strings.Repeat("c", 40), Event: "push"},
+				{ID: 110, Number: 12, Title: "Llama runtime PROD " + strings.Repeat("c", 40), HeadBranch: "feature", Event: "workflow_dispatch"},
 				{ID: 109, Number: 11, Title: "Llama runtime PROD " + strings.Repeat("d", 40), HeadBranch: "main", Event: "workflow_dispatch"},
 				{ID: 108, Number: 10, Title: "Llama runtime PROD " + source, HeadBranch: "main", Event: "workflow_dispatch"},
 			}}

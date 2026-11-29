@@ -75,7 +75,7 @@ class PublishSourceContract(unittest.TestCase):
 
     def test_promotion_uses_main_before_registry_credentials(self):
         root = Path(__file__).resolve().parents[2]
-        workflow = (root / ".github/workflows/llama-runtime.yml").read_text()
+        workflow = (root / ".github/workflows/llama-runtime-promote.yml").read_text()
         promote = workflow.split("\n  promote:\n", 1)[1]
         condition = promote.split("    if: >-", 1)[1].split("    runs-on:", 1)[0]
         self.assertIn("github.ref == 'refs/heads/main' &&", condition)
@@ -118,7 +118,7 @@ class PromotionContract(unittest.TestCase):
     def test_test_publish_attests_the_reported_digest(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/llama-runtime.yml").read_text()
-        publisher = workflow.split("  test-publish:", 1)[1].split("  promote:", 1)[0]
+        publisher = workflow.split("  test-publish:", 1)[1].split("  test-mirror:", 1)[0]
         self.assertIn("attestations: write", publisher)
         self.assertIn("subject-digest: ${{ steps.publish.outputs.digest }}", publisher)
 
@@ -251,8 +251,7 @@ class PublishChannelContract(unittest.TestCase):
     def test_ghcr_publication_does_not_require_configured_acr(self):
         packaging = Path(__file__).resolve().parent
         workflow = (packaging.parents[1] / ".github/workflows/llama-runtime.yml").read_text()
-        canonical, downstream = workflow.split("  test-mirror:", 1)
-        mirror, _ = downstream.split("  promote:", 1)
+        canonical, mirror = workflow.split("  test-mirror:", 1)
         self.assertIn("needs: test-publish", mirror)
         self.assertIn("HYPERMESH_HOST_RUNTIME_TEST_CLIENT_ID", mirror)
         self.assertNotIn("ACR_", canonical)
@@ -260,6 +259,17 @@ class PublishChannelContract(unittest.TestCase):
             self.assertNotIn("ACR_", (packaging / script).read_text())
         copy = (packaging / "mirror-test.sh").read_text()
         self.assertLess(copy.index('"$GHCR_IMAGE:test"'), copy.index('-t "$ACR_IMAGE:test"'))
+
+    def test_channel_workflows_have_distinct_histories_and_serialize_writes(self):
+        root = Path(__file__).resolve().parents[2]
+        test = (root / ".github/workflows/llama-runtime.yml").read_text()
+        prod = (root / ".github/workflows/llama-runtime-promote.yml").read_text()
+        self.assertIn("Record TEST channel checkpoint", test)
+        self.assertNotIn("Record PROD channel checkpoint", test)
+        self.assertIn("Record PROD channel checkpoint", prod)
+        self.assertNotIn("    branches:", prod)
+        for workflow in (test, prod):
+            self.assertIn("group: llama-runtime-publish", workflow)
 
     def test_signed_pointer_update_compares_the_snapshot_it_will_replace(self):
         def envelope(asset_id, run_number):
