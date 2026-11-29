@@ -9,16 +9,9 @@ source "$root/packaging/llama-runtime/layout.sh"
 to_tag=$(semver_tag "${PROMOTE_VERSION:?set PROMOTE_VERSION}")
 image_refs "$to_tag"
 
-want_sha=${PROMOTE_SOURCE_SHA:-}
-record=$(
-  python3 "$root/packaging/llama-runtime/find_test_record.py" "$to_tag" "$want_sha"
-) || {
-  status=$?
-  if [[ $status -eq 2 ]]; then
-    echo "llama-runtime: multiple test-<sha> records for $to_tag; set PROMOTE_SOURCE_SHA" >&2
-  else
-    echo "llama-runtime: no test-<sha> record for $to_tag" >&2
-  fi
+want_sha=${PROMOTE_SOURCE_SHA:?set PROMOTE_SOURCE_SHA to the exact selected TEST source}
+record=$(python3 "$root/packaging/llama-runtime/find_test_record.py" "$to_tag" "$want_sha") || {
+  echo "llama-runtime: no TEST record for $to_tag and $want_sha" >&2
   exit 1
 }
 
@@ -73,6 +66,20 @@ note_from=${from_tag:-none}
 if [[ -n "$from_tag" ]]; then
   from_tag=$(semver_tag "$from_tag")
   python3 "$root/packaging/llama-runtime/promotion.py" minor-line "$from_tag" "$to_tag"
+fi
+
+passed_source=$(gh run list --repo "$repo" --workflow ci.yml --branch main --event push \
+  --commit "$SOURCE_SHA" --status success --limit 1 --json headSha --jq '.[0].headSha // ""')
+if [[ "$passed_source" != "$SOURCE_SHA" ]]; then
+  echo "llama-runtime: the selected TEST source has no successful main CI run" >&2
+  exit 1
+fi
+if [[ -z "$tag_commit" ]]; then
+  if ! runtime_inputs_current "$root" "$SOURCE_SHA"; then
+    echo "llama-runtime: an untagged version must match the current main runtime inputs" >&2
+    exit 1
+  fi
+  verify_same_digest "$digest" "$GHCR_IMAGE:test" "$ACR_IMAGE:test"
 fi
 
 for registry_image in "$GHCR_IMAGE" "$ACR_IMAGE"; do

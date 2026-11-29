@@ -23,7 +23,7 @@ on:
         type: string
         default: ""
       promote_source_sha:
-        description: Source commit sha when multiple TEST records share promote_version
+        description: Exact selected TEST source commit SHA (required when promoting)
         type: string
         default: ""
 
@@ -195,6 +195,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
+      actions: read
       attestations: read
       contents: write
       packages: write

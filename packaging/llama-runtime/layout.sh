@@ -84,12 +84,17 @@ runtime_paths=(
   .github/workflows/llama-runtime.yml
 )
 
+runtime_inputs_current() {
+  local root=$1 source_sha=$2 main
+  git -C "$root" fetch --no-tags origin refs/heads/main || return 2
+  main=$(git -C "$root" rev-parse FETCH_HEAD) || return 2
+  git -C "$root" merge-base --is-ancestor "$source_sha" "$main" || return 2
+  git -C "$root" diff --quiet "$source_sha" "$main" -- "${runtime_paths[@]}"
+}
+
 skip_if_superseded() {
-  local root=$1 source_sha=$2 main status
-  git -C "$root" fetch --no-tags origin refs/heads/main
-  main=$(git -C "$root" rev-parse FETCH_HEAD)
-  git -C "$root" merge-base --is-ancestor "$source_sha" "$main"
-  if git -C "$root" diff --quiet "$source_sha" "$main" -- "${runtime_paths[@]}"; then
+  local status
+  if runtime_inputs_current "$@"; then
     return
   else
     status=$?

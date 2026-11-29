@@ -105,6 +105,10 @@ class PromotionContract(unittest.TestCase):
         self.assertIn('$2 == ref "^{}" { peeled = $1 }', checks)
         self.assertIn('[[ -n "$tag_commit" && "$tag_commit" != "$SOURCE_SHA" ]]', checks)
         self.assertIn('verify_provenance "$tag_ref"', checks)
+        self.assertIn('PROMOTE_SOURCE_SHA:?set', checks)
+        self.assertIn('--commit "$SOURCE_SHA" --status success', checks)
+        self.assertIn('runtime_inputs_current "$root" "$SOURCE_SHA"', checks)
+        self.assertIn('verify_same_digest "$digest" "$GHCR_IMAGE:test" "$ACR_IMAGE:test"', checks)
         self.assertIn('"$registry_image@$digest"', writes)
 
     def test_test_publish_attests_the_reported_digest(self):
