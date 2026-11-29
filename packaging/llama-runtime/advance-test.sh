@@ -15,11 +15,33 @@ if [[ "${GITHUB_REF:?}" != refs/heads/main || ! "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ 
   exit 1
 fi
 
-main_ref=$(git -C "$root" ls-remote --exit-code origin refs/heads/main)
-if [[ "${main_ref%%$'\t'*}" != "$SOURCE_SHA" ]]; then
-  echo "llama-runtime: retained the historical build without moving TEST"
-  exit 0
-fi
+# Keep this list aligned with the push path filters for the publisher.
+runtime_paths=(
+  deploy/agx/workload
+  deploy/seeed-j4012/workload
+  packaging/llama-runtime
+  packaging/release/layout.sh
+  .github/workflows/llama-runtime.yml
+)
+
+skip_if_superseded() {
+  local main status
+  git -C "$root" fetch --no-tags origin refs/heads/main
+  main=$(git -C "$root" rev-parse FETCH_HEAD)
+  git -C "$root" merge-base --is-ancestor "$SOURCE_SHA" "$main"
+  if git -C "$root" diff --quiet "$SOURCE_SHA" "$main" -- "${runtime_paths[@]}"; then
+    return
+  else
+    status=$?
+  fi
+  if [[ "$status" == 1 ]]; then
+    echo "llama-runtime: retained the historical build without moving TEST"
+    exit 0
+  fi
+  exit "$status"
+}
+
+skip_if_superseded
 version_tag=$(version_for_ref "$root" "$GITHUB_REF")
 image_refs "$version_tag"
 record=$(test_record_tag)
@@ -75,11 +97,7 @@ fi
 wipe_gnupg_home "$GNUPGHOME"
 unset GNUPGHOME
 
-main_ref=$(git -C "$root" ls-remote --exit-code origin refs/heads/main)
-if [[ "${main_ref%%$'\t'*}" != "$SOURCE_SHA" ]]; then
-  echo "llama-runtime: retained the signed historical build without moving TEST"
-  exit 0
-fi
+skip_if_superseded
 for image in "$GHCR_IMAGE" "$ACR_IMAGE"; do
   docker buildx imagetools create --prefer-index=false \
     -t "$image:$VERSION_TAG" -t "$image:test" "$image@$digest"

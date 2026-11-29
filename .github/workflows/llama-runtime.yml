@@ -10,6 +10,7 @@ on:
       - deploy/agx/workload/**
       - deploy/seeed-j4012/workload/**
       - packaging/llama-runtime/**
+      - packaging/release/layout.sh
       - .github/workflows/llama-runtime.yml
   workflow_dispatch:
     inputs:

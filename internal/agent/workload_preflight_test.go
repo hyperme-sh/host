@@ -116,3 +116,25 @@ func TestLocalFullContextFailureStillCleans(t *testing.T) {
 		}
 	}
 }
+
+func TestLocalWorkloadUsesInstalledSigningTrust(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agent.env")
+	fingerprint := strings.Repeat("a", 40)
+	t.Setenv("HYPERMESH_UPDATE_FINGERPRINTS", strings.Repeat("b", 40))
+	raw := "HYPERMESH_UPDATE_PUBKEY=\"/etc/hypermesh/local-update.asc\"\n" +
+		"HYPERMESH_UPDATE_FINGERPRINTS=\"" + fingerprint + "\"\n"
+	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	key, allowed, err := installedRuntimeTrust(path)
+	if err != nil || key != "/etc/hypermesh/local-update.asc" || len(allowed) != 1 ||
+		allowed[0] != strings.ToUpper(fingerprint) {
+		t.Fatalf("unexpected signing trust: %q %v %v", key, allowed, err)
+	}
+	if err := os.Chmod(path, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := installedRuntimeTrust(path); err == nil {
+		t.Fatal("accepted signing trust from a writable environment file")
+	}
+}

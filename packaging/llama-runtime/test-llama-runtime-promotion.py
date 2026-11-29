@@ -197,7 +197,12 @@ class PublishChannelContract(unittest.TestCase):
         publisher = (packaging / "publish-test.sh").read_text()
         workflow = (packaging.parents[1] / ".github/workflows/llama-runtime.yml").read_text()
         moving_write = advance.index('-t "$image:test"')
-        self.assertLess(advance.rindex("ls-remote --exit-code origin refs/heads/main"), moving_write)
+        self.assertLess(advance.rindex("\nskip_if_superseded"), moving_write)
+        self.assertIn('diff --quiet "$SOURCE_SHA" "$main" -- "${runtime_paths[@]}"', advance)
+        shell_paths = advance.split("runtime_paths=(\n", 1)[1].split("\n)", 1)[0].split()
+        push_filters = workflow.split("    paths:\n", 1)[1].split("  workflow_dispatch:", 1)[0]
+        workflow_paths = [line.strip().removeprefix("- ").removesuffix("/**") for line in push_filters.splitlines()]
+        self.assertEqual(shell_paths, workflow_paths)
         self.assertLess(advance.index('--detach-sign "$proof_dir/$asset"'), moving_write)
         self.assertLess(advance.index('gh release upload "$record" "$proof_dir/$asset.sig"'), moving_write)
         self.assertIn('--label "org.opencontainers.image.revision=$SOURCE_SHA"', publisher)

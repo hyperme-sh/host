@@ -15,6 +15,7 @@ import (
 	"github.com/FyberLabs/hypermesh-host/internal/pathb"
 	"github.com/FyberLabs/hypermesh-host/internal/runtime"
 	"github.com/FyberLabs/hypermesh-host/internal/telem"
+	"github.com/FyberLabs/hypermesh-host/internal/update"
 )
 
 // WorkloadFailure contains a code-owned reason, never raw subprocess output.
@@ -85,8 +86,10 @@ func runLocalWorkloadPreflight(ctx context.Context, r WorkloadPreflight, state s
 	a := &Agent{
 		cfg: Config{StateDir: state, GGUFPath: r.ModelPath, ListenPort: "18080",
 			LlamaCtxSize: strconv.Itoa(r.ContextTokens), LlamaTimeout: "120", LlamaJinja: "1"},
-		pathb:         pathb.Runner{Collector: src},
-		runtime:       &runtime.NVIDIA{Docker: "/usr/bin/docker", Run: run},
+		pathb: pathb.Runner{Collector: src},
+		runtime: &runtime.NVIDIA{
+			Docker: "/usr/bin/docker", Run: run, VerifyWorkloadImage: verifyInstalledLlamaImage,
+		},
 		log:           slog.New(slog.NewTextHandler(io.Discard, nil)),
 		certModelPath: r.ModelPath, certEndpoint: endpoint,
 	}
@@ -106,4 +109,42 @@ func runLocalWorkloadPreflight(ctx context.Context, r WorkloadPreflight, state s
 		return WorkloadReceipt{}, &WorkloadFailure{Reason: res.Reason}
 	}
 	return WorkloadReceipt{Request: r, HostImageHash: res.ImageHash, SampleMS: res.SampleMs, TokensPerSecond: res.DecodeTokS, CleanupComplete: true, ContextFit: res.ContextFit, ThermalC: res.ThermalC}, nil
+}
+
+func verifyInstalledLlamaImage(ctx context.Context, imageID, source string) error {
+	key, fingerprints, err := installedRuntimeTrust(DefaultEnvFile)
+	if err != nil {
+		return err
+	}
+	return runtime.NewLlamaTestVerifier(key, fingerprints)(ctx, imageID, source)
+}
+
+func installedRuntimeTrust(path string) (string, []string, error) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm() != 0o600 || info.Size() > 64*1024 {
+		return "", nil, fmt.Errorf("installed Host signing trust is unavailable")
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return "", nil, err
+	}
+	keyPath := defaultUpdatePubKey
+	var fingerprints string
+	for _, line := range strings.Split(string(raw), "\n") {
+		key, value, ok := parseEnvLine(line)
+		if !ok {
+			continue
+		}
+		switch key {
+		case "HYPERMESH_UPDATE_PUBKEY":
+			keyPath = value
+		case "HYPERMESH_UPDATE_FINGERPRINTS":
+			fingerprints = value
+		}
+	}
+	allowed, err := update.ParseFingerprints(fingerprints)
+	if !filepath.IsAbs(keyPath) || err != nil || len(allowed) == 0 {
+		return "", nil, fmt.Errorf("invalid installed Host signing trust")
+	}
+	return keyPath, allowed, nil
 }
