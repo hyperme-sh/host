@@ -28,7 +28,7 @@ def github_headers():
 
 
 def api(repo, route, *, missing=False, method='GET', payload=None):
-    if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo):
+    if not re.fullmatch(r'[A-Za-z0-9-]+/[A-Za-z0-9][A-Za-z0-9_.-]*', repo):
         raise ValueError('Invalid GitHub repository name')
     headers = github_headers()
     data = None
@@ -36,7 +36,8 @@ def api(repo, route, *, missing=False, method='GET', payload=None):
         data = json.dumps(payload).encode()
         headers['Content-Type'] = 'application/json'
     try:
-        with request(f'https://api.github.com/repos/{repo}/{route}', method=method,
+        encoded_repo = quote(repo, safe='/')
+        with request(f'https://api.github.com/repos/{encoded_repo}/{route}', method=method,
                      data=data, headers=headers) as response:
             return json.load(response)
     except HTTPError as error:
@@ -85,7 +86,9 @@ def publish_asset(repo, tag, path, details):
             raise ValueError(f'Existing {tag} asset {path.name} has different bytes')
         return
     query = urlencode({'name': path.name})
-    url = f"https://uploads.github.com/repos/{repo}/releases/{int(details['id'])}/assets?{query}"
+    encoded_repo = quote(repo, safe='/')
+    release_id = quote(str(int(details['id'])), safe='')
+    url = f'https://uploads.github.com/repos/{encoded_repo}/releases/{release_id}/assets?{query}'
     headers = github_headers()
     headers.update({'Content-Type': 'application/octet-stream',
                     'Content-Length': str(path.stat().st_size)})
@@ -125,7 +128,8 @@ def publish_record(repo, source, path):
 
 def download(repo, tag, asset, destination):
     # Host release downloads are public. Keep credentials off the CDN request.
-    url = f'https://github.com/{repo}/releases/download/{quote(tag, safe="")}/{quote(asset, safe="")}'
+    encoded_repo = quote(repo, safe='/')
+    url = f'https://github.com/{encoded_repo}/releases/download/{quote(tag, safe="")}/{quote(asset, safe="")}'
     with request(url) as response, destination.open('xb') as output:
         shutil.copyfileobj(response, output)
 
@@ -154,12 +158,18 @@ def verify_manifest(repo, path, source, workflow, expected_ref, events):
                and cert.get('sourceRepositoryDigest') == context['sha'] for cert in certificates):
         raise ValueError('Attestation does not belong to the recorded workflow run attempt')
 
-    qualified = api(repo, f'actions/runs/{run_id}/attempts/{attempt}')
+    qualified = run_attempt(repo, run_id, attempt)
     if (qualified['path'].split('@', 1)[0] != f'.github/workflows/{workflow}'
             or qualified['head_sha'] != context['sha'] or qualified['event'] not in events
             or qualified['conclusion'] != 'success'):
         raise ValueError('Recorded TEST workflow attempt did not succeed')
     return data
+
+
+def run_attempt(repo, run_id, attempt):
+    run_segment = quote(str(int(run_id)), safe='')
+    attempt_segment = quote(str(int(attempt)), safe='')
+    return api(repo, f'actions/runs/{run_segment}/attempts/{attempt_segment}')
 
 
 def verified_record(repo, source, workflow, events):

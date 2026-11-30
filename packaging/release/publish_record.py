@@ -6,10 +6,12 @@ import re
 import sys
 import tempfile
 import time
+from urllib.parse import quote, urlencode
 
 from release_record import (
     ASSET, api, create_prerelease, download, git_commit, promotion_notes, publish_asset,
-    publish_record, release, release_assets, run_context, sha256, verified_record, verify_manifest,
+    publish_record, release, release_assets, run_attempt, run_context, sha256, verified_record,
+    verify_manifest,
     version_tag, write_manifest,
 )
 
@@ -17,9 +19,10 @@ TEST_EVENTS = {'push', 'workflow_dispatch'}
 
 
 def wait_for_ci(repo, source):
+    query = urlencode({'head_sha': source, 'event': 'push', 'branch': 'main'})
     deadline = time.monotonic() + 35 * 60
     while time.monotonic() < deadline:
-        runs = api(repo, f'actions/workflows/ci.yml/runs?head_sha={source}&event=push&branch=main')
+        runs = api(repo, f'actions/workflows/ci.yml/runs?{query}')
         exact = [item for item in runs['workflow_runs'] if item['head_sha'] == source
                  and item['head_branch'] == 'main' and item['event'] == 'push']
         if exact:
@@ -84,7 +87,7 @@ def tested_assets(record):
 
 
 def verify_ci(repo, tested):
-    ci = api(repo, f"actions/runs/{int(tested['ci_run_id'])}/attempts/{int(tested['ci_run_attempt'])}")
+    ci = run_attempt(repo, tested['ci_run_id'], tested['ci_run_attempt'])
     if (ci['path'].split('@', 1)[0] != '.github/workflows/ci.yml'
             or ci['event'] != 'push' or ci['head_branch'] != 'main'
             or ci['head_sha'] != tested['source_sha'] or ci['conclusion'] != 'success'):
@@ -153,7 +156,8 @@ def append_note(repo, tag, source, transition):
     blocks = re.findall(r'```hypermesh-promotion\n(.*?)```', body, flags=re.DOTALL)
     if any(transition_fields in block and '\ndigest:' not in block for block in blocks):
         return
-    api(repo, f"releases/{int(details['id'])}", method='PATCH',
+    release_id = quote(str(int(details['id'])), safe='')
+    api(repo, f'releases/{release_id}', method='PATCH',
         payload={'body': promotion_notes(body, previous, tag[1:], source)})
 
 
