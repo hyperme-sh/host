@@ -8,7 +8,7 @@ Main pushes build in GHCR by digest and sign the fresh image before creating an 
 
 The main publisher signs the actual image configuration digest with the Host update key, uploads the signed manifest to the TEST prerelease, and advances the GHCR version tag and `:test`. Main may advance during a build as long as the runtime inputs are unchanged. Builds superseded by changes to the runtime inputs retain their immutable artifacts without moving TEST. Version-tag pushes can qualify immutable builds without advancing `:test`.
 
-The downstream ACR job mirrors the published build when the existing registry variables and repository-scoped identity are configured. It verifies the GHCR and ACR digests and mirrors the moving tag only after GHCR publishes it. The mirror and production identity are owned by Infra. [Infra #3975](https://github.com/FyberLabs/infra/issues/3975)
+The downstream ACR job mirrors builds from `main` when the existing registry variables and repository-scoped identity are configured. Version-tag runs retain their immutable artifacts in GHCR. It verifies the GHCR and ACR digests and mirrors the moving tag only after GHCR publishes it. The mirror and production identity are owned by Infra. [Infra #3975](https://github.com/FyberLabs/infra/issues/3975)
 
 ## Production (`promote.sh`)
 
