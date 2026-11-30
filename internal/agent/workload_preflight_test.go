@@ -16,7 +16,7 @@ func TestLocalWorkloadPreflightUsesApprovedFileWithoutEnrollment(t *testing.T) {
 	state := t.TempDir()
 	model, hash := writeTestGGUF(t, state)
 	r := WorkloadPreflight{PlanSHA256: strings.Repeat("a", 64), CatalogID: "reviewed-model",
-		ImageDigest: certTestPin, ModelPath: model, FileHash: hash, ContextTokens: 2048}
+		ImageRef: certTestPin, ModelPath: model, FileHash: hash, ContextTokens: 2048}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		var body struct {
 			Model string `json:"model"`
@@ -41,7 +41,7 @@ func TestLocalWorkloadPreflightUsesApprovedFileWithoutEnrollment(t *testing.T) {
 		t.Fatalf("%+v", receipt)
 	}
 	joined := strings.Join(calls, "\n")
-	for _, part := range []string{r.ImageDigest, model, "127.0.0.1:18080:8080", "LLAMA_ARG_CTX_SIZE=2048", "stop local-preflight"} {
+	for _, part := range []string{r.ImageRef, model, "127.0.0.1:18080:8080", "LLAMA_ARG_CTX_SIZE=2048", "stop local-preflight"} {
 		if !strings.Contains(joined, part) {
 			t.Fatalf("missing %q in %s", part, joined)
 		}
@@ -65,7 +65,7 @@ func TestLocalWorkloadPreflightRefusesAnyLeaseState(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := WorkloadPreflight{PlanSHA256: strings.Repeat("a", 64), CatalogID: "reviewed-model",
-			ImageDigest: certTestPin, ModelPath: model, FileHash: hash, ContextTokens: 4096}
+			ImageRef: certTestPin, ModelPath: model, FileHash: hash, ContextTokens: 4096}
 		run := func(context.Context, string, ...string) ([]byte, error) {
 			t.Fatal("Docker called with lease state")
 			return nil, nil
@@ -81,7 +81,7 @@ func TestLocalFullContextFailureStillCleans(t *testing.T) {
 		state := t.TempDir()
 		model, hash := writeTestGGUF(t, state)
 		r := WorkloadPreflight{PlanSHA256: strings.Repeat("a", 64), CatalogID: "reviewed-model",
-			ImageDigest: certTestPin, ModelPath: model, FileHash: hash, ContextTokens: 512, FullContext: true}
+			ImageRef: certTestPin, ModelPath: model, FileHash: hash, ContextTokens: 512, FullContext: true}
 		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 			switch req.URL.Path {
 			case "/props":

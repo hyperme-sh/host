@@ -16,7 +16,7 @@ The Linux amd64 agent also supports the separate [managed Vulkan runtime](#manag
 
 `HSA_OVERRIDE` and `HSA_OVERRIDE_GFX_VERSION` are never set, and the gfx target is never guessed.
 
-Cert still means **reviewed pins**. Runtime `image_digest` follows the [AGX workload contract](../agx/workload/README.md#field-ownership) (`repo:tag` or optional `repo@sha256`). This slice does not pull GHCR and does not fabricate a completion.
+Cert still means **reviewed pins**. Runtime `image_ref` follows the [AGX workload contract](../agx/workload/README.md#field-ownership) (`repo:tag` or optional `repo@sha256`). This slice does not pull GHCR and does not fabricate a completion.
 
 ## How a future ROCm host image enables it
 

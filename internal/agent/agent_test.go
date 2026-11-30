@@ -1226,7 +1226,7 @@ func TestLeaseStartWithDigestUsesNVIDIA(t *testing.T) {
 			DeviceID:    testDevice,
 			LeaseID:     "lease-2",
 			CatalogID:   "llama-3.1-8b-q4",
-			ImageDigest: ref,
+			ImageRef: ref,
 			FileHash:    fixtureGGUFHash(),
 			Runtime:     "nvidia",
 		})
@@ -1402,7 +1402,7 @@ func TestLeaseStartBackends(t *testing.T) {
 				DeviceID:    testDevice,
 				LeaseID:     "lease-b",
 				CatalogID:   "llama-3.1-8b-q4",
-				ImageDigest: ref,
+				ImageRef: ref,
 				Runtime:     "nvidia",
 				Backend:     tc.backend,
 			}
@@ -1740,7 +1740,7 @@ func TestLeaseStopThenStartFreesExitedName(t *testing.T) {
 	startJob := api.Job{
 		JobID: "j-start-1", Kind: api.KindLeaseStart, DeviceID: testDevice,
 		LeaseID: leaseID, CatalogID: "llama-3.1-8b-q4",
-		ImageDigest: digest, FileHash: ggufHash, Runtime: "nvidia",
+		ImageRef: digest, FileHash: ggufHash, Runtime: "nvidia",
 	}
 	first := a.runJob(context.Background(), startJob)
 	if !first.Passed {
@@ -1789,7 +1789,7 @@ func TestLeaseStartCUDAJetsonEmptyDigestStillFails(t *testing.T) {
 		Runtime:  "nvidia",
 		Backend:  "cuda-jetson",
 	})
-	if got.Passed || got.Reason != "no image_digest; no soak image" {
+	if got.Passed || got.Reason != "no image_ref; no soak image" {
 		t.Fatalf("empty digest must still fail: %+v", got)
 	}
 	if dockerCalls != 0 {
@@ -1814,7 +1814,7 @@ func TestLeaseStartRequiresCatalogAlias(t *testing.T) {
 		Kind:        api.KindLeaseStart,
 		DeviceID:    testDevice,
 		LeaseID:     "lease-noalias",
-		ImageDigest: ref,
+		ImageRef: ref,
 		FileHash:    fixtureGGUFHash(),
 		Runtime:     "nvidia",
 		Backend:     "cuda-jetson",
@@ -1843,10 +1843,10 @@ func TestLeaseStartBareDigestReasonUnchanged(t *testing.T) {
 		DeviceID:    testDevice,
 		LeaseID:     "lease-bare",
 		CatalogID:   "llama-3.1-8b-q4",
-		ImageDigest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		ImageRef: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 		Runtime:     "nvidia",
 	})
-	if got.Passed || got.Reason != "image_digest is not repo@digest" {
+	if got.Passed || got.Reason != "image_ref is not repo@digest" {
 		t.Fatalf("bare digest reason unchanged: %+v", got)
 	}
 	if got.ImageHash != "" {
@@ -1882,7 +1882,7 @@ func TestLeaseStartDockerErrorAppearsInReason(t *testing.T) {
 		DeviceID:    testDevice,
 		LeaseID:     "lease-cdi",
 		CatalogID:   "llama-3.1-8b-q4",
-		ImageDigest: ref,
+		ImageRef: ref,
 		FileHash:    fixtureGGUFHash(),
 		Runtime:     "nvidia",
 	})
@@ -1943,7 +1943,7 @@ func TestLeaseStartLocalImageAfterPullUnauthorized(t *testing.T) {
 		DeviceID:    testDevice,
 		LeaseID:     "lease-local",
 		CatalogID:   "llama-3.1-8b-q4",
-		ImageDigest: ref,
+		ImageRef: ref,
 		FileHash:    wantHash,
 		Runtime:     "nvidia",
 	})
@@ -2041,7 +2041,7 @@ func TestHeartbeatLoadedModelHashFromLease(t *testing.T) {
 			h := &runtime.Handle{
 				Name:        "hypermesh-lease-1",
 				LeaseID:     "lease-1",
-				ImageDigest: digest,
+				ImageRef: digest,
 				ContainerID: "cid-1",
 			}
 			if tc.memory {
@@ -2058,7 +2058,7 @@ func TestHeartbeatLoadedModelHashFromLease(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got.LoadedModelHash != digest {
-				t.Fatalf("loaded_model_hash %q want handle ImageDigest %q", got.LoadedModelHash, digest)
+				t.Fatalf("loaded_model_hash %q want handle ImageRef %q", got.LoadedModelHash, digest)
 			}
 		})
 	}
@@ -2070,7 +2070,7 @@ func TestHeartbeatOmitsLoadedModelHashWithoutLease(t *testing.T) {
 		handle *runtime.Handle
 	}{
 		{name: "no lease"},
-		{name: "empty digest", handle: &runtime.Handle{LeaseID: "lease-1", ImageDigest: "   "}},
+		{name: "empty digest", handle: &runtime.Handle{LeaseID: "lease-1", ImageRef: "   "}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -2136,7 +2136,7 @@ func TestLeaseStartResultImageHashIsGGUF(t *testing.T) {
 		DeviceID:    testDevice,
 		LeaseID:     "lease-hash",
 		CatalogID:   "llama-3.1-8b-q4",
-		ImageDigest: ref,
+		ImageRef: ref,
 		FileHash:    wantHash,
 		Runtime:     "nvidia",
 	})
@@ -2207,7 +2207,7 @@ func TestLabSoakUsesLeaseDigestWhenTelemHashEmpty(t *testing.T) {
 	}
 	a := newTestAgent(t, "http://127.0.0.1:9", dir, uptime, "", "")
 	a.cfg.ImageHash = ""
-	a.lease = &runtime.Handle{LeaseID: "lease-1", ImageDigest: digest}
+	a.lease = &runtime.Handle{LeaseID: "lease-1", ImageRef: digest}
 	a.pathb.Endpoint = "http://127.0.0.1:1/v1/chat/completions"
 	a.pathb.HTTP = &http.Client{Timeout: 150 * time.Millisecond}
 
@@ -2218,7 +2218,7 @@ func TestLabSoakUsesLeaseDigestWhenTelemHashEmpty(t *testing.T) {
 		SuiteID:  "thin-v1",
 	})
 	if !got.Passed || got.ImageHash != digest {
-		t.Fatalf("lab soak must use lease ImageDigest when telem hash is empty: %+v", got)
+		t.Fatalf("lab soak must use lease ImageRef when telem hash is empty: %+v", got)
 	}
 }
 

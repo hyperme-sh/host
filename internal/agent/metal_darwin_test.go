@@ -30,15 +30,15 @@ func TestLeaseStartLlamaCppCPUMetal(t *testing.T) {
 		return []byte("99\n"), nil
 	}}
 	got := a.runJob(context.Background(), api.Job{
-		JobID:       "j-metal",
-		Kind:        api.KindLeaseStart,
-		DeviceID:    testDevice,
-		LeaseID:     "lease-metal",
-		CatalogID:   "llama-3.1-8b-q4",
-		ImageDigest: ref,
-		FileHash:    wantHash,
-		Runtime:     "nvidia",
-		Backend:     "llama-cpp-cpu",
+		JobID:     "j-metal",
+		Kind:      api.KindLeaseStart,
+		DeviceID:  testDevice,
+		LeaseID:   "lease-metal",
+		CatalogID: "llama-3.1-8b-q4",
+		ImageRef:  ref,
+		FileHash:  wantHash,
+		Runtime:   "nvidia",
+		Backend:   "llama-cpp-cpu",
 	})
 	if !got.Passed || got.Reason != "lease_start" || got.ImageHash != wantHash {
 		t.Fatalf("metal scaffold result %+v want hash %q", got, wantHash)

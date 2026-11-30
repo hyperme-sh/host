@@ -61,7 +61,7 @@ func (m *Metal) Start(ctx context.Context, spec Spec) (*Handle, error) {
 	if strings.TrimSpace(spec.LeaseID) == "" {
 		return nil, ErrNoLeaseID
 	}
-	ref, err := ImageRef(spec.ImageDigest)
+	ref, err := ImageRef(spec.ImageRef)
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +90,7 @@ func (m *Metal) Start(ctx context.Context, spec Spec) (*Handle, error) {
 		Name:        ContainerName(spec.LeaseID),
 		LeaseID:     spec.LeaseID,
 		CatalogID:   spec.CatalogID,
-		ImageDigest: ref,
+		ImageRef:    ref,
 		ContainerID: strings.TrimSpace(string(out)),
 		Backend:     BackendLlamaCppCPU,
 	}, nil

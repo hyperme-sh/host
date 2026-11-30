@@ -102,7 +102,7 @@ func TestLeaseStartDownloadsSelectedModelOnDemand(t *testing.T) {
 		}
 		return []byte("cid"), nil
 	}}
-	result := a.leaseStart(context.Background(), api.Job{JobID: "demand", LeaseID: "demand", CatalogID: "selected", ImageDigest: "example.invalid/model@sha256:" + strings.Repeat("a", 64), FileHash: pin, SourceRef: "bartowski/model@" + strings.Repeat("b", 40) + "/model.gguf", SizeBytes: 100, Runtime: "nvidia"})
+	result := a.leaseStart(context.Background(), api.Job{JobID: "demand", LeaseID: "demand", CatalogID: "selected", ImageRef: "example.invalid/model@sha256:" + strings.Repeat("a", 64), FileHash: pin, SourceRef: "bartowski/model@" + strings.Repeat("b", 40) + "/model.gguf", SizeBytes: 100, Runtime: "nvidia"})
 	if !result.Passed || fetches != 1 || !strings.HasPrefix(mounted, filepath.Join(cache, fileName(pin))) {
 		t.Fatalf("result=%+v fetches=%d mount=%s", result, fetches, mounted)
 	}

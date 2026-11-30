@@ -42,7 +42,7 @@ func TestMetalStartMock(t *testing.T) {
 			return []byte("42\n"), nil
 		},
 	}
-	got, err := m.Start(context.Background(), Spec{LeaseID: "lease-m", ImageDigest: testRef})
+	got, err := m.Start(context.Background(), Spec{LeaseID: "lease-m", ImageRef: testRef})
 	if err != nil {
 		t.Fatal(err)
 	}

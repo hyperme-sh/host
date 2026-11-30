@@ -23,7 +23,7 @@ func supportWorkloadFixture(t *testing.T, full bool) (string, workloadJournal) {
  p,r:=workloadFixture(t)
  p.Request.FullContext=full
  p.Request.CatalogID="PRIVATE_CATALOG"
- p.Request.ImageDigest="private.invalid/runtime@sha256:"+strings.Repeat("a",64)
+ p.Request.ImageRef="private.invalid/runtime@sha256:"+strings.Repeat("a",64)
  p.Request.ModelPath=filepath.Join(p.Setup.Preflight.Resources.ModelDirectory,"PRIVATE_MODEL.gguf")
  // Historical journals remain useful after an installer update.
  p.Setup.InstallerBuild++

@@ -374,7 +374,7 @@ func (g guidedFlow) finish(ctx context.Context)error {
    if _,err=g.plan(ctx,"plan-certification","certification.json","--agent-plan",agentPath);err!=nil{return err}
    if err=guidedRead(certPath,&p,true);err!=nil{return err}
   }
-  fmt.Fprintf(g.ui.out,"Model: %s (%d bytes)\nStored at: %s\nRuntime: %s\n",p.Run.Manifest.CatalogID,p.Run.Manifest.SizeBytes,p.ModelPath,p.Run.Manifest.ImageDigest)
+  fmt.Fprintf(g.ui.out,"Model: %s (%d bytes)\nStored at: %s\nRuntime: %s\n",p.Run.Manifest.CatalogID,p.Run.Manifest.SizeBytes,p.ModelPath,p.Run.Manifest.ImageRef)
   extra:=[]string{"--run"}
   if journal.State=="failed"&&journal.FailureCode=="acquisition" {
    fmt.Fprintln(g.ui.out,"The previous model download failed. Check connectivity and disk space. A gated model may also require accepting its license and providing an access token.")

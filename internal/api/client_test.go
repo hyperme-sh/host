@@ -221,14 +221,14 @@ func TestMissingTenant(t *testing.T) {
 func TestPullJobKinds(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, Job{
-			JobID:       testJob,
-			Kind:        KindLeaseStart,
-			DeviceID:    testDevice,
-			LeaseID:     "lease-1",
-			CatalogID:   "llama-3.1-8b-q4",
-			ImageDigest: "",
-			Runtime:     "nvidia",
-			SuiteID:     "thin-v1",
+			JobID:     testJob,
+			Kind:      KindLeaseStart,
+			DeviceID:  testDevice,
+			LeaseID:   "lease-1",
+			CatalogID: "llama-3.1-8b-q4",
+			ImageRef:  "",
+			Runtime:   "nvidia",
+			SuiteID:   "thin-v1",
 		})
 	}))
 	t.Cleanup(srv.Close)

@@ -115,7 +115,7 @@ sudo systemctl status hypermesh-agent
 
 Control plane: `HYPERMESH_CONTROL_PLANE_URL=https://api.test.hyperme.sh`. Path prefix `/api/v1/hypermesh`. After enroll, the secret lives in `/var/lib/hypermesh/device.json` (0600).
 
-`lease_start` bind-mounts that GGUF at `/models/model.gguf:ro`. Docker does not publish host ports for a container that is only on the internal `hypermesh-workload` network. The agent listens on the WireGuard address and forwards TCP to the container, and posts `passed=true` only after `/health` returns 200 on both paths. Unset `HYPERMESH_GGUF_PATH` uses `/var/lib/hypermesh/models/model.gguf`. An explicit path is kept. A missing file or a directory fails closed. Pin `catalog.image_digest` on the plane after the on-box workload build.
+`lease_start` bind-mounts that GGUF at `/models/model.gguf:ro`. Docker does not publish host ports for a container that is only on the internal `hypermesh-workload` network. The agent listens on the WireGuard address and forwards TCP to the container, and posts `passed=true` only after `/health` returns 200 on both paths. Unset `HYPERMESH_GGUF_PATH` uses `/var/lib/hypermesh/models/model.gguf`. An explicit path is kept. A missing file or a directory fails closed. Pin `catalog.image_ref` on the plane after the on-box workload build.
 
 Tunnel and lease behave the same as the AGX. One WireGuard peer per host. Router endpoint is `wg.test.hyperme.sh:51820`. Chat stays on `client_address:8080`.
 
@@ -136,9 +136,9 @@ This box reports `nvpmodel -q`. Confirm ids on this image. TOPS is not tokens/se
 
 Suite is `thin-v1`. The host certification job for the plane-brokered lease collects image hash, uptime, and thermal readings. If `http://127.0.0.1:8080/v1/chat/completions` answers, this box POSTs a fixed probe and requires a real choice. If that endpoint is down, telemetry can still pass so enrollment is not blocked before `lease_start`, and records that inference was skipped.
 
-`passed=true` still needs a **non-empty `image_hash`** (telem/host, else the running lease `ImageDigest`). Empty telem + no lease → `passed=false`.
+`passed=true` still needs a **non-empty `image_hash`** (telem/host, else the running lease `ImageRef`). Empty telem + no lease → `passed=false`.
 
-Empty `image_digest` on `lease_start` POSTs `passed=false` (no soak image). That failure is **lease_start only** — it does not fail host-certification telem.
+Empty `image_ref` on `lease_start` POSTs `passed=false` (no soak image). That failure is **lease_start only** — it does not fail host-certification telem.
 
 Result body stays `{passed, image_hash?}`. Do not quote tokens/sec.
 

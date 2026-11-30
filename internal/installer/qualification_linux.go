@@ -114,7 +114,7 @@ func performQualification(ctx context.Context, j *qualificationJournal, d qualif
 }
 func qualificationSample(ctx context.Context, p certificationPlan, measurementID string, forum bool) (hostregistration.QualificationSample, error) {
 	m := p.Run.Manifest
-	request := agent.WorkloadPreflight{PlanSHA256: measurementID, CatalogID: m.CatalogID, ImageDigest: m.ImageDigest, ModelPath: p.ModelPath, FileHash: m.FileHash, ContextTokens: m.ContextTokens, FullContext: true, SuiteID: m.SuiteID}
+	request := agent.WorkloadPreflight{PlanSHA256: measurementID, CatalogID: m.CatalogID, ImageRef: m.ImageRef, ModelPath: p.ModelPath, FileHash: m.FileHash, ContextTokens: m.ContextTokens, FullContext: true, SuiteID: m.SuiteID}
 	config, err := os.MkdirTemp(certificationSetupState(forum), ".qualification-docker-")
 	if err != nil {
 		return hostregistration.QualificationSample{}, err
@@ -130,7 +130,7 @@ func qualificationSample(ctx context.Context, p certificationPlan, measurementID
 	if receipt.ContextFit == nil || !receipt.ContextFit.ValidFor(m.ContextTokens) || !receipt.CleanupComplete {
 		return hostregistration.QualificationSample{}, fmt.Errorf("qualification workload or cleanup incomplete")
 	}
-	return hostregistration.QualificationSample{MeasurementID: measurementID, CertificationEvidence: hostregistration.CertificationEvidence{HostImageHash: receipt.HostImageHash, FileHash: m.FileHash, ImageDigest: m.ImageDigest, SampleMS: receipt.SampleMS, TokensPerSecond: receipt.TokensPerSecond, ThermalC: receipt.ThermalC, ContextTokens: m.ContextTokens, PromptTokens: receipt.ContextFit.PromptTokens, GeneratedTokens: receipt.ContextFit.GeneratedTokens, ContextElapsedMS: receipt.ContextFit.ElapsedMS, CleanupComplete: true}}, nil
+	return hostregistration.QualificationSample{MeasurementID: measurementID, CertificationEvidence: hostregistration.CertificationEvidence{HostImageHash: receipt.HostImageHash, FileHash: m.FileHash, ImageRef: m.ImageRef, SampleMS: receipt.SampleMS, TokensPerSecond: receipt.TokensPerSecond, ThermalC: receipt.ThermalC, ContextTokens: m.ContextTokens, PromptTokens: receipt.ContextFit.PromptTokens, GeneratedTokens: receipt.ContextFit.GeneratedTokens, ContextElapsedMS: receipt.ContextFit.ElapsedMS, CleanupComplete: true}}, nil
 }
 func RunQualifyHost(ctx context.Context, args []string, input io.Reader, out, diagnostic io.Writer) int {
 	forum := len(args) > 0 && args[0] == "--forum-test"
@@ -251,7 +251,7 @@ func RunQualifyHost(ctx context.Context, args []string, input io.Reader, out, di
 		}
 		if err == nil {
 			m := j.Run.Manifest
-			fmt.Fprintf(out, "Lab qualification: %s on %s\nModel: %s\nSHA-256: %s\nRuntime: %s\nContext: %d tokens; three independent model-load and measured generation runs.\n", m.CatalogID, p.Agent.HostName, m.SourceRef, m.FileHash, m.ImageDigest, m.ContextTokens)
+			fmt.Fprintf(out, "Lab qualification: %s on %s\nModel: %s\nSHA-256: %s\nRuntime: %s\nContext: %d tokens; three independent model-load and measured generation runs.\n", m.CatalogID, p.Agent.HostName, m.SourceRef, m.FileHash, m.ImageRef, m.ContextTokens)
 			ui := guidedUI{in: bufio.NewReader(input), out: out, ctx: ctx}
 			if forum {
 				err = ui.confirm("Measure the installed s3r.ch TEST Qwen model while the host services remain inactive?")

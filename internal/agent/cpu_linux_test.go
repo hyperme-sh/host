@@ -28,7 +28,7 @@ func TestLeaseStartCPUContainerBindsExactModel(t *testing.T) {
 		}
 		return nil, nil
 	}
-	got := a.runJob(context.Background(), api.Job{JobID: "cpu-job", Kind: api.KindLeaseStart, DeviceID: testDevice, LeaseID: "cpu-lease", CatalogID: "llama-3.1-8b-q4", ImageDigest: "example.invalid/cpu/workload@sha256:" + strings.Repeat("a", 64), FileHash: hash, Backend: runtime.BackendLlamaCppCPU})
+	got := a.runJob(context.Background(), api.Job{JobID: "cpu-job", Kind: api.KindLeaseStart, DeviceID: testDevice, LeaseID: "cpu-lease", CatalogID: "llama-3.1-8b-q4", ImageRef: "example.invalid/cpu/workload@sha256:" + strings.Repeat("a", 64), FileHash: hash, Backend: runtime.BackendLlamaCppCPU})
 	if !got.Passed || got.ImageHash != hash {
 		t.Fatalf("CPU result %+v", got)
 	}

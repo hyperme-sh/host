@@ -105,7 +105,7 @@ type ownerStatusResponse struct {
 type ownerLeaseStatus struct {
 	LeaseID     string `json:"lease_id"`
 	CatalogID   string `json:"catalog_id,omitempty"`
-	ImageDigest string `json:"image_digest,omitempty"`
+	ImageRef string `json:"image_ref,omitempty"`
 }
 
 // ownerPathBStatus is what this box actually stores or can probe.
@@ -275,7 +275,7 @@ func (a *Agent) ownerStatus(ctx context.Context) ownerStatusResponse {
 		out.Lease = &ownerLeaseStatus{
 			LeaseID:     strings.TrimSpace(h.LeaseID),
 			CatalogID:   strings.TrimSpace(h.CatalogID),
-			ImageDigest: strings.TrimSpace(h.ImageDigest),
+			ImageRef: strings.TrimSpace(h.ImageRef),
 		}
 	}
 	return out

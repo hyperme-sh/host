@@ -62,7 +62,7 @@ func TestVulkanManagedContainerStartAndStop(t *testing.T) {
 		calls = append(calls, args)
 		return []byte("container"), nil
 	}
-	spec := Spec{LeaseID: "halo-lease", CatalogID: "qwen", ImageDigest: ref, Runtime: "runc",
+	spec := Spec{LeaseID: "halo-lease", CatalogID: "qwen", ImageRef: ref, Runtime: "runc",
 		HostPort: "8080", BindAddress: "10.1.0.4", GGUFPath: gguf, LlamaCtxSize: "32768"}
 	handle, err := start.Start(context.Background(), spec)
 	if err != nil {
@@ -91,8 +91,8 @@ func TestVulkanManagedContainerStartAndStop(t *testing.T) {
 		t.Fatalf("unexpected teardown: %v", calls[3:])
 	}
 	for _, refused := range []Spec{
-		{LeaseID: spec.LeaseID, CatalogID: spec.CatalogID, Runtime: "nvidia", ImageDigest: ref, GGUFPath: gguf},
-		{LeaseID: spec.LeaseID, CatalogID: spec.CatalogID, Runtime: "runc", ImageDigest: "ghcr.io/other/image@sha256:" + strings.Repeat("a", 64), GGUFPath: gguf},
+		{LeaseID: spec.LeaseID, CatalogID: spec.CatalogID, Runtime: "nvidia", ImageRef: ref, GGUFPath: gguf},
+		{LeaseID: spec.LeaseID, CatalogID: spec.CatalogID, Runtime: "runc", ImageRef: "ghcr.io/other/image@sha256:" + strings.Repeat("a", 64), GGUFPath: gguf},
 	} {
 		if _, err := start.Start(context.Background(), refused); err == nil || len(calls) != 5 {
 			t.Fatalf("refused workload reached docker: err=%v calls=%v", err, calls)

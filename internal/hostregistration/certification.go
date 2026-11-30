@@ -21,7 +21,7 @@ type CertificationManifest struct {
  CatalogID string `json:"catalog_id"`
  ClassID string `json:"class_id"`
  FileHash string `json:"file_hash"`
- ImageDigest string `json:"image_digest"`
+ ImageRef string `json:"image_ref"`
  SourceRef string `json:"source_ref"`
  SizeBytes int64 `json:"size_bytes"`
  Runtime string `json:"runtime"`
@@ -50,7 +50,7 @@ type CertificationRun struct {
 type CertificationEvidence struct {
  HostImageHash string `json:"host_image_hash"`
  FileHash string `json:"file_hash"`
- ImageDigest string `json:"image_digest"`
+ ImageRef string `json:"image_ref"`
  SampleMS int `json:"sample_ms"`
  TokensPerSecond float64 `json:"tokens_per_second"`
  ThermalC *float64 `json:"thermal_c"`
@@ -80,7 +80,7 @@ func (m CertificationManifest) validatePins(baseline bool)error{
  if !oneOf(m.SuiteID,"pack-v1","thin-v1")||!regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`).MatchString(m.CatalogID)||
  !oneOf(m.ClassID,"agx-large","nx-volume")||
  !regexp.MustCompile(`^sha256:[a-f0-9]{64}$`).MatchString(m.FileHash)||
- !validRuntimeImage(m.ImageDigest)||
+ !validRuntimeImage(m.ImageRef)||
  m.SizeBytes<=0||m.SizeBytes>512<<30||m.Runtime!="nvidia"||m.Backend!="cuda-jetson"||
  m.ContextTokens<512||m.ContextTokens>131072||!m.FullContext||(baseline&&m.DecodeTokS<=0)||math.IsNaN(m.DecodeTokS)||math.IsInf(m.DecodeTokS,0)||
  (m.ThermalC!=nil&&(math.IsNaN(*m.ThermalC)||math.IsInf(*m.ThermalC,0))){

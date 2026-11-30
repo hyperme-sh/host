@@ -27,14 +27,14 @@ func TestSupervisorHostRefusesLeaseStart(t *testing.T) {
 	}}
 
 	got := a.leaseStart(context.Background(), api.Job{
-		JobID:       "sup-lease",
-		Kind:        api.KindLeaseStart,
-		DeviceID:    testDevice,
-		LeaseID:     "lease-supervisor",
-		CatalogID:   "llama-3.1-8b-q4",
-		ImageDigest: "ghcr.io/hyperme-sh/llama-runtime:test",
-		Runtime:     "nvidia",
-		Backend:     "cuda-jetson",
+		JobID:     "sup-lease",
+		Kind:      api.KindLeaseStart,
+		DeviceID:  testDevice,
+		LeaseID:   "lease-supervisor",
+		CatalogID: "llama-3.1-8b-q4",
+		ImageRef:  "ghcr.io/hyperme-sh/llama-runtime:test",
+		Runtime:   "nvidia",
+		Backend:   "cuda-jetson",
 	})
 	if got.Passed {
 		t.Fatalf("supervisor host accepted a weight lease: %+v", got)

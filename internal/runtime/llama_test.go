@@ -45,10 +45,10 @@ func TestStartRequiresCatalogAlias(t *testing.T) {
 	}}
 	for _, catalog := range []string{"", "  ", "llama\n3"} {
 		_, err := n.Start(context.Background(), Spec{
-			LeaseID:     "lease-1",
-			CatalogID:   catalog,
-			ImageDigest: testRef,
-			Runtime:     "nvidia",
+			LeaseID:   "lease-1",
+			CatalogID: catalog,
+			ImageRef:  testRef,
+			Runtime:   "nvidia",
 		})
 		if !errors.Is(err, ErrNoCatalogID) {
 			t.Fatalf("catalog %q: got %v", catalog, err)

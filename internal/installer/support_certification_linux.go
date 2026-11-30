@@ -41,7 +41,7 @@ func validSupportCertificationEvidence(e hostregistration.CertificationEvidence)
  fit := pathb.ContextFit{Protocol:pathb.ContextFitProtocol,ContextTokens:e.ContextTokens,
   PromptTokens:e.PromptTokens,GeneratedTokens:e.GeneratedTokens,ElapsedMS:e.ContextElapsedMS}
  return hash(e.HostImageHash) && hash(e.FileHash) &&
-  regexp.MustCompile(`^[a-z0-9][a-z0-9._:/-]*@sha256:[a-f0-9]{64}$`).MatchString(e.ImageDigest) &&
+  regexp.MustCompile(`^[a-z0-9][a-z0-9._:/-]*@sha256:[a-f0-9]{64}$`).MatchString(e.ImageRef) &&
   e.SampleMS>0 && e.TokensPerSecond>0 && !math.IsNaN(e.TokensPerSecond) && !math.IsInf(e.TokensPerSecond,0) &&
   (e.ThermalC==nil || (!math.IsNaN(*e.ThermalC) && !math.IsInf(*e.ThermalC,0))) &&
   fit.ValidFor(e.ContextTokens) && e.CleanupComplete && e.TunnelVerified

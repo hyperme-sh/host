@@ -556,14 +556,14 @@ func newIngressAgent(t *testing.T, handler http.HandlerFunc) (*Agent, string, st
 
 func ingressJob(leaseID, hash string) api.Job {
 	return api.Job{
-		JobID:       "job-" + leaseID,
-		Kind:        api.KindLeaseStart,
-		DeviceID:    testDevice,
-		LeaseID:     leaseID,
-		CatalogID:   "llama-3.1-8b-q4",
-		ImageDigest: "example.invalid/hypermesh/workload@sha256:" + strings.Repeat("a", 64),
-		FileHash:    hash,
-		Runtime:     "nvidia",
+		JobID:     "job-" + leaseID,
+		Kind:      api.KindLeaseStart,
+		DeviceID:  testDevice,
+		LeaseID:   leaseID,
+		CatalogID: "llama-3.1-8b-q4",
+		ImageRef:  "example.invalid/hypermesh/workload@sha256:" + strings.Repeat("a", 64),
+		FileHash:  hash,
+		Runtime:   "nvidia",
 	}
 }
 

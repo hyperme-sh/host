@@ -99,7 +99,7 @@ func TestStartBareDigestFails(t *testing.T) {
 		t.Fatal("docker must not run a bare digest")
 		return nil, nil
 	}}
-	_, err := n.Start(context.Background(), Spec{LeaseID: "lease-1", ImageDigest: "sha256:abc", Runtime: "nvidia"})
+	_, err := n.Start(context.Background(), Spec{LeaseID: "lease-1", ImageRef: "sha256:abc", Runtime: "nvidia"})
 	if !errors.Is(err, ErrBareDigest) {
 		t.Fatalf("got %v", err)
 	}
@@ -107,7 +107,7 @@ func TestStartBareDigestFails(t *testing.T) {
 
 func TestStartWrongRuntime(t *testing.T) {
 	n := NewNVIDIA()
-	_, err := n.Start(context.Background(), Spec{LeaseID: "l", ImageDigest: testRef, Runtime: "runc"})
+	_, err := n.Start(context.Background(), Spec{LeaseID: "l", ImageRef: testRef, Runtime: "runc"})
 	if err != ErrWrongRuntime {
 		t.Fatalf("got %v", err)
 	}
@@ -127,7 +127,7 @@ func TestStartPullThenRunStop(t *testing.T) {
 			return []byte{}, nil
 		},
 	}
-	h, err := n.Start(context.Background(), Spec{LeaseID: "lease-a", CatalogID: "llama-3.1-8b-q4", ImageDigest: testRef, Runtime: "nvidia"})
+	h, err := n.Start(context.Background(), Spec{LeaseID: "lease-a", CatalogID: "llama-3.1-8b-q4", ImageRef: testRef, Runtime: "nvidia"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,11 +205,11 @@ func TestStartPullUnauthorizedUsesLocalImage(t *testing.T) {
 			}
 		},
 	}
-	h, err := n.Start(context.Background(), Spec{LeaseID: "lease-local", CatalogID: "llama-3.1-8b-q4", ImageDigest: testRef, Runtime: "nvidia"})
+	h, err := n.Start(context.Background(), Spec{LeaseID: "lease-local", CatalogID: "llama-3.1-8b-q4", ImageRef: testRef, Runtime: "nvidia"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if h.ContainerID != "cid-local" || h.ImageDigest != testRef {
+	if h.ContainerID != "cid-local" || h.ImageRef != testRef {
 		t.Fatalf("must use job pin, not invent a digest: %+v", h)
 	}
 	runIdx := -1
@@ -236,7 +236,7 @@ func TestStartPullFailsWhenImageAbsent(t *testing.T) {
 			return nil, errors.New("no such image")
 		},
 	}
-	_, err := n.Start(context.Background(), Spec{LeaseID: "lease-missing", CatalogID: "llama-3.1-8b-q4", ImageDigest: testRef, Runtime: "nvidia"})
+	_, err := n.Start(context.Background(), Spec{LeaseID: "lease-missing", CatalogID: "llama-3.1-8b-q4", ImageRef: testRef, Runtime: "nvidia"})
 	if err == nil {
 		t.Fatal("expected pull error")
 	}
@@ -261,7 +261,7 @@ func TestStartRunErrorIncludesDockerOutput(t *testing.T) {
 			return []byte{}, nil
 		},
 	}
-	_, err := n.Start(context.Background(), Spec{LeaseID: "lease-cdi", CatalogID: "llama-3.1-8b-q4", ImageDigest: testRef, Runtime: "nvidia"})
+	_, err := n.Start(context.Background(), Spec{LeaseID: "lease-cdi", CatalogID: "llama-3.1-8b-q4", ImageRef: testRef, Runtime: "nvidia"})
 	if err == nil {
 		t.Fatal("expected start error")
 	}
@@ -293,7 +293,7 @@ func TestStartRemovesCreatedLeftover(t *testing.T) {
 			}
 		},
 	}
-	_, err := n.Start(context.Background(), Spec{LeaseID: "lease-cdi", CatalogID: "llama-3.1-8b-q4", ImageDigest: testRef, Runtime: "nvidia"})
+	_, err := n.Start(context.Background(), Spec{LeaseID: "lease-cdi", CatalogID: "llama-3.1-8b-q4", ImageRef: testRef, Runtime: "nvidia"})
 	if err == nil {
 		t.Fatal("expected start error")
 	}
@@ -331,7 +331,7 @@ func TestStartLeavesNonCreatedContainer(t *testing.T) {
 			}
 		},
 	}
-	_, err := n.Start(context.Background(), Spec{LeaseID: "lease-live", CatalogID: "llama-3.1-8b-q4", ImageDigest: testRef, Runtime: "nvidia"})
+	_, err := n.Start(context.Background(), Spec{LeaseID: "lease-live", CatalogID: "llama-3.1-8b-q4", ImageRef: testRef, Runtime: "nvidia"})
 	if err == nil {
 		t.Fatal("expected start error")
 	}
@@ -460,7 +460,7 @@ func TestStopThenStartReusesExitedName(t *testing.T) {
 			}
 		},
 	}
-	spec := Spec{LeaseID: leaseID, CatalogID: "llama-3.1-8b-q4", ImageDigest: testRef, Runtime: "nvidia"}
+	spec := Spec{LeaseID: leaseID, CatalogID: "llama-3.1-8b-q4", ImageRef: testRef, Runtime: "nvidia"}
 	h, err := n.Start(context.Background(), spec)
 	if err != nil {
 		t.Fatal(err)

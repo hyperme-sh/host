@@ -428,7 +428,7 @@ func TestOwnerStatusJSONNoSecrets(t *testing.T) {
 		Name:        "hypermesh-lease-running",
 		LeaseID:     "lease-running",
 		CatalogID:   "llama-3.1-8b-q4",
-		ImageDigest: "example.invalid/hypermesh/workload@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+		ImageRef:    "example.invalid/hypermesh/workload@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 		ContainerID: "cid-local",
 	}
 	store := pathb.FileStore{Dir: a.cfg.StateDir}
@@ -465,8 +465,8 @@ func TestOwnerStatusJSONNoSecrets(t *testing.T) {
 	if body.Lease == nil || body.Lease.LeaseID != "lease-running" || body.Lease.CatalogID != "llama-3.1-8b-q4" {
 		t.Fatalf("lease %+v", body.Lease)
 	}
-	if body.Lease.ImageDigest == "" || strings.Contains(body.Lease.ImageDigest, "peer_private") {
-		t.Fatalf("image_digest %q", body.Lease.ImageDigest)
+	if body.Lease.ImageRef == "" || strings.Contains(body.Lease.ImageRef, "peer_private") {
+		t.Fatalf("image_ref %q", body.Lease.ImageRef)
 	}
 	if !body.PathB.BootIDPresent || body.PathB.BootID != "boot-from-store" {
 		t.Fatalf("lab soak status %+v", body.PathB)

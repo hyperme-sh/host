@@ -144,7 +144,7 @@ func liveCertificationHistory(dir string,p certificationPlan) supportStage {
  }
  if e:=j.Evidence;e!=nil {
   m:=p.Run.Manifest
-  if e.FileHash!=m.FileHash||e.ImageDigest!=m.ImageDigest||e.ContextTokens!=m.ContextTokens{
+  if e.FileHash!=m.FileHash||e.ImageRef!=m.ImageRef||e.ContextTokens!=m.ContextTokens{
    return supportUnavailable("certification","invalid")
   }
  }

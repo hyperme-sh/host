@@ -7,7 +7,7 @@ import (
 )
 
 func TestCPUContainerBindsPinnedModelWithoutAccelerators(t *testing.T) {
-	spec := Spec{LeaseID: "cpu-lease", CatalogID: "exact-model", GGUFPath: "/weights/exact.gguf", ImageDigest: testRef}
+	spec := Spec{LeaseID: "cpu-lease", CatalogID: "exact-model", GGUFPath: "/weights/exact.gguf", ImageRef: testRef}
 	args := CPUStartArgs(spec, testRef)
 	assertWorkloadJail(t, args)
 	text := strings.Join(args, " ")

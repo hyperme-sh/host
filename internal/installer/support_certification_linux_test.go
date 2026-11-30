@@ -27,7 +27,7 @@ func supportCertificationFixture(t *testing.T) (string,certificationJournal) {
   RecordedAt:time.Date(2026,10,1,10,0,0,0,time.FixedZone("private",-4*3600)),
   Evidence:&hostregistration.CertificationEvidence{
    HostImageHash:"sha256:"+strings.Repeat("b",64),FileHash:"sha256:"+strings.Repeat("c",64),
-   ImageDigest:"private.invalid/runtime@sha256:"+strings.Repeat("d",64),
+   ImageRef:"private.invalid/runtime@sha256:"+strings.Repeat("d",64),
    SampleMS:100,TokensPerSecond:12.5,ThermalC:&thermal,ContextTokens:4096,
    PromptTokens:4080,GeneratedTokens:16,ContextElapsedMS:123,
    CleanupComplete:true,TunnelVerified:true,
@@ -97,7 +97,7 @@ func TestSupportCertificationRejectsIncompleteEvidence(t *testing.T) {
    case "empty-evidence":j.Evidence=&hostregistration.CertificationEvidence{}
    case "host-hash":j.Evidence.HostImageHash="PRIVATE_HASH"
    case "file-hash":j.Evidence.FileHash="PRIVATE_HASH"
-   case "image":j.Evidence.ImageDigest="PRIVATE_IMAGE"
+   case "image":j.Evidence.ImageRef="PRIVATE_IMAGE"
    case "sample":j.Evidence.SampleMS=0
    case "rate":j.Evidence.TokensPerSecond=-1
    case "context":j.Evidence.ContextTokens=0

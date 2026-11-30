@@ -167,7 +167,7 @@ func RunPlanWorkload(ctx context.Context,args []string,out,diagnostic io.Writer)
 	raw,err:=readSetupRegular(*setup,false)
 	if err==nil{err=decodeSetupJSON(raw,&p.Setup)}
 	if err!=nil{fmt.Fprintln(diagnostic,"cannot read setup plan");return 1}
-	p.Request=agent.WorkloadPreflight{CatalogID:*catalog,ImageDigest:*image,ModelPath:*model,FileHash:*hash,ContextTokens:*tokens,FullContext:*full}
+	p.Request=agent.WorkloadPreflight{CatalogID:*catalog,ImageRef:*image,ModelPath:*model,FileHash:*hash,ContextTokens:*tokens,FullContext:*full}
 	p.SHA256=workloadDigest(p);p.Request.PlanSHA256=p.SHA256
 	if err:=validateWorkloadPlan(p,p.SHA256);err!=nil{fmt.Fprintln(diagnostic,err);return 1}
 	if json.NewEncoder(out).Encode(p)!=nil{return 1};return 0

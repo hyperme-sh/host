@@ -548,7 +548,7 @@ func (a *Agent) heartbeat(ctx context.Context) error {
 		HostName:        name,
 		DeviceID:        a.state.DeviceID,
 		ImageHash:       image,
-		LoadedModelHash: a.leaseImageDigest(),
+		LoadedModelHash: a.leaseImageRef(),
 		EnvironmentHash: snap.EnvironmentHash,
 		UptimeS:         snap.UptimeS,
 		ThermalC:        snap.ThermalC,
@@ -931,7 +931,7 @@ func (a *Agent) reportScorecard(ctx context.Context, job api.Job, res pathb.Resu
 		DeviceID:           a.state.DeviceID, CatalogID: job.CatalogID,
 		EnvironmentHash: res.EnvironmentHash,
 		ImageHash:       res.ImageHash, Runtime: job.Runtime, PromptPack: certSuite(job.SuiteID),
-		ImageDigest: job.ImageDigest, SampleMs: res.SampleMs,
+		ImageRef: job.ImageRef, SampleMs: res.SampleMs,
 		DecodeTokS: res.DecodeTokS, ThermalC: res.ThermalC, Sustained: false,
 	})
 }
@@ -1075,10 +1075,7 @@ func (a *Agent) runJob(ctx context.Context, job api.Job) jobOutcome {
 // closed on untrusted URL, hash mismatch, or missing pin. Does not start a
 // container — the subsequent lab soak job runs the jailed sample.
 func (a *Agent) labPull(ctx context.Context, job api.Job) pathb.Result {
-	pin := strings.TrimSpace(job.ImageDigest)
-	if strings.HasPrefix(job.SourceRef, privateModelPrefix) {
-		pin = job.FileHash
-	}
+	pin := strings.TrimSpace(job.FileHash)
 	if !strings.HasPrefix(strings.ToLower(pin), "sha256:") || len(pin) < len("sha256:")+64 {
 		a.log.Info("lab_pull refused", "reason", "pinned hash required", "catalog_id", job.CatalogID)
 		return pathb.Result{Passed: false, Reason: "pinned hash required"}
@@ -1296,7 +1293,7 @@ func (a *Agent) leaseStart(ctx context.Context, job api.Job) pathb.Result {
 		a.log.Info("lease_start refused", "reason", "sell paused", "sell_state", sell.SellState, "until", sell.Until)
 		return pathb.Result{Passed: false, Reason: "sell paused"}
 	}
-	if _, err := runtime.ImageRef(job.ImageDigest); err != nil {
+	if _, err := runtime.ImageRef(job.ImageRef); err != nil {
 		return pathb.Result{Passed: false, Reason: leaseStartFailReason(err)}
 	}
 	if runtime.TunnelBindHost(a.currentBindIP()) == "" {
@@ -1396,7 +1393,7 @@ func (a *Agent) leaseStartAttempt(ctx context.Context, job api.Job) (pathb.Resul
 	h, err := a.starterFor(path).Start(ctx, runtime.Spec{
 		LeaseID:      job.LeaseID,
 		CatalogID:    job.CatalogID,
-		ImageDigest:  job.ImageDigest,
+		ImageRef:  job.ImageRef,
 		Runtime:      job.Runtime,
 		HostPort:     a.cfg.PublishPort(),
 		BindAddress:  a.currentBindIP(),
@@ -1490,11 +1487,11 @@ func (a *Agent) leaseStartAlready(h *runtime.Handle) pathb.Result {
 func leaseStartFailReason(err error) string {
 	switch {
 	case errors.Is(err, runtime.ErrNoImage):
-		return "no image_digest; no soak image"
+		return "no image_ref; no soak image"
 	case errors.Is(err, runtime.ErrBareDigest):
-		return "image_digest is not repo@digest"
+		return "image_ref is not repo@digest"
 	case errors.Is(err, runtime.ErrUnapprovedImage):
-		return "image_digest is outside approved repositories"
+		return "image_ref is outside approved repositories"
 	case errors.Is(err, runtime.ErrNoLeaseID):
 		return "lease_start requires lease_id"
 	case errors.Is(err, runtime.ErrNoCatalogID):
@@ -1695,22 +1692,22 @@ func (a *Agent) localLease() *runtime.Handle {
 	return a.loadLease()
 }
 
-func (a *Agent) leaseImageDigest() string {
+func (a *Agent) leaseImageRef() string {
 	h := a.localLease()
 	if h == nil {
 		return ""
 	}
-	return strings.TrimSpace(h.ImageDigest)
+	return strings.TrimSpace(h.ImageRef)
 }
 
 // requireImageHash enforces the rule that lab soak / instance_check
 // passed=true must POST a non-empty image_hash. Use telem/host hash, else
-// the running lease ImageDigest. No hash is generated.
+// the running lease ImageRef. No hash is generated.
 func (a *Agent) requireImageHash(kind api.JobKind, res pathb.Result) pathb.Result {
 	if !res.Passed {
 		return res
 	}
-	hash := strings.TrimSpace(firstNonEmpty(res.ImageHash, a.cfg.ImageHash, a.leaseImageDigest()))
+	hash := strings.TrimSpace(firstNonEmpty(res.ImageHash, a.cfg.ImageHash, a.leaseImageRef()))
 	if hash == "" {
 		a.log.Info(string(kind)+" refused", "reason", "no image_hash")
 		return pathb.Result{Passed: false, Reason: "no image_hash"}
@@ -1722,7 +1719,7 @@ func (a *Agent) requireImageHash(kind api.JobKind, res pathb.Result) pathb.Resul
 func (a *Agent) preferredImageHash(h *runtime.Handle, snap telem.Snapshot) string {
 	digest := ""
 	if h != nil {
-		digest = strings.TrimSpace(h.ImageDigest)
+		digest = strings.TrimSpace(h.ImageRef)
 	}
 	return firstNonEmpty(digest, a.cfg.ImageHash, snap.ImageHash)
 }

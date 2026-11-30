@@ -21,7 +21,7 @@ func workloadFixture(t *testing.T)(workloadPlan,agent.WorkloadReceipt){
 	t.Helper()
 	setup:=newApplyFixture(t,false,false).plan
 	p:=workloadPlan{Schema:1,Setup:setup,Request:agent.WorkloadPreflight{
-		CatalogID:"fixture-model",ImageDigest:"example.invalid/runtime@sha256:"+strings.Repeat("a",64),
+		CatalogID:"fixture-model",ImageRef:"example.invalid/runtime@sha256:"+strings.Repeat("a",64),
 		ModelPath:filepath.Join(setup.Preflight.Resources.ModelDirectory,"model.gguf"),
 		FileHash:"sha256:"+strings.Repeat("b",64),ContextTokens:4096,
 	}}
@@ -74,7 +74,7 @@ func TestWorkloadApprovalBindsEveryExecutionInput(t *testing.T){
 		t.Run(kind,func(t *testing.T){
 			p,_:=workloadFixture(t);approved:=p.SHA256
 			switch kind{
-			case "image":p.Request.ImageDigest="example.invalid/mutable:latest"
+			case "image":p.Request.ImageRef="example.invalid/mutable:latest"
 			case "model":p.Request.ModelPath+=".other"
 			case "hash":p.Request.FileHash="sha256:"+strings.Repeat("d",64)
 			case "context":p.Request.ContextTokens++

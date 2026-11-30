@@ -92,7 +92,7 @@ func (h *HIP) Start(ctx context.Context, spec Spec) (*Handle, error) {
 	if strings.TrimSpace(spec.LeaseID) == "" {
 		return nil, ErrNoLeaseID
 	}
-	ref, err := ImageRef(spec.ImageDigest)
+	ref, err := ImageRef(spec.ImageRef)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +140,7 @@ func (h *HIP) Start(ctx context.Context, spec Spec) (*Handle, error) {
 		Name:        name,
 		LeaseID:     spec.LeaseID,
 		CatalogID:   spec.CatalogID,
-		ImageDigest: ref,
+		ImageRef:    ref,
 		ContainerID: strings.TrimSpace(string(out)),
 		Backend:     BackendHIPROCm,
 	}, nil

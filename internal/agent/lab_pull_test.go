@@ -31,11 +31,11 @@ func TestLabPullAcceptsPinnedLocalHashWithoutDocker(t *testing.T) {
 	}}
 
 	res := a.runJob(context.Background(), api.Job{
-		JobID:       "lab-pull-1",
-		Kind:        api.KindLabPull,
-		DeviceID:    testDevice,
-		CatalogID:   "hf-test-artifact",
-		ImageDigest: pin,
+		JobID:     "lab-pull-1",
+		Kind:      api.KindLabPull,
+		DeviceID:  testDevice,
+		CatalogID: "hf-test-artifact",
+		FileHash:  pin,
 	})
 	if !res.Passed || res.Reason != "" {
 		t.Fatalf("expected pass, got %+v", res.Result)
@@ -64,20 +64,20 @@ func TestLabPullFailsClosedOnHashMismatchAndMissingPin(t *testing.T) {
 
 	wrong := "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
 	mismatch := a.runJob(context.Background(), api.Job{
-		JobID:       "lab-pull-bad",
-		Kind:        api.KindLabPull,
-		DeviceID:    testDevice,
-		ImageDigest: wrong,
+		JobID:    "lab-pull-bad",
+		Kind:     api.KindLabPull,
+		DeviceID: testDevice,
+		FileHash: wrong,
 	})
 	if mismatch.Passed || mismatch.Reason != "artifact hash mismatch" {
 		t.Fatalf("mismatch: %+v", mismatch.Result)
 	}
 
 	missing := a.runJob(context.Background(), api.Job{
-		JobID:       "lab-pull-nopin",
-		Kind:        api.KindLabPull,
-		DeviceID:    testDevice,
-		ImageDigest: "bartowski/Llama@main/file.gguf",
+		JobID:    "lab-pull-nopin",
+		Kind:     api.KindLabPull,
+		DeviceID: testDevice,
+		FileHash: "bartowski/Llama@main/file.gguf",
 	})
 	if missing.Passed || missing.Reason != "pinned hash required" {
 		t.Fatalf("missing pin: %+v", missing.Result)
@@ -122,13 +122,13 @@ func TestLabPullFetchesAllowlistedSourceViaStub(t *testing.T) {
 	}}
 
 	res := a.runJob(context.Background(), api.Job{
-		JobID:       "lab-pull-fetch",
-		Kind:        api.KindLabPull,
-		DeviceID:    testDevice,
-		CatalogID:   "hf-bartowski-llama",
-		ImageDigest: pin,
-		SourceRef:   "bartowski/Llama-3.1-8B-Instruct-GGUF@main/model.gguf",
-		SizeBytes:   int64(len(payload)),
+		JobID:     "lab-pull-fetch",
+		Kind:      api.KindLabPull,
+		DeviceID:  testDevice,
+		CatalogID: "hf-bartowski-llama",
+		FileHash:  pin,
+		SourceRef: "bartowski/Llama-3.1-8B-Instruct-GGUF@main/model.gguf",
+		SizeBytes: int64(len(payload)),
 	})
 	if !res.Passed || res.ImageHash != pin {
 		t.Fatalf("fetch pass: %+v", res.Result)
@@ -139,11 +139,11 @@ func TestLabPullFetchesAllowlistedSourceViaStub(t *testing.T) {
 
 	a.fetchWeights = nil
 	denied := a.runJob(context.Background(), api.Job{
-		JobID:       "lab-pull-evil",
-		Kind:        api.KindLabPull,
-		DeviceID:    testDevice,
-		ImageDigest: pin,
-		SourceRef:   "evilcorp/secret@main/model.gguf",
+		JobID:     "lab-pull-evil",
+		Kind:      api.KindLabPull,
+		DeviceID:  testDevice,
+		FileHash:  pin,
+		SourceRef: "evilcorp/secret@main/model.gguf",
 	})
 	if denied.Passed || denied.Reason != "untrusted source" {
 		t.Fatalf("untrusted: %+v", denied.Result)
@@ -171,13 +171,13 @@ func TestLabPullRefusesWhenDiskIsShort(t *testing.T) {
 	pin := "sha256:" + strings.Repeat("ab", 32)
 	const size int64 = 20 << 30
 	res := a.runJob(context.Background(), api.Job{
-		JobID:       "lab-pull-full",
-		Kind:        api.KindLabPull,
-		DeviceID:    testDevice,
-		CatalogID:   "qwen2.5-32b",
-		ImageDigest: pin,
-		SourceRef:   "bartowski/Qwen2.5-32B-Instruct-GGUF@main/model.gguf",
-		SizeBytes:   size,
+		JobID:     "lab-pull-full",
+		Kind:      api.KindLabPull,
+		DeviceID:  testDevice,
+		CatalogID: "qwen2.5-32b",
+		FileHash:  pin,
+		SourceRef: "bartowski/Qwen2.5-32B-Instruct-GGUF@main/model.gguf",
+		SizeBytes: size,
 	})
 	if res.Passed {
 		t.Fatal("short disk must not pass")
@@ -222,11 +222,11 @@ func TestLabPullUnknownSizeDownloadsNothing(t *testing.T) {
 		return nil
 	}
 	res := a.runJob(context.Background(), api.Job{
-		JobID:       "lab-pull-nosize",
-		Kind:        api.KindLabPull,
-		DeviceID:    testDevice,
-		ImageDigest: "sha256:" + strings.Repeat("cd", 32),
-		SourceRef:   "bartowski/Qwen2.5-32B-Instruct-GGUF@main/model.gguf",
+		JobID:     "lab-pull-nosize",
+		Kind:      api.KindLabPull,
+		DeviceID:  testDevice,
+		FileHash:  "sha256:" + strings.Repeat("cd", 32),
+		SourceRef: "bartowski/Qwen2.5-32B-Instruct-GGUF@main/model.gguf",
 	})
 	if res.Passed || !strings.HasPrefix(res.Reason, "insufficient_disk: size unknown, free ") {
 		t.Fatalf("got %+v", res.Result)
