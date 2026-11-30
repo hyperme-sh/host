@@ -43,6 +43,20 @@ func privateFixture(t *testing.T, data []byte) (api.Job, api.ModelDownloadGrant)
 	return job, grant
 }
 
+func TestLoadLeasePreservesRuntimeReferenceFromExistingState(t *testing.T) {
+	dir := t.TempDir()
+	const image = "ghcr.io/hyperme-sh/llama-runtime:test"
+	raw := []byte(`{"LeaseID":"active","ImageDigest":"` + image + `"}`)
+	if err := os.WriteFile(filepath.Join(dir, leaseFile), raw, 0600); err != nil {
+		t.Fatal(err)
+	}
+	a := newTestAgent(t, "http://127.0.0.1:9", dir, "", "", "")
+	handle := a.loadLease()
+	if handle == nil || handle.LeaseID != "active" || handle.ImageRef != image {
+		t.Fatalf("unexpected restored lease: %+v", handle)
+	}
+}
+
 func TestPrivateGrantBindsEveryPlacementInputAndExactAzureVersion(t *testing.T) {
 	job, grant := privateFixture(t, []byte("GGUFweights"))
 	if err := validatePrivateGrant(grant, job, "modeltest", testTenant, time.Now()); err != nil {

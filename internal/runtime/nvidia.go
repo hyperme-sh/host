@@ -85,7 +85,8 @@ type Handle struct {
 	Name                      string
 	LeaseID                   string
 	CatalogID                 string
-	ImageRef                  string
+	// ImageRef uses the existing key in lease.json.
+	ImageRef    string `json:"ImageDigest"`
 	ContainerID               string
 	// FileHash is sha256 of the mounted GGUF. lease_start POSTs this as
 	// image_hash. Distinct from ImageRef (OCI repo@digest).
