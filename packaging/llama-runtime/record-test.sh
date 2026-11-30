@@ -23,20 +23,30 @@ else
   verify_same_digest "$digest" "$GHCR_IMAGE:$record"
 fi
 
-if gh release view "$record" >/dev/null 2>&1; then
-  recorded_digest=$(gh release view "$record" --json body --jq .body | sed -n 's/^digest: \(.*\)$/\1/p')
-  if [[ "$recorded_digest" != "$digest" ]]; then
-    echo "llama-runtime: TEST record digest does not match signed image" >&2
-    exit 1
-  fi
-else
-  gh release create "$record" --target "$SOURCE_SHA" --prerelease \
-    --title "llama-runtime TEST $SOURCE_SHA" \
-    --notes "version: $version_tag
+runtime_notes() {
+  printf '%s\n' "version: $version_tag
 source_sha: $SOURCE_SHA
 digest: $digest
 llama_cpp_ref: ${LLAMA_CPP_REF:?}
 llama_cpp_commit: ${LLAMA_CPP_COMMIT:?}
 cuda_base_image: ${CUDA_BASE_IMAGE:?}
 cuda_base_digest: ${CUDA_BASE_DIGEST:?}"
+}
+
+if ! body=$(gh release view "$record" --json body --jq .body 2>/dev/null); then
+  notes=$(runtime_notes)
+  if gh release create "$record" --target "$SOURCE_SHA" --prerelease \
+      --title "llama-runtime TEST $SOURCE_SHA" --notes "$notes"; then
+    exit 0
+  fi
+  # The Host package publisher may have created the shared source release.
+  body=$(gh release view "$record" --json body --jq .body)
+fi
+
+if host_only_test_record "$body"; then
+  notes=$(runtime_notes)
+  printf '%s\n\n%s\n' "$body" "$notes" | gh release edit "$record" --notes-file -
+elif [[ $(sed -n 's/^digest: \(.*\)$/\1/p' <<<"$body") != "$digest" ]]; then
+  echo "llama-runtime: TEST record digest does not match signed image" >&2
+  exit 1
 fi

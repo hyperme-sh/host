@@ -161,11 +161,15 @@ class CurrentProdRelease(unittest.TestCase):
         }
         previous_prod = {
             "tag_name": "v0.1.0",
-            "body": "promo\n```hypermesh-promotion\npointer: prod\nto: 0.1.0\n```\n",
+            "body": "promo\n```hypermesh-promotion\npointer: prod\nto: 0.1.0\ndigest: sha256:" + "c" * 64 + "\n```\n",
             "draft": False,
             "prerelease": False,
         }
-        check_output.return_value = json.dumps([[unrelated] * 100, [previous_prod]])
+        # The native Host publisher can keep the GitHub release as a prerelease.
+        runtime_on_host_prerelease = dict(previous_prod, prerelease=True)
+        host_blob_only = dict(previous_prod, tag_name="v0.9.0",
+                             body="```hypermesh-promotion\npointer: prod\nto: 0.9.0\n```")
+        check_output.return_value = json.dumps([[unrelated] * 100, [runtime_on_host_prerelease, host_blob_only]])
         self.assertEqual(promotion.current_prod_from_releases(), "v0.1.0")
         check_output.assert_called_once_with(
             ["gh", "api", "repos/hyperme-sh/host/releases", "--paginate", "--slurp"],

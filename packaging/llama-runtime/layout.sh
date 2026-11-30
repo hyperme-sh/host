@@ -56,6 +56,10 @@ test_record_tag() {
   printf 'test-%s\n' "${SOURCE_SHA:?}"
 }
 
+host_only_test_record() {
+  [[ "$1" == "Qualified TEST publication of ${SOURCE_SHA:?}." ]]
+}
+
 image_digest() {
   local ref=$1
   docker buildx imagetools inspect "$ref" --format '{{json .}}' |

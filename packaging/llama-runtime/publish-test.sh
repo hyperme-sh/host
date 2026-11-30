@@ -25,8 +25,10 @@ record=$(test_record_tag)
 release_exists=false
 release_body=""
 if command -v gh >/dev/null && gh release view "$record" >/dev/null 2>&1; then
-  release_exists=true
   release_body=$(gh release view "$record" --json body --jq .body)
+  if ! host_only_test_record "$release_body"; then
+    release_exists=true
+  fi
 fi
 
 immutable_digest=""

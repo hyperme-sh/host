@@ -1,0 +1,93 @@
+name: Promote Host production channel
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Existing TEST-passed vX.Y.Z tag matching the dispatch ref
+        type: string
+        required: true
+
+# Share the group and the Azure lease with TEST publication.
+concurrency:
+  group: release-publish
+  cancel-in-progress: false
+  queue: max
+
+permissions:
+  contents: read
+
+jobs:
+  promote:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      attestations: read
+      contents: write
+      id-token: write
+    steps:
+      - name: Azure config dir
+        run: echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/az" >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify the version and signed TEST record
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          python3 packaging/release/publish_record.py admit "$VERSION"
+
+      # The flag checker validates commands against azure-cli 2.90.0.
+      # An older CLI is a different flag set.
+      - name: Require azure-cli 2.90.0
+        run: |
+          set -euo pipefail
+          ver=$(az version | python3 -c 'import json,sys; print(json.load(sys.stdin)["azure-cli"])')
+          AZ_VER="$ver" python3 -c 'import os,sys; p=[int(x) for x in os.environ["AZ_VER"].split(".")[:3]]; p += [0]*(3-len(p)); sys.exit(0 if tuple(p)>=(2,90,0) else 1)' || {
+            echo "hypermesh release: az ${ver} is older than 2.90.0" >&2
+            exit 1
+          }
+
+      - name: Isolate Go caches
+        run: |
+          echo "GOCACHE=$RUNNER_TEMP/go-build" >> "$GITHUB_ENV"
+          echo "GOMODCACHE=$RUNNER_TEMP/go-mod" >> "$GITHUB_ENV"
+
+      - name: Set up Go
+        # actions/setup-go v7
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Azure login (prod)
+        # azure/login v3.1.0
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        with:
+          client-id: ${{ vars.HYPERMESH_HOST_RELEASE_PROD_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+
+      - name: Publish the existing signed Host production package format
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AZURE_STORAGE_ACCOUNT: ${{ vars.AZURE_STORAGE_ACCOUNT }}
+          AZURE_STORAGE_CONTAINER: ${{ vars.AZURE_STORAGE_CONTAINER }}
+          HYPERMESH_RELEASE_KV_NAME: ${{ vars.HYPERMESH_RELEASE_KV_NAME || 'kv-fyber-hmhost' }}
+          HYPERMESH_RELEASE_GPG_KEY_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_KEY_SECRET || 'hypermesh-host-release-gpg-private-key' }}
+          HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET || 'hypermesh-host-release-gpg-passphrase' }}
+        run: |
+          HOST_PROD_TRANSITION_OUTPUT="$RUNNER_TEMP/host-prod-from" packaging/release/publish-agent.sh prod
+          python3 packaging/release/publish_record.py note "$GITHUB_REF_NAME" "$RUNNER_TEMP/host-prod-from"
+
+      - name: Wipe signing material and log out
+        if: always()
+        run: bash packaging/release/cleanup.sh

@@ -45,10 +45,10 @@ def current_prod_from_releases() -> str | None:
     best: tuple[int, int, int] | None = None
     best_tag: str | None = None
     for release in (release for page in pages for release in page):
-        if release["draft"] or release["prerelease"] or not SEMVER.fullmatch(release["tag_name"]):
+        if release["draft"] or not SEMVER.fullmatch(release["tag_name"]):
             continue
         for block in promotion_blocks(release["body"] or ""):
-            if block.get("pointer") != "prod":
+            if block.get("pointer") != "prod" or not re.fullmatch(r"sha256:[0-9a-f]{64}", block.get("digest", "")):
                 continue
             to_raw = block.get("to")
             if not to_raw:

@@ -396,7 +396,12 @@ PY
 upload_channel_manifest() {
   local name=$1 file=$2
   require_channel_write "$channel" "$name"
-  az_blob upload --name "$name" --file "$file" --overwrite true --content-type application/json --only-show-errors
+  if [[ "$channel" == prod ]]; then
+    # Preserve the predecessor through a retry after the atomic pointer write.
+    az_blob upload --name "$name" --file "$file" --overwrite true --content-type application/json --metadata "previous_version=${cur_ver:-0.0.0}" --only-show-errors
+  else
+    az_blob upload --name "$name" --file "$file" --overwrite true --content-type application/json --only-show-errors
+  fi
 }
 
 # Read channels/prod.json before any pointer write. A missing blob is
@@ -415,6 +420,8 @@ if [ "$channel" = prod ]; then
     case "$relation" in
       match)
         skip_pointer=1
+        cur_ver=$(az_blob show --name "channels/prod.json" --query metadata.previous_version --output tsv --only-show-errors)
+        cur_ver=${cur_ver:-$version}
         ;;
       mismatch)
         rm -f "$cur_file"
@@ -480,6 +487,13 @@ if [ "$skip_pointer" != 1 ]; then
     exit 1
   fi
   upload_channel_manifest "channels/${channel}.json" "${dist}/channel.json"
+fi
+
+if [[ "$channel" == test && -n "${HOST_TEST_CHANNEL_OUTPUT:-}" ]]; then
+  cp "${dist}/channel.json" "$HOST_TEST_CHANNEL_OUTPUT"
+fi
+if [[ "$channel" == prod && -n "${HOST_PROD_TRANSITION_OUTPUT:-}" ]]; then
+  printf '%s\n' "${cur_ver:-0.0.0}" > "$HOST_PROD_TRANSITION_OUTPUT"
 fi
 
 auth=(-H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" -H "X-GitHub-Api-Version: 2022-11-28")

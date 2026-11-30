@@ -147,7 +147,7 @@ enforce_publish_blob() {
   shift || true
   local op name="" prefix="" tags="" expect="" arg
   case "$cmd" in
-    exists|download) op="read" ;;
+    exists|download|show) op="read" ;;
     upload) op="write" ;;
     list) op="list" ;;
     tag)
