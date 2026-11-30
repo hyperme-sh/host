@@ -396,7 +396,7 @@ PY
 upload_channel_manifest() {
   local name=$1 file=$2
   require_channel_write "$channel" "$name"
-  if [ "$channel" = prod ]; then
+  if [[ "$channel" == prod ]]; then
     # Preserve the predecessor through a retry after the atomic pointer write.
     az_blob upload --name "$name" --file "$file" --overwrite true --content-type application/json --metadata "previous_version=${cur_ver:-0.0.0}" --only-show-errors
   else
@@ -489,10 +489,10 @@ if [ "$skip_pointer" != 1 ]; then
   upload_channel_manifest "channels/${channel}.json" "${dist}/channel.json"
 fi
 
-if [ "$channel" = test ] && [ -n "${HOST_TEST_CHANNEL_OUTPUT:-}" ]; then
+if [[ "$channel" == test && -n "${HOST_TEST_CHANNEL_OUTPUT:-}" ]]; then
   cp "${dist}/channel.json" "$HOST_TEST_CHANNEL_OUTPUT"
 fi
-if [ "$channel" = prod ] && [ -n "${HOST_PROD_TRANSITION_OUTPUT:-}" ]; then
+if [[ "$channel" == prod && -n "${HOST_PROD_TRANSITION_OUTPUT:-}" ]]; then
   printf '%s\n' "${cur_ver:-0.0.0}" > "$HOST_PROD_TRANSITION_OUTPUT"
 fi
 

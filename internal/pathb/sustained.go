@@ -32,6 +32,7 @@ type DecodeMeasurement struct {
 	Warmup                 *DecodeSample  `json:"warmup,omitempty"`
 	Samples                []DecodeSample `json:"samples,omitempty"`
 	ImageDigest            string         `json:"image_digest"`
+	RuntimeImageID         string         `json:"-"`
 	DecodeTokens           int            `json:"decode_tokens,omitempty"`
 	DecodeElapsedMS        int64          `json:"decode_elapsed_ms,omitempty"`
 	ContextPromptTokens    int            `json:"context_prompt_tokens"`

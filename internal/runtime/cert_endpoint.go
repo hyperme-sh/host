@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"regexp"
 	"strings"
 )
 
@@ -13,12 +14,39 @@ import (
 // isolated workload bridge. Internal networks may ignore Docker port publishing;
 // the host can still reach their bridge address without adding workload egress.
 func (n *NVIDIA) CertificationEndpoint(ctx context.Context, h *Handle) (string, error) {
- return certificationEndpoint(ctx,n.run,h)
+	return certificationEndpoint(ctx, n.run, h)
 }
 func (h *HIP) CertificationEndpoint(ctx context.Context, handle *Handle) (string, error) {
- return certificationEndpoint(ctx,h.run,handle)
+	return certificationEndpoint(ctx, h.run, handle)
 }
-func certificationEndpoint(ctx context.Context, run DockerRunner, h *Handle) (string,error) {
+
+var containerImageID = regexp.MustCompile(`^sha256:[a-f0-9]{64}$`)
+
+// CertificationImageID reads the immutable image ID of the started container.
+func (n *NVIDIA) CertificationImageID(ctx context.Context, handle *Handle) (string, error) {
+	return certificationImageID(ctx, n.run, handle)
+}
+
+func (h *HIP) CertificationImageID(ctx context.Context, handle *Handle) (string, error) {
+	return certificationImageID(ctx, h.run, handle)
+}
+
+func certificationImageID(ctx context.Context, run DockerRunner, handle *Handle) (string, error) {
+	if handle == nil || strings.TrimSpace(handle.ContainerID) == "" {
+		return "", fmt.Errorf("missing certification container identity")
+	}
+	out, err := run(ctx, "container", "inspect", "--format", "{{.Image}}", handle.ContainerID)
+	if err != nil {
+		return "", fmt.Errorf("cannot inspect certification image identity: %w", err)
+	}
+	id := strings.TrimSpace(string(out))
+	if !containerImageID.MatchString(id) {
+		return "", fmt.Errorf("invalid certification image identity")
+	}
+	return id, nil
+}
+
+func certificationEndpoint(ctx context.Context, run DockerRunner, h *Handle) (string, error) {
 	if h == nil || strings.TrimSpace(h.ContainerID) == "" {
 		return "", fmt.Errorf("missing certification container identity")
 	}

@@ -237,7 +237,52 @@ func formatUntil(t time.Time) string {
 	return t.UTC().Format(time.RFC3339)
 }
 
+// sellPause handles a control-plane sell_pause job. A device credential may end
+// an expired pause but cannot open a new one; only the owner socket may pause.
 func (a *Agent) sellPause(ctx context.Context, job api.Job) jobOutcome {
+	untilRaw := strings.TrimSpace(job.Until)
+	if untilRaw != "" {
+		if t, ok := parseUntil(untilRaw); ok && untilReached(formatUntil(t), a.clock()) {
+			return a.sellResume(job.DeviceID)
+		}
+	}
+	current := a.effectiveSell()
+	localID := strings.TrimSpace(a.state.DeviceID)
+	jobDev := strings.TrimSpace(job.DeviceID)
+	dev := jobDev
+	if dev == "" {
+		dev = localID
+	}
+	if jobDev == "" || jobDev != localID {
+		a.sellLog().Info("sell_pause refused",
+			"reason", "device_id mismatch",
+			"job_device_id", job.DeviceID,
+			"device_id", localID,
+			"sell_state", current.SellState,
+		)
+		return jobOutcome{
+			Result:    pathb.Result{Passed: false, Reason: "device_id mismatch"},
+			SellState: current.SellState,
+			Until:     current.Until,
+			DeviceID:  dev,
+		}
+	}
+	a.sellLog().Info("sell_pause refused",
+		"reason", "owner authorization required",
+		"job_device_id", job.DeviceID,
+		"device_id", localID,
+		"sell_state", current.SellState,
+	)
+	return jobOutcome{
+		Result:    pathb.Result{Passed: false, Reason: "sell_pause requires owner authorization"},
+		SellState: current.SellState,
+		Until:     current.Until,
+		DeviceID:  dev,
+	}
+}
+
+// sellPauseOwner applies an owner- or operator-initiated pause through the local socket.
+func (a *Agent) sellPauseOwner(ctx context.Context, job api.Job) jobOutcome {
 	out := a.persistSellPause(job)
 	if out.Passed && out.SellState == api.SellPaused {
 		if err := a.stopPausedLease(ctx); err != nil {

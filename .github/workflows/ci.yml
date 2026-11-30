@@ -47,6 +47,7 @@ jobs:
           python3 packaging/release/test-upload-new.py
           python3 packaging/release/test-github-releases.py
           python3 packaging/release/test-publish-record.py
+          python3 packaging/llama-runtime/test-llama-runtime-promotion.py
           python3 packaging/release/test-index-build.py
           python3 packaging/release/test-bootstrap.py
           python3 internal/installer/test_uma_probe.py
@@ -106,6 +107,7 @@ jobs:
           export PATH="$tmp:$PATH"
           "$tmp/actionlint" -shellcheck="$(command -v shellcheck)" -color
           shellcheck -x packaging/release/publish-agent.sh packaging/release/layout.sh packaging/release/cleanup.sh
+          shellcheck -x packaging/llama-runtime/layout.sh packaging/llama-runtime/publish-test.sh packaging/llama-runtime/record-test.sh packaging/llama-runtime/advance-test.sh packaging/llama-runtime/sign-image.sh packaging/llama-runtime/mirror-test.sh packaging/llama-runtime/promote.sh
           # azure-cli 2.90.0 is the CLI that rejects --auth-mode on
           # keyvault secret show. The stubbed tests cannot see that.
           # pip --target avoids python3-venv. A PATH wrapper is what

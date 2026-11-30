@@ -8,8 +8,8 @@ import tempfile
 import time
 
 from release_record import (
-    ASSET, api, download, git_commit, promotion_notes, publish_asset, publish_record,
-    release, release_assets, run, run_context, sha256, verified_record, verify_manifest,
+    ASSET, api, create_prerelease, download, git_commit, promotion_notes, publish_asset,
+    publish_record, release, release_assets, run_context, sha256, verified_record, verify_manifest,
     version_tag, write_manifest,
 )
 
@@ -37,6 +37,8 @@ def record(repo, index, output):
     if channel['channel'] != 'test':
         raise ValueError('TEST record must come from a verified TEST publish')
     source = channel['commit']
+    if not re.fullmatch(r'[0-9a-f]{40}', source):
+        raise ValueError('Invalid Host TEST source revision')
     ci_run, ci_attempt = wait_for_ci(repo, source)
     write_manifest(output, source_sha=source, workflow=run_context(), channel=channel,
                    ci_run_id=ci_run, ci_run_attempt=ci_attempt)
@@ -45,13 +47,24 @@ def record(repo, index, output):
 def publish(repo, path):
     tested = json.loads(path.read_text())
     source = tested['source_sha']
-    tag = 'test-' + tested['channel']['release_id']
+    tag = archive_tag(tested)
     details = release(repo, tag)
     if not details or details['draft'] or not details['prerelease'] or git_commit(repo, tag) != source:
         raise ValueError('Missing the exact published Host TEST build')
     if ASSET not in release_assets(details):
         publish_asset(repo, tag, path, details)
     publish_record(repo, source, path)
+
+
+def archive_tag(tested):
+    source = tested['source_sha']
+    channel = tested['channel']
+    build = channel['build']
+    if (not re.fullmatch(r'[0-9a-f]{40}', source)
+            or type(build) is not int or build < 1 or channel['release_id'] != f'{build}-{source[:12]}'):
+        raise ValueError('Invalid Host TEST archive identity')
+    return f'test-{build}-{source[:12]}'
+
 
 
 def tested_assets(record):
@@ -71,7 +84,7 @@ def tested_assets(record):
 
 
 def verify_ci(repo, tested):
-    ci = api(repo, f"actions/runs/{tested['ci_run_id']}/attempts/{tested['ci_run_attempt']}")
+    ci = api(repo, f"actions/runs/{int(tested['ci_run_id'])}/attempts/{int(tested['ci_run_attempt'])}")
     if (ci['path'].split('@', 1)[0] != '.github/workflows/ci.yml'
             or ci['event'] != 'push' or ci['head_branch'] != 'main'
             or ci['head_sha'] != tested['source_sha'] or ci['conclusion'] != 'success'):
@@ -92,10 +105,11 @@ def candidate(repo, tag, source):
         manifest = directory / ASSET
         download(repo, 'test-' + source, ASSET, manifest)
         if not details:
-            run('gh', 'release', 'create', tag, '--repo', repo, '--verify-tag', '--prerelease',
-                '--latest=false', '--notes', f'Host TEST downloads for {source}.')
-            details = release(repo, tag)
-        archive = 'test-' + tested['channel']['release_id']
+            details = create_prerelease(repo, tag, source, f'Host TEST downloads for {source}.',
+                                        existing_tag=True)
+        if details['draft'] or not details['prerelease']:
+            raise ValueError('Expected a published versioned TEST prerelease')
+        archive = archive_tag(tested)
         for name, digest in tested_assets(tested).items():
             asset = directory / ('tested-' + name)
             download(repo, archive, name, asset)
@@ -135,13 +149,12 @@ def append_note(repo, tag, source, transition):
     details = release(repo, tag)
     body = details['body'] or ''
     # A rerun after the pointer write can finish the notes once.
-    if any(f'\nfrom: {previous}\nto: {tag[1:]}\nsource_sha: {source}\n' in note
-           for note in body.split('```hypermesh-promotion\n')[1:]):
+    transition_fields = f'\nfrom: {previous}\nto: {tag[1:]}\nsource_sha: {source}\n'
+    blocks = re.findall(r'```hypermesh-promotion\n(.*?)```', body, flags=re.DOTALL)
+    if any(transition_fields in block and '\ndigest:' not in block for block in blocks):
         return
-    with tempfile.TemporaryDirectory() as temp:
-        path = Path(temp) / 'notes.md'
-        path.write_text(promotion_notes(body, previous, tag[1:], source))
-        run('gh', 'release', 'edit', tag, '--repo', repo, '--notes-file', str(path))
+    api(repo, f"releases/{int(details['id'])}", method='PATCH',
+        payload={'body': promotion_notes(body, previous, tag[1:], source)})
 
 
 if __name__ == '__main__':

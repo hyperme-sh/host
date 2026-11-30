@@ -249,6 +249,8 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 	capture := nativeContainer(cfg)
 	nvidia, hip, cpu := runtime.NewNVIDIA(), runtime.NewHIP(), runtime.NewCPU()
 	nvidia.Capture, hip.Capture, cpu.Capture = capture, capture, capture
+	verifyRuntimeImage := runtime.NewLlamaImageVerifier(cfg.UpdatePubKey, cfg.UpdateFingerprints, cfg.StateDir)
+	nvidia.VerifyWorkloadImage, hip.VerifyWorkloadImage, cpu.VerifyWorkloadImage = verifyRuntimeImage, verifyRuntimeImage, verifyRuntimeImage
 	return &Agent{
 		installBinary: installBinary,
 		cfg:           cfg,
@@ -1491,6 +1493,8 @@ func leaseStartFailReason(err error) string {
 		return "no image_digest; no soak image"
 	case errors.Is(err, runtime.ErrBareDigest):
 		return "image_digest is not repo@digest"
+	case errors.Is(err, runtime.ErrUnapprovedImage):
+		return "image_digest is outside approved repositories"
 	case errors.Is(err, runtime.ErrNoLeaseID):
 		return "lease_start requires lease_id"
 	case errors.Is(err, runtime.ErrNoCatalogID):
@@ -1526,7 +1530,9 @@ func runnerLog(path runtime.Path) string {
 func (a *Agent) starterFor(path runtime.Path) runtime.Starter {
 	switch path {
 	case runtime.VulkanContainer:
-		return runtime.NewVulkan()
+		starter := runtime.NewVulkan()
+		starter.VerifyWorkloadImage = runtime.NewLlamaImageVerifier(a.cfg.UpdatePubKey, a.cfg.UpdateFingerprints, a.cfg.StateDir)
+		return starter
 	case runtime.CPUContainer:
 		if a.cpu != nil {
 			return a.cpu

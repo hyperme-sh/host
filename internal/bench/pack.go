@@ -30,7 +30,7 @@ func PackIDs() []string {
 func LocalImage(catalogID string) string {
 	switch catalogID {
 	case catalog.Llama318BQ4:
-		return "ghcr.io/fyberlabs/hypermesh-test"
+		return "ghcr.io/hyperme-sh/llama-runtime:test"
 	default:
 		return ""
 	}

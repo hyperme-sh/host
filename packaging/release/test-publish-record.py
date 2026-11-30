@@ -24,13 +24,12 @@ class SignatureTests(unittest.TestCase):
 
     def verify(self, invocation=RUN):
         attestation = {'verificationResult': {'signature': {
-            'certificate': {'runInvocationURI': invocation}}}}
-        with (patch.object(record, 'run', return_value=json.dumps([attestation])) as gh,
+            'certificate': {'runInvocationURI': invocation, 'sourceRepositoryDigest': SOURCE}}}}
+        with (patch.object(record.subprocess, 'check_output', return_value=json.dumps([attestation])) as gh,
               patch.object(record, 'api', return_value=self.qualified) as api):
             result = record.verify_manifest(REPO, self.path, SOURCE, 'release.yml',
                                             'refs/heads/main', {'push'})
-        self.assertIn(f'{REPO}/.github/workflows/release.yml', gh.call_args.args)
-        self.assertIn(SOURCE, gh.call_args.args)
+        self.assertIn(f'{REPO}/.github/workflows/release.yml', gh.call_args.args[0])
         api.assert_called_once_with(REPO, 'actions/runs/31/attempts/2')
         return result
 
@@ -47,7 +46,7 @@ class SignatureTests(unittest.TestCase):
             self.verify()
 
     def test_rejects_other_source_before_contacting_github(self):
-        with patch.object(record, 'run') as gh, self.assertRaisesRegex(ValueError, 'source'):
+        with patch.object(record.subprocess, 'check_output') as gh, self.assertRaisesRegex(ValueError, 'source'):
             record.verify_manifest(REPO, self.path, 'b' * 40, 'release.yml',
                                    'refs/heads/main', {'push'})
         gh.assert_not_called()
@@ -57,6 +56,21 @@ class SignatureTests(unittest.TestCase):
         for version in ('main', 'refs/tags/v1.2.3', 'v1.02.3', 'v1.2.3-rc1'):
             with self.subTest(version=version), self.assertRaises(ValueError):
                 record.version_tag(version)
+
+
+class SharedRecordTests(unittest.TestCase):
+    def test_attaches_host_manifest_to_existing_runtime_release(self):
+        details = {'draft': False, 'prerelease': True, 'assets': [
+            {'name': 'llama-runtime-image.json', 'digest': 'sha256:' + '2' * 64},
+        ]}
+        manifest = Path(record.ASSET)
+        with (patch.object(record, 'release', return_value=details),
+              patch.object(record, 'git_commit', return_value=SOURCE),
+              patch.object(record, 'create_prerelease') as create,
+              patch.object(record, 'publish_asset') as upload):
+            record.publish_record(REPO, SOURCE, manifest)
+        create.assert_not_called()
+        upload.assert_called_once_with(REPO, 'test-' + SOURCE, manifest, details)
 
 
 class HostPromotionTests(unittest.TestCase):

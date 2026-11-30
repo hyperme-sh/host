@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/FyberLabs/hypermesh-host/internal/agent"
 	"github.com/FyberLabs/hypermesh-host/internal/hostregistration"
 )
 
@@ -23,6 +24,13 @@ func certificationSetupState(forum bool) string {
 		return forumState + "/installer"
 	}
 	return defaultSetupState
+}
+
+func certificationWorkloadProfile(forum bool) (state, trustEnv string) {
+	if forum {
+		return forumTestProfile.state, filepath.Join(forumTestProfile.config, "agent.env")
+	}
+	return "/var/lib/hypermesh", agent.DefaultEnvFile
 }
 
 func certificationLockState(forum bool) string {
@@ -54,8 +62,8 @@ func readForumCertificationIdentity(p agentInstallPlan) (registrationJournal, er
 		return journal, err
 	}
 	if journal.State != "registered-inactive" ||
-		validateRegistrationWithPause(journal, p, network.Issuer, network.Dashboard, forumTestProfile.class, true) != nil {
-		return journal, fmt.Errorf("certification requires the current paused TEST registration")
+		validateRegistrationWithPause(journal, p, network.Issuer, network.Dashboard, forumTestProfile.class, false) != nil {
+		return journal, fmt.Errorf("certification requires the current unpaused TEST registration")
 	}
 	return journal, nil
 }
@@ -123,7 +131,7 @@ func scopedCertificationPreflight(ctx context.Context, p certificationPlan, jour
 		}
 		matches, err := agentFileMatches(file.Path, file)
 		if err != nil || !matches {
-			return fmt.Errorf("installed TEST identity or paused service configuration differs")
+			return fmt.Errorf("installed TEST identity or service configuration differs")
 		}
 	}
 	return nil

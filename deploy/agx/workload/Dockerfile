@@ -1,7 +1,7 @@
-# hypermesh-test — GGUF + OpenAI-shaped /v1/chat/completions on :8080
+# llama-runtime — GGUF + OpenAI-shaped /v1/chat/completions on :8080
 #
 # JP7 / L4T R39 host — Ubuntu 24.04 + CUDA 13 SBSA (aarch64)
-# Pin a digest in CI after a good on-box build. No repo@digest is set here.
+# CI publishes version tags; on-box builds validate recipe changes only.
 # Do not use JP6 / ubuntu:22.04 / r36.* / l4t-jetpack (gone in 7.x).
 # There is no l4t-jetpack:r39.2.1 image. Do not use whitesscott/l4t-jetpack.
 #
@@ -14,7 +14,7 @@
 #
 # Build this ON the AGX after the JetPack 7.2.1 / L4T R39.2.1 overlay:
 #   sudo docker build --platform linux/arm64 \
-#     -t ghcr.io/fyberlabs/hypermesh-test .
+#     -t ghcr.io/hyperme-sh/llama-runtime .
 # Docker 29 Buildx does not accept --runtime=nvidia at build. CDI
 # --allow device + RUN --device= also failed the llama-server link
 # (libcuda.so.1 / CUDA symbols undefined). Link against CUDA devel
@@ -51,7 +51,7 @@ ARG CUDA_HOME=/usr/local/cuda
 ENV PATH="${CUDA_HOME}/bin:${PATH}"
 ENV LD_LIBRARY_PATH="${CUDA_HOME}/lib64:/usr/local/lib:${LD_LIBRARY_PATH:-}"
 
-# AGX Orin is SM 8.7. Override LLAMA_CPP_REF if you need a different llama.cpp tag.
+# AGX Orin is SM 8.7. Override both source arguments together for a different tag.
 # Pin v0.5.0 (latest stable ggml-org/llama.cpp release, 2026-09-23; tag
 # commit 7fe450e19305b828c199d602c23a8337aaa1f03b). Previous pin b4689
 # (90e4dba, 2025-02-11) predates streamed tool calls: llama-server returned
@@ -61,6 +61,7 @@ ENV LD_LIBRARY_PATH="${CUDA_HOME}/lib64:/usr/local/lib:${LD_LIBRARY_PATH:-}"
 # landed in ggml-org/llama.cpp#12379 (merge f5cd27b, 2025-05-25).
 # In v0.5.0 --jinja is ON by default (LLAMA_ARG_JINJA env still honoured).
 ARG LLAMA_CPP_REF=v0.5.0
+ARG LLAMA_CPP_COMMIT=7fe450e19305b828c199d602c23a8337aaa1f03b
 WORKDIR /src
 # llama.cpp v0.5.0 defaults BUILD_SHARED_LIBS=ON. CMAKE_LIBRARY_OUTPUT_DIRECTORY
 # is build/bin (same dir as llama-server). cmake --install of the whole
@@ -93,6 +94,7 @@ WORKDIR /src
 # — runtime --runtime=nvidia provides the real driver.
 RUN ln -sf "${CUDA_HOME}/lib64/stubs/libcuda.so" "${CUDA_HOME}/lib64/stubs/libcuda.so.1" \
     && git clone --depth 1 --branch "${LLAMA_CPP_REF}" https://github.com/ggml-org/llama.cpp.git \
+    && test "$(git -C llama.cpp rev-parse HEAD)" = "${LLAMA_CPP_COMMIT}" \
     && cmake -S llama.cpp -B build \
         -DGGML_CUDA=ON \
         -DCMAKE_CUDA_ARCHITECTURES=87 \

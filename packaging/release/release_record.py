@@ -5,8 +5,12 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
+from urllib.error import HTTPError
+from urllib.parse import quote, urlencode
+from urllib.request import Request, urlopen
 
 VERSION = re.compile(r'v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
 SHA = re.compile(r'[0-9a-f]{40}')
@@ -14,22 +18,35 @@ ASSET = 'tested-release-manifest.json'
 WEEKLY_ACTOR = 'infra-action-scheduler[bot]'
 
 
-def run(*args):
-    return subprocess.check_output(args, text=True).strip()
+def request(url, *, method='GET', data=None, headers=None):
+    return urlopen(Request(url, data=data, headers=headers or {}, method=method), timeout=120)
 
 
-def api(repo, route, *, missing=False):
-    result = subprocess.run(['gh', 'api', f'repos/{repo}/{route}'],
-                            check=False, capture_output=True, text=True)
-    if result.returncode:
-        if missing and result.stderr.strip().endswith('(HTTP 404)'):
+def github_headers():
+    return {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+            'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}
+
+
+def api(repo, route, *, missing=False, method='GET', payload=None):
+    if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repo):
+        raise ValueError('Invalid GitHub repository name')
+    headers = github_headers()
+    data = None
+    if payload is not None:
+        data = json.dumps(payload).encode()
+        headers['Content-Type'] = 'application/json'
+    try:
+        with request(f'https://api.github.com/repos/{repo}/{route}', method=method,
+                     data=data, headers=headers) as response:
+            return json.load(response)
+    except HTTPError as error:
+        if missing and error.code == 404:
             return None
-        raise RuntimeError(result.stderr.strip())
-    return json.loads(result.stdout)
+        raise
 
 
 def release(repo, tag):
-    return api(repo, f'releases/tags/{tag}', missing=True)
+    return api(repo, f'releases/tags/{quote(tag, safe="")}', missing=True)
 
 
 def version_tag(value):
@@ -40,7 +57,7 @@ def version_tag(value):
 
 
 def git_commit(repo, tag):
-    return api(repo, f'commits/refs/tags/{tag}')['sha']
+    return api(repo, f'commits/refs/tags/{quote(tag, safe="")}')['sha']
 
 
 def run_context():
@@ -67,29 +84,50 @@ def publish_asset(repo, tag, path, details):
         if existing[path.name] != 'sha256:' + sha256(path):
             raise ValueError(f'Existing {tag} asset {path.name} has different bytes')
         return
-    run('gh', 'release', 'upload', tag, str(path), '--repo', repo)
+    query = urlencode({'name': path.name})
+    url = f"https://uploads.github.com/repos/{repo}/releases/{int(details['id'])}/assets?{query}"
+    headers = github_headers()
+    headers.update({'Content-Type': 'application/octet-stream',
+                    'Content-Length': str(path.stat().st_size)})
+    with path.open('rb') as data, request(url, method='POST', data=data, headers=headers):
+        pass
+
+
+def create_prerelease(repo, tag, source, notes, *, existing_tag=False):
+    if existing_tag and git_commit(repo, tag) != source:
+        raise ValueError('Version tag moved during TEST publication')
+    try:
+        return api(repo, 'releases', method='POST', payload={
+            'tag_name': tag, 'target_commitish': source, 'name': tag, 'body': notes,
+            'prerelease': True, 'make_latest': 'false',
+        })
+    except HTTPError as error:
+        if error.code != 422:
+            raise
+        # The Host and Llama runtime may create the same source release.
+        details = release(repo, tag)
+        if not details:
+            raise
+        return details
 
 
 def publish_record(repo, source, path):
     tag = 'test-' + source
     details = release(repo, tag)
     if details is None:
-        run('gh', 'release', 'create', tag, '--repo', repo, '--target', source,
-            '--title', tag, '--notes', f'Qualified TEST publication of {source}.',
-            '--prerelease', '--latest=false')
-        details = release(repo, tag)
+        details = create_prerelease(repo, tag, source, f'Qualified TEST publication of {source}.')
     if not details or details['draft'] or not details['prerelease'] or git_commit(repo, tag) != source:
         raise ValueError('Unexpected TEST record release identity')
-    # A re-run for the same commit keeps the first complete record.
-    if not details['assets']:
+    # The shared source release can also contain Llama runtime assets.
+    if ASSET not in release_assets(details):
         publish_asset(repo, tag, path, details)
-    elif ASSET not in release_assets(details):
-        raise ValueError('TEST record has unexpected assets')
 
 
 def download(repo, tag, asset, destination):
-    run('gh', 'release', 'download', tag, '--repo', repo, '--pattern', asset,
-        '--output', str(destination))
+    # Host release downloads are public. Keep credentials off the CDN request.
+    url = f'https://github.com/{repo}/releases/download/{quote(tag, safe="")}/{quote(asset, safe="")}'
+    with request(url) as response, destination.open('xb') as output:
+        shutil.copyfileobj(response, output)
 
 
 def verify_manifest(repo, path, source, workflow, expected_ref, events):
@@ -105,14 +143,15 @@ def verify_manifest(repo, path, source, workflow, expected_ref, events):
 
     run_url = f'https://github.com/{repo}/actions/runs/{run_id}'
     invocation = f'{run_url}/attempts/{attempt}'
-    attestations = json.loads(run(
+    attestations = json.loads(subprocess.check_output((
         'gh', 'attestation', 'verify', str(path), '--repo', repo,
         '--signer-workflow', f'{repo}/.github/workflows/{workflow}',
-        '--source-ref', expected_ref, '--source-digest', context['sha'],
+        '--source-ref', expected_ref,
         '--deny-self-hosted-runners', '--format', 'json',
-    ))
-    if not any(item['verificationResult']['signature']['certificate']
-               .get('runInvocationURI', '').casefold() == invocation.casefold() for item in attestations):
+    ), text=True))
+    certificates = (item['verificationResult']['signature']['certificate'] for item in attestations)
+    if not any(cert.get('runInvocationURI', '').casefold() == invocation.casefold()
+               and cert.get('sourceRepositoryDigest') == context['sha'] for cert in certificates):
         raise ValueError('Attestation does not belong to the recorded workflow run attempt')
 
     qualified = api(repo, f'actions/runs/{run_id}/attempts/{attempt}')

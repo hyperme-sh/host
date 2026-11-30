@@ -483,7 +483,7 @@ There is no CUDA on Mac. Do not send `cuda-jetson` and expect it to work on Appl
 
 The Metal runner is behind the existing name `llama-cpp-cpu` on `//go:build darwin`. Logs use `backend=llama-cpp-cpu` and `runner=metal`. That is not a new control-plane value.
 
-`image_digest` must still be `repo@digest`. This runner does not pull a container registry and does not supply a GGUF. Start execs `llama-server` (`--host` and `--port`). Metal is the llama.cpp default on Apple silicon. No CUDA flags.
+`image_digest` follows the [AGX workload contract](../agx/workload/README.md#field-ownership). This runner does not pull a container registry and does not supply a GGUF. Start execs `llama-server` (`--host` and `--port`). Metal is the llama.cpp default on Apple silicon. No CUDA flags.
 
 ```sh
 go test ./...

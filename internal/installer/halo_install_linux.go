@@ -294,7 +294,7 @@ func installIsolatedTest(ctx context.Context, path, digest string, profile isola
 
 func loadIsolatedRegistration(path string, p agentInstallPlan, network guidedNetwork, fresh Plan, class string) (registrationJournal, error) {
 	if _, err := os.Lstat(path); os.IsNotExist(err) {
-		j, err := newRegistrationWithPause(p, network.Issuer, network.Dashboard, class, fresh, true)
+		j, err := newRegistrationWithPause(p, network.Issuer, network.Dashboard, class, fresh, false)
 		if err != nil {
 			return j, err
 		}
@@ -308,7 +308,13 @@ func loadIsolatedRegistration(path string, p agentInstallPlan, network guidedNet
 	if err != nil {
 		return j, err
 	}
-	return j, validateRegistrationWithPause(j, p, network.Issuer, network.Dashboard, class, true)
+	if err := validateRegistrationWithPause(j, p, network.Issuer, network.Dashboard, class, false); err != nil {
+		if j.Request.PauseSelling {
+			return j, fmt.Errorf("remove the outdated registration journal at %s and run register-agent again (pre-v1: paused journals are not migrated)", path)
+		}
+		return j, err
+	}
+	return j, nil
 }
 
 func checkIsolatedUnitPaths(ctx context.Context, source setupSource, unit string) error {

@@ -9,6 +9,7 @@ import (
  "testing"
  "time"
 )
+
 func TestCertificationResponseBinding(t *testing.T){
  for _,kind:=range []string{"pass","nonce","tenant","device","manifest","selling","permit","run-expiry","resume","resume-no-flag","resume-expired"}{
   t.Run(kind,func(t *testing.T){

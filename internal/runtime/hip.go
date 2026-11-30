@@ -34,9 +34,10 @@ const (
 // HSA_OVERRIDE / HSA_OVERRIDE_GFX_VERSION are never set and the gfx
 // target is never guessed. repo@digest is the cert pin; this slice does not pull GHCR.
 type HIP struct {
-	Capture ContainerCapture
-	Docker  string
-	Run     func(ctx context.Context, name string, args ...string) ([]byte, error)
+	Capture             ContainerCapture
+	VerifyWorkloadImage WorkloadImageVerifier
+	Docker              string
+	Run                 func(ctx context.Context, name string, args ...string) ([]byte, error)
 }
 
 // NewHIP uses the docker on PATH.
@@ -125,11 +126,12 @@ func (h *HIP) Start(ctx context.Context, spec Spec) (*Handle, error) {
 	if err := ensureWorkloadNetwork(ctx, h.run); err != nil {
 		return nil, err
 	}
+	run := llamaWorkloadRunner(ref, h.run, h.VerifyWorkloadImage)
 	var out []byte
 	if h.Capture != nil {
-		out, err = h.Capture.Start(ctx, h.run, args)
+		out, err = h.Capture.Start(ctx, run, args)
 	} else {
-		out, err = h.run(ctx, args...)
+		out, err = run(ctx, args...)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("hypermesh runtime: hip-rocm start: %w", err)

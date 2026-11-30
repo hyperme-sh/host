@@ -1,0 +1,125 @@
+name: Promote Llama runtime
+run-name: Llama runtime PROD ${{ inputs.promote_source_sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      promote_version:
+        description: vX.Y.Z already on TEST (retag to prod/latest only; no rebuild)
+        type: string
+        default: ""
+      current_prod_version:
+        description: Current prod vX.Y.Z for minor-line check; omit when no prod release exists yet
+        type: string
+        default: ""
+      promote_source_sha:
+        description: Exact selected TEST source commit SHA (required when promoting)
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+# Serialize registry tag updates with the TEST publishing workflow.
+concurrency:
+  group: llama-runtime-publish
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    name: promote
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.promote_version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      attestations: read
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - name: Azure config dir
+        run: echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/az" >> "$GITHUB_ENV"
+
+      - name: Checkout main dispatch commit
+        # actions/checkout v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify main dispatch checkout
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "llama-runtime: promotion requires the main dispatch commit" >&2
+            exit 1
+          fi
+
+      - name: Set up Docker Buildx
+        # docker/setup-buildx-action v3.11.0
+        uses: docker/setup-buildx-action@18ce135bb5112fa8ce4ed6c17ab05699d7f3a5e0
+
+      - name: Azure login (prod)
+        # azure/login v3.1.0
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        with:
+          client-id: ${{ vars.HYPERMESH_HOST_RUNTIME_PROD_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+
+      - name: Log in to ACR
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+        run: |
+          set -euo pipefail
+          : "${ACR_NAME:?Missing repository variable ACR_NAME}"
+          token=$(az acr login --name "$ACR_NAME" --expose-token --output tsv --query accessToken)
+          echo "::add-mask::$token"
+          echo "CR_PAT=$token" >> "$GITHUB_ENV"
+
+      - name: Log in to GHCR
+        # docker/login-action v3.6.0
+        uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log in to ACR docker
+        env:
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+        run: |
+          set -euo pipefail
+          : "${ACR_LOGIN_SERVER:?Missing repository variable ACR_LOGIN_SERVER}"
+          printf '%s' "$CR_PAT" | docker login "$ACR_LOGIN_SERVER" -u 00000000-0000-0000-0000-000000000000 --password-stdin
+
+      - name: Azure login (Host signer)
+        # azure/login v3.1.0
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        with:
+          client-id: ${{ vars.HYPERMESH_HOST_RELEASE_TEST_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+
+      - name: Promote existing TEST image (no rebuild)
+        env:
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+          PROMOTE_VERSION: ${{ inputs.promote_version }}
+          CURRENT_PROD_VERSION: ${{ inputs.current_prod_version }}
+          PROMOTE_SOURCE_SHA: ${{ inputs.promote_source_sha }}
+          PROMOTION_TRIGGER: ${{ github.actor }}
+          HYPERMESH_RELEASE_KV_NAME: ${{ vars.HYPERMESH_RELEASE_KV_NAME || 'kv-fyber-hmhost' }}
+          HYPERMESH_RELEASE_GPG_KEY_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_KEY_SECRET || 'hypermesh-host-release-gpg-private-key' }}
+          HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET || 'hypermesh-host-release-gpg-passphrase' }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash packaging/llama-runtime/promote.sh
+
+      - name: Record PROD channel checkpoint
+        run: "true"

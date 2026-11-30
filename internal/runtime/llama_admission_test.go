@@ -1,0 +1,219 @@
+package runtime
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"reflect"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+func TestLlamaTestStartsOnlyTheVerifiedContainer(t *testing.T) {
+	id := strings.Repeat("a", 64)
+	imageID := "sha256:" + strings.Repeat("b", 64)
+	source := strings.Repeat("c", 40)
+	for _, tc := range []struct {
+		name      string
+		verifyErr error
+		last      []string
+	}{
+		{"verified", nil, []string{"start", id}},
+		{"unsigned", errors.New("signature unavailable"), []string{"rm", "-f", id}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls [][]string
+			run := func(_ context.Context, args ...string) ([]byte, error) {
+				calls = append(calls, args)
+				switch args[0] {
+				case "create":
+					if args[1] != "--pull=never" || args[2] != "--cidfile" ||
+						args[len(args)-3] != llamaTestImage {
+						t.Fatalf("create did not use the tag or preserve capture settings: %q", args)
+					}
+					return []byte(id), nil
+				case "container":
+					if args[len(args)-1] != id {
+						t.Fatalf("inspected a different container: %q", args)
+					}
+					return []byte(imageID), nil
+				case "image":
+					if args[len(args)-1] != imageID {
+						t.Fatalf("inspected a tag instead of the selected image: %q", args)
+					}
+					return []byte(source), nil
+				case "start", "rm":
+					return nil, nil
+				default:
+					t.Fatalf("unexpected Docker command: %q", args)
+					return nil, nil
+				}
+			}
+			verify := func(_ context.Context, gotRef, gotID, gotSource string) error {
+				if gotRef != llamaTestImage || gotID != imageID || gotSource != source || len(calls) != 3 {
+					t.Fatalf("verification used the wrong subject or ran out of order: %q %q %v", gotID, gotSource, calls)
+				}
+				return tc.verifyErr
+			}
+			launch := llamaWorkloadRunner(llamaTestImage, run, verify)
+			out, err := launch(context.Background(), "run", "--cidfile", "/test", "-d", llamaTestImage, "-c", "llama-server")
+			if !errors.Is(err, tc.verifyErr) || len(calls) != 4 || !reflect.DeepEqual(calls[3], tc.last) ||
+				(tc.verifyErr == nil && string(out) != id) {
+				t.Fatalf("result %q %v, Docker calls %v", out, err, calls)
+			}
+		})
+	}
+}
+
+func TestLlamaManifestBindsChannelSourceAndActualImage(t *testing.T) {
+	for _, tc := range []struct {
+		name, manifest string
+		ok             bool
+	}{
+		{"matching", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"source","image_id":"selected"}`, true},
+		{"other channel", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:prod","source_sha":"source","image_id":"selected"}`, false},
+		{"other version", `{"schema":1,"version":"v0.1.1","channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"source","image_id":"selected"}`, false},
+		{"other source", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"old","image_id":"selected"}`, false},
+		{"other image", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"source","image_id":"modified"}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := matchLlamaManifest([]byte(tc.manifest), "test", "v0.1.0", "selected", "source"); (err == nil) != tc.ok {
+				t.Fatalf("unexpected binding result: %v", err)
+			}
+		})
+	}
+}
+
+func TestAllOfficialLlamaTagsRequireVerification(t *testing.T) {
+	for _, ref := range []string{
+		llamaTestImage, llamaRepository + ":prod", llamaRepository + ":latest", llamaRepository + ":v0.1.0",
+		"registry.example.azurecr.io/llama-runtime:prod",
+	} {
+		t.Run(ref, func(t *testing.T) {
+			raw := func(context.Context, ...string) ([]byte, error) {
+				t.Fatal("ran the container without a verifier")
+				return nil, nil
+			}
+			if _, err := llamaWorkloadRunner(ref, raw, nil)(context.Background(), "run", "-d", ref); err == nil {
+				t.Fatal("accepted a missing verifier")
+			}
+		})
+	}
+}
+
+type llamaProofTransport func(*http.Request) (*http.Response, error)
+
+func (f llamaProofTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestCurrentLlamaProofUsesOnlyTheDirectChannelPointer(t *testing.T) {
+	source := strings.Repeat("b", 40)
+	payload := []byte(`{"channel":"prod","source_sha":"` + source + `","asset_id":20,"run_number":10}` + "\n")
+	signature := []byte("valid signature")
+	newerPublished := false
+	client := &http.Client{Transport: llamaProofTransport(func(r *http.Request) (*http.Response, error) {
+		var response any
+		switch r.URL.Path {
+		case "/runtime-channels/prod.json":
+			if r.URL.Query().Get("ref") != llamaPointerBranch || r.Header.Get("Accept") != "application/vnd.github.raw+json" {
+				t.Fatalf("unexpected pointer lookup: %s %v", r.URL, r.Header)
+			}
+			response = map[string][]byte{"payload": payload, "signature": signature}
+		case "/actions/workflows/llama-runtime-promote.yml/runs":
+			if r.URL.Query().Has("branch") {
+				t.Fatalf("lookup risks GitHub's filtered search limit: %s", r.URL)
+			}
+			response = map[string][]llamaPublishRun{"workflow_runs": {
+				{ID: 110, Number: 12, Title: "Llama runtime PROD " + strings.Repeat("c", 40), HeadBranch: "feature", Event: "workflow_dispatch"},
+				{ID: 109, Number: 11, Title: "Llama runtime PROD " + strings.Repeat("d", 40), HeadBranch: "main", Event: "workflow_dispatch"},
+				{ID: 108, Number: 10, Title: "Llama runtime PROD " + source, HeadBranch: "main", Event: "workflow_dispatch"},
+			}}
+		case "/actions/runs/109/jobs", "/actions/runs/108/jobs":
+			if r.URL.Query().Get("filter") != "all" {
+				t.Fatalf("lookup omitted past attempts: %s", r.URL)
+			}
+			conclusion := "skipped"
+			if r.URL.Path == "/actions/runs/108/jobs" || newerPublished {
+				conclusion = "success"
+			}
+			response = map[string][]any{"jobs": {map[string][]any{"steps": {map[string]string{
+				"name": "Record PROD channel checkpoint", "conclusion": conclusion,
+			}}}}}
+		default:
+			t.Fatalf("unexpected publication lookup: %s %v", r.URL, r.Header)
+		}
+		if r.Header.Get("Cache-Control") != "no-cache" {
+			t.Fatalf("lookup did not request current publication: %s", r.URL)
+		}
+		body, err := json.Marshal(response)
+		if err != nil {
+			return nil, err
+		}
+		return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(string(body)))}, nil
+	})}
+	verify := func(data, gotSignature []byte) error {
+		want := "hypermesh-llama-channel-pointer-v1\n" + string(payload)
+		if string(data) != want || string(gotSignature) != "valid signature" {
+			return errors.New("signature rejected")
+		}
+		return nil
+	}
+	read := func() (llamaProof, error) {
+		return currentLlamaProof(context.Background(), client, "https://example.invalid/runtime-channels",
+			"https://example.invalid/actions", "prod", llamaProdManifestAsset, verify)
+	}
+	current, err := read()
+	if err != nil || current.source != source || current.id != 20 {
+		t.Fatalf("incorrect current publication: %+v, %v", current, err)
+	}
+	newerPublished = true
+	if _, err := read(); err == nil || !strings.Contains(err.Error(), "latest publication checkpoint") {
+		t.Fatalf("accepted a previously signed pointer after a newer publication: %v", err)
+	}
+	signature = []byte("invalid signature")
+	if _, err := read(); err == nil || !strings.Contains(err.Error(), "pointer signature rejected") {
+		t.Fatalf("accepted invalid pointer signature: %v", err)
+	}
+	signature = []byte("valid signature")
+	payload = []byte(strings.Replace(string(payload), `"prod"`, `"test"`, 1))
+	if _, err := read(); err == nil {
+		t.Fatal("accepted a pointer signed for another channel")
+	}
+}
+
+func TestLlamaChannelFloorPersistsAcrossCalls(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("profile locking is supported on Linux and Darwin")
+	}
+	dir := t.TempDir()
+	for _, step := range []struct {
+		channel string
+		id      int64
+		wantOK  bool
+	}{
+		{"prod", 20, true},
+		{"test", 5, true},
+		{"prod", 19, false},
+		{"prod", 20, true},
+		{"prod", 21, true},
+		{"prod", 20, false},
+	} {
+		if err := advanceLlamaChannelFloor(dir, step.channel, step.id); (err == nil) != step.wantOK {
+			t.Fatalf("channel %s, asset %d, want success %t: %v", step.channel, step.id, step.wantOK, err)
+		}
+	}
+	floor := filepath.Join(dir, "llama-runtime-prod.floor")
+	if stored, err := os.ReadFile(floor); err != nil || string(stored) != "21\n" {
+		t.Fatalf("stored floor = %q, %v", stored, err)
+	}
+	if err := os.WriteFile(floor, []byte("invalid"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := advanceLlamaChannelFloor(dir, "prod", 22); err == nil {
+		t.Fatal("accepted an invalid stored floor")
+	}
+}

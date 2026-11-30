@@ -37,8 +37,8 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 	if job.MeasurementProtocol != "" && !sustained {
 		return pathb.Result{Reason: "unsupported measurement protocol"}
 	}
-	if sustained && (job.SuiteID != job.MeasurementProtocol || job.CertificationContextTokens == 0 || !certImagePin.MatchString(job.ImageDigest)) {
-		return pathb.Result{Reason: "sustained certification requires explicit suite, context and immutable runtime"}
+	if sustained && (job.SuiteID != job.MeasurementProtocol || job.CertificationContextTokens == 0 || !validCertificationImage(job.ImageDigest)) {
+		return pathb.Result{Reason: "sustained certification requires explicit suite, context and runtime image"}
 	}
 	if sustained {
 		job.SuiteID = pathb.SuitePackV1
@@ -59,7 +59,7 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 		return fail("certification requires job identity and a supported suite")
 	}
 	if strings.TrimSpace(job.CatalogID) == "" || !validCertificationImage(job.ImageDigest) {
-		return fail("certification requires catalog_id and pinned image_digest")
+		return fail("certification requires catalog_id and runtime image_digest")
 	}
 	pin, err := normalizeModelID(job.FileHash)
 	if err != nil || job.FileHash == "" {
@@ -186,6 +186,19 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 	}
 	var fit *pathb.ContextFit
 	if sustained {
+		var imageID string
+		if !strings.Contains(job.ImageDigest, "@") {
+			inspector, ok := starter.(interface {
+				CertificationImageID(context.Context, *runtime.Handle) (string, error)
+			})
+			if !ok {
+				return fail("certification runtime cannot identify its image")
+			}
+			imageID, err = inspector.CertificationImageID(ctx, handle)
+			if err != nil {
+				return fail("certification image identity unavailable")
+			}
+		}
 		var measurement *pathb.DecodeMeasurement
 		fit, measurement, err = runner.MeasureSustained(ctx, contextWindow, job.MeasurementProtocol)
 		if err != nil {
@@ -196,6 +209,7 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 			return fail("certification telemetry unavailable")
 		}
 		measurement.ImageDigest = job.ImageDigest
+		measurement.RuntimeImageID = imageID
 		result = pathb.Result{Passed: true, Measured: true, ImageHash: snap.ImageHash, ThermalC: snap.ThermalC,
 			MeasurementProtocol: job.MeasurementProtocol, Measurement: measurement}
 		if measurement.DecodeElapsedMS > 0 {
