@@ -89,7 +89,7 @@ func TestHeartbeatCadenceDuringLongJob(t *testing.T) {
 	a.cfg.HeartbeatEvery = interval
 	a.cfg.JobEvery = 20 * time.Millisecond
 	a.tunnels = &fakeTunnel{}
-	if err := a.saveLease(&runtime.Handle{LeaseID: "lease-live", FileHash: digest}); err != nil {
+	if err := a.saveLease(&runtime.Handle{LeaseID: "lease-live", ImageRef: digest}); err != nil {
 		t.Fatal(err)
 	}
 	a.statFree = func(string) (int64, error) { return 1 << 40, nil }
