@@ -28,7 +28,7 @@ const (
 
 type isolatedTestProfile struct {
 	description, class, state, config, unit, wireguard, port, context string
-	validate                                                                         func(agentInstallPlan, string, string, Plan) error
+	validate                                                          func(agentInstallPlan, string, string, Plan) error
 }
 
 var haloTestProfile = isolatedTestProfile{
@@ -79,7 +79,7 @@ func isolatedTestAgent(p agentInstallPlan, j registrationJournal, profile isolat
 	keyDir := profile.state + "/registration-keys/" + j.Request.RequestID
 	cfg := agent.Config{ControlPlaneURL: p.ControlPlane, TenantID: p.TenantID,
 		HostName: strings.ToLower(p.HostName), ManagedDeviceID: j.DeviceID}
-	identity, _ := json.Marshal(cfg.RegisteredProfileState(keyDir, j.Request.CredentialPrefix, j.DeviceSecret))
+	identity, _ := json.Marshal(j.termsIdentity(cfg.RegisteredProfileState(keyDir, j.Request.CredentialPrefix, j.DeviceSecret)))
 	unadvertised, _ := json.Marshal(agent.SellPosture{SellState: api.SellNA})
 	settings := [][2]string{
 		{"HYPERMESH_CONTROL_PLANE_URL", cfg.ControlPlaneURL},
@@ -121,6 +121,7 @@ func RunInstallHaloTest(ctx context.Context, args []string, out, diagnostic io.W
 	plan := flags.String("plan", "", "reviewed signed agent plan for the TEST profile")
 	digest := flags.String("approve-plan", "", "exact agent plan SHA256")
 	bootstrap := flags.String("bootstrap-info", "", "private signed-bootstrap metadata file used to prepare or resume setup")
+	license := flags.String("license", "", "accept the bundled Hypermesh Terms with --license accept")
 	alias := flags.String("host-name", "", "canonical Halo alias for bootstrap setup")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
@@ -132,7 +133,11 @@ func RunInstallHaloTest(ctx context.Context, args []string, out, diagnostic io.W
 		fmt.Fprintln(diagnostic, "Halo TEST installation requires root and named arguments")
 		return 2
 	}
-	var err error
+	ctx, err := withRegistrationTerms(ctx, *license, diagnostic, nil)
+	if err != nil {
+		fmt.Fprintln(diagnostic, err)
+		return 2
+	}
 	switch {
 	case *bootstrap != "" && *plan == "" && *digest == "" && *alias != "":
 		err = setupHaloTest(ctx, *bootstrap, *alias, out, diagnostic)

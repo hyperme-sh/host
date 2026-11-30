@@ -171,7 +171,7 @@ func newMacFixture(t *testing.T) *macFixture {
 func (f *macFixture) run(extra ...string) (int, string, string) {
 	var out, diag bytes.Buffer
 	args := append(append([]string{}, macTestArgs...), extra...)
-	code := runMacRegister(context.Background(), args, &out, &diag, f.d)
+	code := runMacRegister(context.Background(), append(args, "--license", "accept"), &out, &diag, f.d)
 	return code, out.String(), diag.String()
 }
 func (f *macFixture) journal(t *testing.T) registrationJournal {

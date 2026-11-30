@@ -4,6 +4,13 @@ Start from the Linux download section on hyperme.sh. Choose your processor and
 software channel. ARM64 is for Jetson/AGX; AMD64 is for AMD/Intel Linux hosts.
 Availability of a package does not mean every accelerator is supported.
 
+
+Before starting a new registration, accept the bundled Hypermesh Terms.
+Interactive setup displays the Terms and asks you to type `accept`. For
+unattended setup, pass `--license accept` or set
+`HYPERMESH_LICENSE_ACCEPT=yes` in `/etc/hypermesh/agent.env`. Setup's
+`--yes` flag covers installation choices; Terms acceptance is separate.
+
 ## Download and verify
 
 The first download, `hypermesh-bootstrap.py`, is a **verifier**, not the host
@@ -104,7 +111,6 @@ flags replace a model cache policy that is already saved, as `--cache-settings`
 does. A session approved by an older installer covered paused startup only;
 `--yes` gives the consent to start selling for such a session too.
 
-`--yes` does not accept the Hypermesh Terms. Enrollment still needs `HYPERMESH_LICENSE_ACCEPT=yes` in `agent.env`, or `hypermesh-agent enroll --license accept`.
 
 `--yes` still stops with a message when this host's own settings are wrong, do not
 fit, or fail a check or benchmark, for example an unsupported processor class, a

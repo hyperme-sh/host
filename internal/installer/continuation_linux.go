@@ -68,7 +68,7 @@ func completeEarlyEnrollment(ctx context.Context, dir string, s *guidedState, p 
 		return err
 	}
 	// This identity is bound to the reviewed setup plan before installing files.
-	// Registration is paused/unqualified on the plane; it grants no workload rights.
+	// Registration is unqualified on the plane and grants no workload rights.
 	ap := agentInstallPlan{SHA256: p.PlanSHA256, Setup: p, HostName: s.Host, TenantID: s.Tenant, ControlPlane: n.Plane}
 	path := filepath.Join(dir, "enrollment.json")
 	var j registrationJournal

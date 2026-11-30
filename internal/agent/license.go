@@ -26,6 +26,13 @@ type TermsAcceptance struct {
 	AcceptedAt string
 }
 
+// Current checks the bundled Terms and the recorded acceptance time.
+func (a TermsAcceptance) Current() bool {
+	accepted, err := time.Parse(time.RFC3339Nano, a.AcceptedAt)
+	return err == nil && !accepted.IsZero() && !accepted.After(time.Now()) &&
+		a.Version == terms.Version && a.SHA256 == terms.SHA256()
+}
+
 // ApplyLicenseFlag records --license accept. Any other value is refused.
 // An install --yes flag is not an argument here and does not accept the Terms.
 func ApplyLicenseFlag(cfg *Config, value string) error {
@@ -70,10 +77,7 @@ func EnrollmentTermsCurrent(stateDir string) bool {
 	if strings.TrimSpace(st.DeviceID) == "" || strings.TrimSpace(st.DeviceSecret) == "" {
 		return false
 	}
-	if strings.TrimSpace(st.AcceptedAt) == "" {
-		return false
-	}
-	return st.TermsVersion == terms.Version && st.TermsSHA256 == terms.SHA256()
+	return (TermsAcceptance{st.TermsVersion, st.TermsSHA256, st.AcceptedAt}).Current()
 }
 
 func readDeviceState(stateDir string) (State, bool) {

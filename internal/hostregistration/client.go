@@ -36,6 +36,9 @@ type Request struct {
  RequestID string `json:"request_id"`
  HostName string `json:"host_name"`
  ClassID string `json:"class_id"`
+ TermsVersion string `json:"-"`
+ TermsSHA256 string `json:"-"`
+ AcceptedAt string `json:"-"`
  PauseSelling bool `json:"pause_selling,omitempty"`
  Hardware Hardware `json:"hardware"`
  WGPublicKey string `json:"wg_public_key"`
@@ -119,6 +122,11 @@ func (c *Client) requestRaw(ctx context.Context,method,path,token string,body,de
  req.Header.Set("Authorization","Bearer "+token)
  req.Header.Set("X-Tenant-ID",c.tenant)
  req.Header.Set("Content-Type","application/json")
+ if registration, ok := body.(Request); ok && registration.TermsVersion != "" {
+  req.Header.Set("X-Host-Terms-Version", registration.TermsVersion)
+  req.Header.Set("X-Host-Terms-SHA256", registration.TermsSHA256)
+  req.Header.Set("X-Host-Terms-Accepted-At", registration.AcceptedAt)
+ }
  client:=*c.http
  client.CheckRedirect=func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}
  resp,err:=client.Do(req)

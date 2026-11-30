@@ -6,10 +6,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"github.com/FyberLabs/hypermesh-host/internal/agent"
 	"github.com/FyberLabs/hypermesh-host/internal/deviceauth"
 	"github.com/FyberLabs/hypermesh-host/internal/hostregistration"
-	"io"
-	"time"
 )
 
 var errRegistrationExpired = errors.New("registration approval expired")
@@ -26,6 +29,7 @@ type registrationJournal struct {
 	DeviceSecret string                   `json:"device_secret"`
 	DeviceID     string                   `json:"device_id"`
 	State        string                   `json:"state"`
+	Terms        *agent.TermsAcceptance   `json:"terms,omitempty"`
 	ExpiresAt    time.Time                `json:"expires_at,omitempty"`
 }
 
@@ -51,7 +55,7 @@ func publicRegistration(j registrationJournal) registrationStatus {
 	case "retired":
 		next = "Host was retired. Do not restore its identity; use a fresh reinstall workflow."
 	case "registered-inactive":
-		next = "Host registered and paused. Compatibility, certification and service activation remain pending."
+		next = "Host registration complete. Compatibility, certification and service activation remain pending."
 	}
 	return registrationStatus{j.PlanSHA256, j.Request.RequestID, j.Request.HostName, j.DeviceID, j.State, next}
 }
@@ -65,9 +69,51 @@ func waitRegistration(ctx context.Context, d time.Duration) error {
 		return nil
 	}
 }
+
+type registrationTermsConfig struct{}
+
+func withRegistrationTerms(ctx context.Context, flag string, out io.Writer, input io.Reader) (context.Context, error) {
+	cfg := agent.Config{LicenseAcceptEnv: os.Getenv("HYPERMESH_LICENSE_ACCEPT"), TermsStdout: out}
+	if err := agent.ApplyLicenseFlag(&cfg, flag); err != nil {
+		return ctx, err
+	}
+	if input != nil {
+		tty := agent.IsTermsTerminal(os.Stdin)
+		cfg.TermsStdin, cfg.TermsTTY = input, &tty
+	}
+	return context.WithValue(ctx, registrationTermsConfig{}, cfg), nil
+}
+
+func (j registrationJournal) termsIdentity(state agent.State) agent.State {
+	if j.Terms != nil {
+		state.TermsVersion, state.TermsSHA256, state.AcceptedAt = j.Terms.Version, j.Terms.SHA256, j.Terms.AcceptedAt
+	}
+	return state
+}
+
 func finishRegistration(ctx context.Context, j *registrationJournal, remote registrationRemote, save func(registrationJournal) error, publish func(registrationJournal) error, display io.Writer, wait func(context.Context, time.Duration) error) error {
+	// A completed identity predating this gate can be recovered without creating
+	// an acceptance record on its owner's behalf.
+	if j.DeviceID == "" && (j.Terms == nil || !j.Terms.Current()) {
+		cfg, _ := ctx.Value(registrationTermsConfig{}).(agent.Config)
+		if cfg.TermsStdout == nil {
+			cfg.TermsStdout = display
+		}
+		accepted, err := cfg.AcceptedTerms(ctx)
+		if err != nil {
+			return err
+		}
+		j.Terms = &accepted
+		if err := save(*j); err != nil {
+			return err
+		}
+	}
+	request := j.Request
+	if j.Terms != nil {
+		request.TermsVersion, request.TermsSHA256, request.AcceptedAt = j.Terms.Version, j.Terms.SHA256, j.Terms.AcceptedAt
+	}
 	// Retrying Create is idempotent, including after a lost completion response.
-	s, err := remote.Create(ctx, j.Request)
+	s, err := remote.Create(ctx, request)
 	if err != nil {
 		return err
 	}

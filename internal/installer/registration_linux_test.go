@@ -15,6 +15,7 @@ import (
  "time"
 
  "github.com/FyberLabs/hypermesh-host/internal/hardware"
+ "github.com/FyberLabs/hypermesh-host/internal/agent"
  "github.com/FyberLabs/hypermesh-host/internal/hostregistration"
 )
 func registrationFixture(t *testing.T)(agentInstallPlan,registrationJournal) {
@@ -25,6 +26,9 @@ func registrationFixture(t *testing.T)(agentInstallPlan,registrationJournal) {
  fresh.Resources.Resources.SystemBytes=64*GiB;fresh.Resources.Admission.AcceleratorBytes=32*GiB
  j,err:=newRegistration(p,"https://auth.example/realms/hypermesh","https://test.hyperme.sh","agx-large",fresh)
  if err!=nil{t.Fatal(err)}
+ accepted,err:=(&agent.Config{LicenseAccept:true}).AcceptedTerms(context.Background())
+ if err!=nil{t.Fatal(err)}
+ j.Terms=&accepted
  return p,j
 }
 func TestRegistrationKeysBindingAndRedaction(t *testing.T) {
