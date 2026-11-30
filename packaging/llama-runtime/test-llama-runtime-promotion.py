@@ -83,7 +83,7 @@ class PublishSourceContract(unittest.TestCase):
         checkout, verify = checkout.split("      - name: Verify main dispatch checkout", 1)
         self.assertIn("ref: ${{ github.sha }}", checkout)
         self.assertIn("fetch-depth: 0", checkout)
-        pre_login = verify.split("      - name: Azure login (prod)", 1)[0]
+        pre_login = verify.split("      - name: Log in to GHCR", 1)[0]
         self.assertIn('[ "$GITHUB_REF" != refs/heads/main ]', pre_login)
         self.assertIn('[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]', pre_login)
 
@@ -92,9 +92,10 @@ class PromotionContract(unittest.TestCase):
     def test_production_tags_follow_registry_and_signed_source_checks(self):
         packaging = Path(__file__).resolve().parent
         script = (packaging / "promote.sh").read_text()
-        checks, writes = script.split('for registry_image in', 1)
+        checks, writes = script.split('docker buildx imagetools create', 1)
+        self.assertNotIn("ACR_", script)
         self.assertIn(
-            'verify_same_digest "$digest" "$GHCR_IMAGE:$record" "$ACR_IMAGE:$record"',
+            'verify_same_digest "$digest" "$GHCR_IMAGE:$record"',
             checks,
         )
         self.assertIn('merge-base --is-ancestor "$SOURCE_SHA" HEAD', checks)
@@ -110,10 +111,32 @@ class PromotionContract(unittest.TestCase):
         self.assertIn('PROMOTE_SOURCE_SHA:?set', checks)
         self.assertIn('--commit "$SOURCE_SHA" --status success', checks)
         self.assertIn('runtime_inputs_current "$root" "$SOURCE_SHA"', checks)
-        self.assertIn('verify_same_digest "$digest" "$GHCR_IMAGE:test" "$ACR_IMAGE:test"', checks)
+        self.assertIn('verify_same_digest "$digest" "$GHCR_IMAGE:test"', checks)
         self.assertIn('sign-image.sh" prod "$to_tag" "$SOURCE_SHA" "$digest"', checks)
-        self.assertIn('"$registry_image@$digest"', writes)
+        self.assertIn('"$GHCR_IMAGE@$digest"', writes)
         self.assertLess(writes.index('verify_same_digest "$digest"'), writes.index('publish_runtime_pointer prod "$pointer"'))
+
+    def test_production_mirror_has_its_own_credential_and_verifies_ghcr_first(self):
+        root = Path(__file__).resolve().parents[2]
+        publisher = (root / ".github/workflows/llama-runtime-promote.yml").read_text()
+        canonical, mirror_job = publisher.split("\n  mirror:\n", 1)
+        self.assertNotIn("ACR_", canonical)
+        self.assertNotIn("HYPERMESH_HOST_RUNTIME_PROD_CLIENT_ID", canonical)
+        self.assertIn("Record PROD channel checkpoint", canonical)
+        self.assertIn("needs: promote", mirror_job)
+        self.assertIn("digest: ${{ needs.promote.outputs.digest }}", mirror_job)
+        self.assertIn("uses: hyperme-sh/host/.github/workflows/llama-runtime-mirror-prod.yml@main", mirror_job)
+
+        mirror = (root / ".github/workflows/llama-runtime-mirror-prod.yml").read_text()
+        self.assertIn("github.event_name == 'workflow_dispatch'", mirror)
+        self.assertIn("github.workflow_ref == 'hyperme-sh/host/.github/workflows/llama-runtime-promote.yml@refs/heads/main'", mirror)
+        self.assertIn("client-id: ${{ vars.HYPERMESH_HOST_RUNTIME_PROD_CLIENT_ID }}", mirror)
+        check_source = mirror.index('verify_same_digest "$IMAGE_DIGEST" "$GHCR_IMAGE:prod"')
+        copy = mirror.index('docker buildx imagetools create')
+        check_target = mirror.index('verify_same_digest "$IMAGE_DIGEST" "$ACR_IMAGE:prod"')
+        self.assertLess(check_source, copy)
+        self.assertIn('"$GHCR_IMAGE@$IMAGE_DIGEST"', mirror[copy:check_target])
+        self.assertIn('-t "$ACR_IMAGE:prod" -t "$ACR_IMAGE:latest" -t "$ACR_IMAGE:$IMAGE_VERSION"', mirror[copy:check_target])
 
     def test_test_publish_attests_the_reported_digest(self):
         root = Path(__file__).resolve().parents[2]
@@ -263,6 +286,14 @@ class PublishChannelContract(unittest.TestCase):
             self.assertNotIn("ACR_", (packaging / script).read_text())
         copy = (packaging / "mirror-test.sh").read_text()
         self.assertLess(copy.index('"$GHCR_IMAGE:test"'), copy.index('-t "$ACR_IMAGE:test"'))
+
+    def test_test_publication_leaves_production_version_aliases_alone(self):
+        packaging = Path(__file__).resolve().parent
+        for script, image in (("advance-test.sh", "GHCR_IMAGE"), ("mirror-test.sh", "ACR_IMAGE")):
+            with self.subTest(script=script):
+                writes = (packaging / script).read_text()
+                self.assertIn(f'-t "${image}:test"', writes)
+                self.assertNotIn(f'-t "${image}:$version_tag"', writes)
 
     def test_version_tag_runs_publish_only_to_ghcr(self):
         root = Path(__file__).resolve().parents[2]

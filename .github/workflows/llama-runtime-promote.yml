@@ -27,7 +27,10 @@ concurrency:
 
 jobs:
   promote:
-    name: promote
+    name: publish GHCR production
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
+      version: ${{ steps.publish.outputs.version }}
     if: >-
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
@@ -64,25 +67,6 @@ jobs:
         # docker/setup-buildx-action v3.11.0
         uses: docker/setup-buildx-action@18ce135bb5112fa8ce4ed6c17ab05699d7f3a5e0
 
-      - name: Azure login (prod)
-        # azure/login v3.1.0
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
-        with:
-          client-id: ${{ vars.HYPERMESH_HOST_RUNTIME_PROD_CLIENT_ID }}
-          tenant-id: ${{ vars.AZURE_TENANT_ID }}
-          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
-          allow-no-subscriptions: true
-
-      - name: Log in to ACR
-        env:
-          ACR_NAME: ${{ vars.ACR_NAME }}
-        run: |
-          set -euo pipefail
-          : "${ACR_NAME:?Missing repository variable ACR_NAME}"
-          token=$(az acr login --name "$ACR_NAME" --expose-token --output tsv --query accessToken)
-          echo "::add-mask::$token"
-          echo "CR_PAT=$token" >> "$GITHUB_ENV"
-
       - name: Log in to GHCR
         # docker/login-action v3.6.0
         uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef
@@ -90,14 +74,6 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Log in to ACR docker
-        env:
-          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
-        run: |
-          set -euo pipefail
-          : "${ACR_LOGIN_SERVER:?Missing repository variable ACR_LOGIN_SERVER}"
-          printf '%s' "$CR_PAT" | docker login "$ACR_LOGIN_SERVER" -u 00000000-0000-0000-0000-000000000000 --password-stdin
 
       - name: Azure login (Host signer)
         # azure/login v3.1.0
@@ -108,9 +84,9 @@ jobs:
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
           allow-no-subscriptions: true
 
-      - name: Promote existing TEST image (no rebuild)
+      - name: Promote existing TEST image in GHCR
+        id: publish
         env:
-          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
           PROMOTE_VERSION: ${{ inputs.promote_version }}
           CURRENT_PROD_VERSION: ${{ inputs.current_prod_version }}
           PROMOTE_SOURCE_SHA: ${{ inputs.promote_source_sha }}
@@ -123,3 +99,17 @@ jobs:
 
       - name: Record PROD channel checkpoint
         run: "true"
+
+  mirror:
+    name: mirror ACR production
+    needs: promote
+    if: >-
+      vars.ACR_NAME != '' && vars.ACR_LOGIN_SERVER != '' &&
+      vars.HYPERMESH_HOST_RUNTIME_PROD_CLIENT_ID != ''
+    permissions:
+      contents: read
+      id-token: write
+    uses: hyperme-sh/host/.github/workflows/llama-runtime-mirror-prod.yml@main
+    with:
+      version: ${{ needs.promote.outputs.version }}
+      digest: ${{ needs.promote.outputs.digest }}
