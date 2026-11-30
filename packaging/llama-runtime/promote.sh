@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Retag an existing TEST-passed llama-runtime version to :prod and :latest (GHCR + ACR). No rebuild.
+# Retag a qualified llama-runtime image in GHCR without rebuilding.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
@@ -7,7 +7,7 @@ root=$(cd "$(dirname "$0")/../.." && pwd)
 source "$root/packaging/llama-runtime/layout.sh"
 
 to_tag=$(semver_tag "${PROMOTE_VERSION:?set PROMOTE_VERSION}")
-image_refs "$to_tag"
+GHCR_IMAGE=$(ghcr_image)
 
 want_sha=${PROMOTE_SOURCE_SHA:?set PROMOTE_SOURCE_SHA to the exact selected TEST source}
 record=$(python3 "$root/packaging/llama-runtime/find_test_record.py" "$to_tag" "$want_sha") || {
@@ -40,7 +40,7 @@ if [[ -n "$tag_commit" && "$tag_commit" != "$SOURCE_SHA" ]]; then
   exit 1
 fi
 
-verify_same_digest "$digest" "$GHCR_IMAGE:$record" "$ACR_IMAGE:$record"
+verify_same_digest "$digest" "$GHCR_IMAGE:$record"
 repo=${GITHUB_REPOSITORY:-hyperme-sh/host}
 verify_provenance() {
   gh attestation verify "oci://$GHCR_IMAGE@$digest" \
@@ -79,7 +79,7 @@ if [[ -z "$tag_commit" ]]; then
     echo "llama-runtime: an untagged version must match the current main runtime inputs" >&2
     exit 1
   fi
-  verify_same_digest "$digest" "$GHCR_IMAGE:test" "$ACR_IMAGE:test"
+  verify_same_digest "$digest" "$GHCR_IMAGE:test"
 fi
 
 pointer=$(mktemp)
@@ -87,17 +87,9 @@ trap 'rm -f -- "$pointer"' EXIT
 bash "$root/packaging/llama-runtime/sign-image.sh" prod "$to_tag" "$SOURCE_SHA" "$digest" "$pointer"
 check_runtime_pointer prod "$pointer" >/dev/null
 
-for registry_image in "$GHCR_IMAGE" "$ACR_IMAGE"; do
-  docker buildx imagetools create --prefer-index=false \
-    -t "$registry_image:prod" \
-    -t "$registry_image:latest" \
-    -t "$registry_image:$to_tag" \
-    "$registry_image@$digest"
-done
-
-verify_same_digest "$digest" \
-  "$GHCR_IMAGE:$to_tag" "$GHCR_IMAGE:prod" "$GHCR_IMAGE:latest" \
-  "$ACR_IMAGE:$to_tag" "$ACR_IMAGE:prod" "$ACR_IMAGE:latest"
+docker buildx imagetools create --prefer-index=false \
+  -t "$GHCR_IMAGE:prod" -t "$GHCR_IMAGE:latest" -t "$GHCR_IMAGE:$to_tag" "$GHCR_IMAGE@$digest"
+verify_same_digest "$digest" "$GHCR_IMAGE:$to_tag" "$GHCR_IMAGE:prod" "$GHCR_IMAGE:latest"
 publish_runtime_pointer prod "$pointer"
 
 trigger=${PROMOTION_TRIGGER:-${GITHUB_ACTOR:-manual}}
@@ -113,4 +105,5 @@ else
   gh release create "$to_tag" --target "$SOURCE_SHA" --title "$to_tag" --notes "$note"
 fi
 
-echo "promoted $to_tag to prod/latest on ghcr + acr"
+printf 'version=%s\ndigest=%s\n' "$to_tag" "$digest" >> "${GITHUB_OUTPUT:?}"
+echo "promoted $to_tag to GHCR production at $digest"

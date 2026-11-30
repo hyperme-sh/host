@@ -1,0 +1,63 @@
+name: Mirror Llama runtime production to ACR
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      digest:
+        required: true
+        type: string
+
+jobs:
+  copy:
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.workflow_ref == 'hyperme-sh/host/.github/workflows/llama-runtime-promote.yml@refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Azure config dir
+        run: echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/az" >> "$GITHUB_ENV"
+
+      - name: Checkout the promotion source tree
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@18ce135bb5112fa8ce4ed6c17ab05699d7f3a5e0
+
+      - name: Azure login (production mirror)
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
+        with:
+          client-id: ${{ vars.HYPERMESH_HOST_RUNTIME_PROD_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          allow-no-subscriptions: true
+
+      - name: Copy and verify the published GHCR production digest
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+          ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
+          IMAGE_VERSION: ${{ inputs.version }}
+          IMAGE_DIGEST: ${{ inputs.digest }}
+        run: |
+          set -euo pipefail
+          # shellcheck source=packaging/llama-runtime/layout.sh
+          source packaging/llama-runtime/layout.sh
+          [[ "$IMAGE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          image_refs "$IMAGE_VERSION"
+          verify_same_digest "$IMAGE_DIGEST" "$GHCR_IMAGE:prod" "$GHCR_IMAGE:latest" "$GHCR_IMAGE:$IMAGE_VERSION"
+          token=$(az acr login --name "${ACR_NAME:?}" --expose-token --output tsv --query accessToken)
+          echo "::add-mask::$token"
+          printf '%s\n' "$token" | docker login "$ACR_LOGIN_SERVER" -u 00000000-0000-0000-0000-000000000000 --password-stdin
+          docker buildx imagetools create --prefer-index=false \
+            -t "$ACR_IMAGE:prod" -t "$ACR_IMAGE:latest" -t "$ACR_IMAGE:$IMAGE_VERSION" "$GHCR_IMAGE@$IMAGE_DIGEST"
+          verify_same_digest "$IMAGE_DIGEST" "$ACR_IMAGE:prod" "$ACR_IMAGE:latest" "$ACR_IMAGE:$IMAGE_VERSION"
+          echo "mirrored $IMAGE_VERSION to ACR production at $IMAGE_DIGEST"
