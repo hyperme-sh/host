@@ -140,7 +140,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 				LeaseID: "lease-empty", CatalogID: "llama-3.1-8b-q4", Runtime: "nvidia",
 			},
 			wantPass:   false,
-			wantReason: "no image_digest; no soak image",
+			wantReason: "no image_ref; no soak image",
 			forbidHash: true,
 			noDocker:   true,
 		},
@@ -150,11 +150,11 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			job: api.Job{
 				JobID: "m-start-bare", Kind: api.KindLeaseStart, DeviceID: testDevice,
 				LeaseID: "lease-bare", CatalogID: "llama-3.1-8b-q4",
-				ImageDigest: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+				ImageRef: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
 				Runtime:     "nvidia",
 			},
 			wantPass:   false,
-			wantReason: "image_digest is not repo@digest",
+			wantReason: "image_ref is not repo@digest",
 			forbidHash: true,
 			noDocker:   true,
 		},
@@ -164,7 +164,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			job: api.Job{
 				JobID: "m-start-ok", Kind: api.KindLeaseStart, DeviceID: testDevice,
 				LeaseID: "lease-ok", CatalogID: "llama-3.1-8b-q4",
-				ImageDigest: matrixDigest, FileHash: fixtureGGUFHash(), Runtime: "nvidia",
+				ImageRef: matrixDigest, FileHash: fixtureGGUFHash(), Runtime: "nvidia",
 			},
 			setup: func(t *testing.T, a *Agent) {
 				t.Helper()
@@ -182,7 +182,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			job: api.Job{
 				JobID: "m-start-tag", Kind: api.KindLeaseStart, DeviceID: testDevice,
 				LeaseID: "lease-tag", CatalogID: "llama-3.1-8b-q4",
-				ImageDigest: matrixApprovedWorkloadTag,
+				ImageRef: matrixApprovedWorkloadTag,
 				FileHash:    fixtureGGUFHash(), Runtime: "nvidia",
 			},
 			setup: func(t *testing.T, a *Agent) {
@@ -202,7 +202,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			job: api.Job{
 				JobID: "m-start-badtag", Kind: api.KindLeaseStart, DeviceID: testDevice,
 				LeaseID: "lease-badtag", CatalogID: "llama-3.1-8b-q4",
-				ImageDigest: "example.invalid/other:latest", Runtime: "nvidia",
+				ImageRef: "example.invalid/other:latest", Runtime: "nvidia",
 			},
 			setup: func(t *testing.T, a *Agent) {
 				t.Helper()
@@ -210,7 +210,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 				readyLeaseStart(t, a)
 			},
 			wantPass:   false,
-			wantReason: "image_digest is outside approved repositories",
+			wantReason: "image_ref is outside approved repositories",
 			forbidHash: true,
 			noDocker:   true,
 		},
@@ -220,7 +220,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			job: api.Job{
 				JobID: "m-start-notun", Kind: api.KindLeaseStart, DeviceID: testDevice,
 				LeaseID: "lease-notun", CatalogID: "llama-3.1-8b-q4",
-				ImageDigest: matrixDigest, Runtime: "nvidia",
+				ImageRef: matrixDigest, Runtime: "nvidia",
 			},
 			setup: func(t *testing.T, a *Agent) {
 				t.Helper()
@@ -239,7 +239,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			job: api.Job{
 				JobID: "m-start-nogguf", Kind: api.KindLeaseStart, DeviceID: testDevice,
 				LeaseID: "lease-nogguf", CatalogID: "llama-3.1-8b-q4",
-				ImageDigest: matrixDigest, Runtime: "nvidia",
+				ImageRef: matrixDigest, Runtime: "nvidia",
 			},
 			setup: func(t *testing.T, a *Agent) {
 				t.Helper()
@@ -257,7 +257,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			job: api.Job{
 				JobID: "m-start-ggufdir", Kind: api.KindLeaseStart, DeviceID: testDevice,
 				LeaseID: "lease-ggufdir", CatalogID: "llama-3.1-8b-q4",
-				ImageDigest: matrixDigest, Runtime: "nvidia",
+				ImageRef: matrixDigest, Runtime: "nvidia",
 			},
 			setup: func(t *testing.T, a *Agent) {
 				t.Helper()
@@ -275,7 +275,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			job: api.Job{
 				JobID: "m-start-dual", Kind: api.KindLeaseStart, DeviceID: testDevice,
 				LeaseID: "lease-new", CatalogID: "llama-3.1-8b-q4",
-				ImageDigest: matrixDigest, Runtime: "nvidia",
+				ImageRef: matrixDigest, Runtime: "nvidia",
 			},
 			setup: func(t *testing.T, a *Agent) {
 				t.Helper()
@@ -283,7 +283,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 				a.lease = &runtime.Handle{
 					Name:        "hypermesh-lease-running",
 					LeaseID:     "lease-running",
-					ImageDigest: matrixDigest,
+					ImageRef: matrixDigest,
 					FileHash:    "sha256:already",
 					ContainerID: "cid-local",
 				}
@@ -299,7 +299,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			job: api.Job{
 				JobID: "m-start-retry", Kind: api.KindLeaseStart, DeviceID: testDevice,
 				LeaseID: "lease-running", CatalogID: "llama-3.1-8b-q4",
-				ImageDigest: matrixDigest, Runtime: "nvidia",
+				ImageRef: matrixDigest, Runtime: "nvidia",
 			},
 			setup: func(t *testing.T, a *Agent) {
 				t.Helper()
@@ -307,7 +307,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 				a.lease = &runtime.Handle{
 					Name:        "hypermesh-lease-running",
 					LeaseID:     "lease-running",
-					ImageDigest: matrixDigest,
+					ImageRef: matrixDigest,
 					FileHash:    "sha256:already",
 					ContainerID: "cid-local",
 				}
@@ -324,7 +324,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			job: api.Job{
 				JobID: "m-start-paused", Kind: api.KindLeaseStart, DeviceID: testDevice,
 				LeaseID: "lease-paused", CatalogID: "llama-3.1-8b-q4",
-				ImageDigest: matrixDigest, Runtime: "nvidia",
+				ImageRef: matrixDigest, Runtime: "nvidia",
 			},
 			setup: func(t *testing.T, a *Agent) {
 				t.Helper()
@@ -349,7 +349,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 				a.lease = &runtime.Handle{
 					Name:        "hypermesh-lease-running",
 					LeaseID:     "lease-running",
-					ImageDigest: matrixDigest,
+					ImageRef: matrixDigest,
 					ContainerID: "cid-local",
 				}
 			},
@@ -367,7 +367,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 				a.lease = &runtime.Handle{
 					Name:        "hypermesh-lease-running",
 					LeaseID:     "lease-running",
-					ImageDigest: matrixDigest,
+					ImageRef: matrixDigest,
 					ContainerID: "cid-local",
 				}
 			},
@@ -456,7 +456,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 			if tc.wantHash != "" && got.ImageHash != tc.wantHash {
 				t.Fatalf("image_hash %q want %q", got.ImageHash, tc.wantHash)
 			}
-			if tc.kind == api.KindLeaseStart && got.Passed && got.ImageHash == tc.job.ImageDigest {
+			if tc.kind == api.KindLeaseStart && got.Passed && got.ImageHash == tc.job.ImageRef {
 				t.Fatalf("must not echo OCI pin as image_hash: %q", got.ImageHash)
 			}
 			if tc.forbidHash && got.ImageHash != "" {
@@ -524,7 +524,7 @@ func TestJobKindStubBackendExactReasons(t *testing.T) {
 					JobID: "m-stub", Kind: kind, DeviceID: testDevice,
 					SuiteID: "thin-v1", Runtime: "nvidia", Backend: backend,
 					LeaseID: "lease-stub", CatalogID: "llama-3.1-8b-q4",
-					ImageDigest: matrixDigest,
+					ImageRef: matrixDigest,
 				}
 				got := a.runJob(context.Background(), job)
 				want := "This image does not run " + backend + "."

@@ -185,14 +185,14 @@ func TestHostPlacementEnrollsHeartbeatsAndRefusesLease(t *testing.T) {
 			return
 		}
 		writeJSON(w, api.Job{
-			JobID:       "job-lease",
-			Kind:        api.KindLeaseStart,
-			DeviceID:    "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
-			LeaseID:     "lease-weight",
-			CatalogID:   "llama-3.1-8b-q4",
-			ImageDigest: "ghcr.io/hyperme-sh/llama-runtime:test",
-			Runtime:     "nvidia",
-			Backend:     "cuda-jetson",
+			JobID:     "job-lease",
+			Kind:      api.KindLeaseStart,
+			DeviceID:  "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",
+			LeaseID:   "lease-weight",
+			CatalogID: "llama-3.1-8b-q4",
+			ImageRef:  "ghcr.io/hyperme-sh/llama-runtime:test",
+			Runtime:   "nvidia",
+			Backend:   "cuda-jetson",
 		})
 	})
 	mux.HandleFunc("/api/v1/hypermesh/agent/jobs/job-lease/result", func(w http.ResponseWriter, r *http.Request) {

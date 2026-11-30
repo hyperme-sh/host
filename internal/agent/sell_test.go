@@ -243,13 +243,13 @@ func TestLeaseStartRefusedWhilePaused(t *testing.T) {
 		t.Fatalf("pause %+v", pause)
 	}
 	got := a.runJob(context.Background(), api.Job{
-		JobID:       "j-start",
-		Kind:        api.KindLeaseStart,
-		DeviceID:    testDevice,
-		LeaseID:     "lease-b",
-		CatalogID:   "llama-3.1-8b-q4",
-		ImageDigest: sellTestDigest,
-		Runtime:     "nvidia",
+		JobID:     "j-start",
+		Kind:      api.KindLeaseStart,
+		DeviceID:  testDevice,
+		LeaseID:   "lease-b",
+		CatalogID: "llama-3.1-8b-q4",
+		ImageRef:  sellTestDigest,
+		Runtime:   "nvidia",
 	})
 	if got.Passed || got.Reason != "sell paused" {
 		t.Fatalf("lease_start while paused: %+v", got)

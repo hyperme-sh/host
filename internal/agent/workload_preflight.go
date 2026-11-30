@@ -28,7 +28,7 @@ func (e *WorkloadFailure) Error() string { return "pinned workload preflight fai
 type WorkloadPreflight struct {
 	PlanSHA256    string `json:"plan_sha256"`
 	CatalogID     string `json:"catalog_id"`
-	ImageDigest   string `json:"image_digest"`
+	ImageRef      string `json:"image_ref"`
 	ModelPath     string `json:"model_path"`
 	FileHash      string `json:"file_hash"`
 	ContextTokens int    `json:"context_tokens"`
@@ -52,7 +52,7 @@ var workloadPlanRE = regexp.MustCompile(`^[a-f0-9]{64}$`)
 func ValidateWorkloadPreflight(r WorkloadPreflight) error {
 	pin, err := normalizeModelID(r.FileHash)
 	if !workloadPlanRE.MatchString(r.PlanSHA256) || !workloadCatalogRE.MatchString(r.CatalogID) ||
-		!validCertificationImage(r.ImageDigest) || err != nil || pin != r.FileHash ||
+		!validCertificationImage(r.ImageRef) || err != nil || pin != r.FileHash ||
 		!filepath.IsAbs(r.ModelPath) || filepath.Clean(r.ModelPath) != r.ModelPath ||
 		strings.ContainsAny(r.ModelPath, ":\r\n\x00") || r.ContextTokens < 512 || r.ContextTokens > 131072 || (r.SuiteID != "" && r.SuiteID != pathb.SuitePackV1 && r.SuiteID != pathb.SuiteThinV1) {
 		return fmt.Errorf("invalid pinned workload request")
@@ -111,7 +111,7 @@ func runLocalWorkloadPreflight(ctx context.Context, r WorkloadPreflight, state s
 	}
 	res := a.runCertWorkload(ctx, api.Job{
 		JobID: r.PlanSHA256, Kind: api.KindCompactCert, SuiteID: suite,
-		CatalogID: r.CatalogID, ImageDigest: r.ImageDigest, FileHash: r.FileHash,
+		CatalogID: r.CatalogID, ImageRef: r.ImageRef, FileHash: r.FileHash,
 		Runtime: "nvidia", Backend: "cuda-jetson",
 	}, nil)
 	if !res.Passed || !res.WorkloadVerified || !res.Measured {

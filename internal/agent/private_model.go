@@ -52,7 +52,7 @@ func validatePrivateGrant(grant api.ModelDownloadGrant, job api.Job, account, te
 	if err != nil || configHash != job.ModelConfigurationSHA256 || configHash != grant.ConfigurationSHA256 {
 		return fail()
 	}
-	if grant.JobID != job.JobID || grant.RevisionID != revision || grant.RuntimeImageDigest != job.ImageDigest || grant.Backend != job.Backend ||
+	if grant.JobID != job.JobID || grant.RevisionID != revision || grant.RuntimeImageRef != job.ImageRef || grant.Backend != job.Backend ||
 		!modelSHA256.MatchString(grant.SHA256) || "sha256:"+grant.SHA256 != job.FileHash ||
 		grant.SizeBytes != job.SizeBytes || grant.SizeBytes <= 0 || grant.SizeBytes > 50000000000 || grant.ETag == "" || grant.VersionID == "" {
 		return fail()
@@ -153,7 +153,7 @@ func (a *Agent) fetchPrivateModel(ctx context.Context, job api.Job, dest string)
 
 func artifactPullJob(job api.Job) api.Job {
 	if !strings.HasPrefix(job.SourceRef, privateModelPrefix) {
-		job.ImageDigest = job.FileHash
+		job.ImageRef = job.FileHash
 	}
 	return job
 }
@@ -186,7 +186,7 @@ func (a *Agent) authorizeLeaseRetry(ctx context.Context, job api.Job, existing *
 	revision, err := privateRevision(job.SourceRef)
 	configHash, configErr := modelConfigurationHash(job.ModelConfiguration)
 	if err != nil || configErr != nil || existing.PrivateRevisionID == "" ||
-		existing.PrivateRevisionID != revision || existing.ImageDigest != job.ImageDigest ||
+		existing.PrivateRevisionID != revision || existing.ImageRef != job.ImageRef ||
 		existing.FileHash != job.FileHash || existing.CatalogID != job.CatalogID ||
 		existing.Backend != job.Backend || existing.PrivateRuntime != job.Runtime ||
 		existing.PrivateSizeBytes != job.SizeBytes || existing.PrivateConfigurationSHA256 != configHash ||

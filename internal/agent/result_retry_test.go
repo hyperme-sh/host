@@ -23,14 +23,14 @@ func TestPostResultRetriesAfterLeaseStart(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(api.PathJobs, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, api.Job{
-			JobID:       testJob,
-			Kind:        api.KindLeaseStart,
-			DeviceID:    testDevice,
-			LeaseID:     "lease-retry",
-			CatalogID:   "llama-3.1-8b-q4",
-			ImageDigest: ref,
-			FileHash:    fixtureGGUFHash(),
-			Runtime:     "nvidia",
+			JobID:     testJob,
+			Kind:      api.KindLeaseStart,
+			DeviceID:  testDevice,
+			LeaseID:   "lease-retry",
+			CatalogID: "llama-3.1-8b-q4",
+			ImageRef:  ref,
+			FileHash:  fixtureGGUFHash(),
+			Runtime:   "nvidia",
 		})
 	})
 	mux.HandleFunc("/api/v1/hypermesh/agent/jobs/"+testJob+"/result", func(w http.ResponseWriter, r *http.Request) {
@@ -141,14 +141,14 @@ func TestFailedPostResultDoesNotStartSecondContainer(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(api.PathJobs, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, api.Job{
-			JobID:       testJob,
-			Kind:        api.KindLeaseStart,
-			DeviceID:    testDevice,
-			LeaseID:     "lease-stuck",
-			CatalogID:   "llama-3.1-8b-q4",
-			ImageDigest: ref,
-			FileHash:    fixtureGGUFHash(),
-			Runtime:     "nvidia",
+			JobID:     testJob,
+			Kind:      api.KindLeaseStart,
+			DeviceID:  testDevice,
+			LeaseID:   "lease-stuck",
+			CatalogID: "llama-3.1-8b-q4",
+			ImageRef:  ref,
+			FileHash:  fixtureGGUFHash(),
+			Runtime:   "nvidia",
 		})
 	})
 	mux.HandleFunc("/api/v1/hypermesh/agent/jobs/"+testJob+"/result", func(w http.ResponseWriter, r *http.Request) {

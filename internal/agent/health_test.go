@@ -122,7 +122,7 @@ func TestHeartbeatHealthShape(t *testing.T) {
 	a.lease = &runtime.Handle{
 		Name:        "hypermesh-lease-1",
 		LeaseID:     "lease-1",
-		ImageDigest: digest,
+		ImageRef: digest,
 	}
 	a.countLeases = func(context.Context) (int, bool) { return 2, true }
 	syncAt := time.Date(2026, 9, 25, 12, 0, 0, 0, time.UTC)

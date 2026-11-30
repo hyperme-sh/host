@@ -31,7 +31,7 @@ func certFixture(t *testing.T, status int) (*Agent, api.Job, *[][]string) {
 	gguf, hash := writeTestGGUF(t, dir)
 	a.cfg.GGUFPath = gguf
 	job := api.Job{JobID:testJob, Kind:api.KindCompactCert, DeviceID:testDevice,
-		SuiteID:"pack-v1", CatalogID:"different-catalog", ImageDigest:certTestPin,
+		SuiteID:"pack-v1", CatalogID:"different-catalog", ImageRef:certTestPin,
 		FileHash:hash, Runtime:"nvidia", Backend:"cuda-jetson"}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var body struct { Model string `json:"model"` }
@@ -95,9 +95,9 @@ func TestCertRejectsUnpinnedOrBusyWorkBeforeDocker(t *testing.T) {
         {"invalid context",func(a *Agent,j *api.Job){j.CertificationContextTokens=511}},
         {"oversized context",func(a *Agent,j *api.Job){j.CertificationContextTokens=131073}},
         {"conflicting context",func(a *Agent,j *api.Job){j.CertificationContextTokens=512;a.certContextTokens=1024}},
-        {"missing image",func(a *Agent,j *api.Job){j.ImageDigest=""}},
-		{"tag",func(a *Agent,j *api.Job){j.ImageDigest="example.invalid/model:latest"}},
-		{"truncated digest",func(a *Agent,j *api.Job){j.ImageDigest="example.invalid/model@sha256:a"}},
+        {"missing image",func(a *Agent,j *api.Job){j.ImageRef=""}},
+		{"tag",func(a *Agent,j *api.Job){j.ImageRef="example.invalid/model:latest"}},
+		{"truncated digest",func(a *Agent,j *api.Job){j.ImageRef="example.invalid/model@sha256:a"}},
 		{"missing model pin",func(a *Agent,j *api.Job){j.FileHash=""}},
 		{"wrong model",func(a *Agent,j *api.Job){j.FileHash="sha256:"+strings.Repeat("b",64)}},
 		{"missing catalog",func(a *Agent,j *api.Job){j.CatalogID=""}},
@@ -168,7 +168,7 @@ func TestCertScoresOnlyExecutedCatalogAndRequiresAcceptance(t *testing.T) {
 		a.client.BaseURL=server.URL
 		if err:=a.pullAndRun(context.Background());err!=nil{t.Fatal(err)}
 		mu.Lock();defer mu.Unlock()
-		if len(scores)!=1||scores[0].CatalogID!=job.CatalogID||scores[0].ImageDigest!=certTestPin||scores[0].SampleMs<1 {t.Fatalf("scores %+v",scores)}
+		if len(scores)!=1||scores[0].CatalogID!=job.CatalogID||scores[0].ImageRef!=certTestPin||scores[0].SampleMs<1 {t.Fatalf("scores %+v",scores)}
 		if passed!=(status==200){t.Fatalf("passed=%v status=%d",passed,status)}
 		if (*calls)[len(*calls)-1][0]!="rm"{t.Fatal("cleanup incomplete")}
 	})}
@@ -181,14 +181,14 @@ func TestSustainedCertificationAcceptsApprovedRuntimeTag(t *testing.T) {
 	job.SuiteID = pathb.SustainedDecodeProtocol
 	job.MeasurementProtocol = pathb.SustainedDecodeProtocol
 	job.CertificationContextTokens = 512
-	job.ImageDigest = "ghcr.io/hyperme-sh/llama-runtime:test"
+	job.ImageRef = "ghcr.io/hyperme-sh/llama-runtime:test"
 	imageID := "sha256:" + strings.Repeat("b", 64)
 	containerID := strings.Repeat("c", 64)
 	source := strings.Repeat("d", 40)
 	baseRun := a.runtime.Run
 	inspectionCount := 0
 	a.runtime.VerifyWorkloadImage = func(_ context.Context, gotRef, gotID, gotSource string) error {
-		if gotRef != job.ImageDigest || gotID != imageID || gotSource != source {
+		if gotRef != job.ImageRef || gotID != imageID || gotSource != source {
 			t.Fatalf("verified unexpected image or source: %q %q", gotID, gotSource)
 		}
 		return nil
@@ -229,7 +229,7 @@ func TestSustainedCertificationAcceptsApprovedRuntimeTag(t *testing.T) {
 	defer server.Close()
 	a.certEndpoint = server.URL
 	got := a.runJob(context.Background(), job)
-	if !got.Passed || !got.WorkloadVerified || got.Measurement == nil || got.Measurement.ImageDigest != job.ImageDigest ||
+	if !got.Passed || !got.WorkloadVerified || got.Measurement == nil || got.Measurement.ImageRef != job.ImageRef ||
 		got.Measurement.RuntimeImageID != imageID {
 		t.Fatalf("tag-based sustained cert %+v", got)
 	}

@@ -67,7 +67,7 @@ func TestHIPStartPinsImageAndModel(t *testing.T) {
 			return []byte("cid-hip\n"), nil
 		},
 	}
-	got, err := h.Start(context.Background(), Spec{LeaseID: "lease-h", CatalogID:"exact-model", ImageDigest: testRef})
+	got, err := h.Start(context.Background(), Spec{LeaseID: "lease-h", CatalogID:"exact-model", ImageRef: testRef})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -33,7 +33,7 @@ func TestContainerCandidatesCertifyOnlyTheRequestedPins(t *testing.T) {
 					job.FileHash = strings.Repeat("b", 64)
 				}
 				if failure == "image pin" {
-					job.ImageDigest = "example.invalid/runtime:mutable"
+					job.ImageRef = "example.invalid/runtime:mutable"
 				}
 				got := a.runJob(context.Background(), job)
 				if failure != "" {

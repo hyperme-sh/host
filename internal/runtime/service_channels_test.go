@@ -86,14 +86,14 @@ func TestChannelPullFailureDoesNotUseStaleCache(t *testing.T) {
 			}
 			return []byte("cached-image"), nil
 		}
-		spec := Spec{LeaseID: "lease", CatalogID: "model", ImageDigest: "registry.test/runtime:test"}
+		spec := Spec{LeaseID: "lease", CatalogID: "model", ImageRef: "registry.test/runtime:test"}
 		var err error
 		if backend == "nvidia" {
 			_, err = (&NVIDIA{Run: run}).Start(context.Background(), spec)
 		} else {
 			_, err = (&HIP{Run: run}).Start(context.Background(), spec)
 		}
-		if err == nil || len(calls) != 1 || calls[0] != "pull "+spec.ImageDigest {
+		if err == nil || len(calls) != 1 || calls[0] != "pull "+spec.ImageRef {
 			t.Fatalf("%s used stale image: %v %v", backend, calls, err)
 		}
 	}

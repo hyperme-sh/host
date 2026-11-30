@@ -99,14 +99,14 @@ func TestSustainedAssignedWorkloadUsesPinsAndCleans(t *testing.T) {
 	if !got.Passed || !got.WorkloadVerified || got.Measurement == nil || got.DecodeTokS != 10 || got.MeasuredGGUFHash != job.FileHash {
 		t.Fatalf("%+v", got)
 	}
-	if got.Measurement.ImageDigest != job.ImageDigest || got.Measurement.ContextPromptTokens != 496 {
+	if got.Measurement.ImageRef != job.ImageRef || got.Measurement.ContextPromptTokens != 496 {
 		t.Fatal("pins or context lost")
 	}
 	var joined string
 	for _, args := range *calls {
 		joined += strings.Join(args, " ") + "\n"
 	}
-	for _, required := range []string{"pull " + job.ImageDigest, "LLAMA_ARG_CTX_SIZE=512", "LLAMA_ARG_N_PARALLEL=1", "stop cert-container", "rm hypermesh-cert-bench-"} {
+	for _, required := range []string{"pull " + job.ImageRef, "LLAMA_ARG_CTX_SIZE=512", "LLAMA_ARG_N_PARALLEL=1", "stop cert-container", "rm hypermesh-cert-bench-"} {
 		if !strings.Contains(joined, required) {
 			t.Fatalf("missing %s in %s", required, joined)
 		}

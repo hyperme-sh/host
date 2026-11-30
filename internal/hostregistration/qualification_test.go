@@ -16,7 +16,7 @@ func TestQualificationBindingAndPurposeSeparation(t *testing.T) {
 			r := fixture(t)
 			r.ClassID = "agx-large"
 			id, _ := NewRunID()
-			m := CertificationManifest{Purpose: "lab-qualification-v1", Repetitions: 3, MeasurementIDs: []string{strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)}, SuiteID: "pack-v1", CatalogID: "model", ClassID: r.ClassID, FileHash: "sha256:" + strings.Repeat("a", 64), ImageDigest: "example.test/runtime@sha256:" + strings.Repeat("b", 64), SourceRef: "unused", SizeBytes: 12, Runtime: "nvidia", Backend: "cuda-jetson", ContextTokens: 4096, FullContext: true}
+			m := CertificationManifest{Purpose: "lab-qualification-v1", Repetitions: 3, MeasurementIDs: []string{strings.Repeat("a", 64), strings.Repeat("b", 64), strings.Repeat("c", 64)}, SuiteID: "pack-v1", CatalogID: "model", ClassID: r.ClassID, FileHash: "sha256:" + strings.Repeat("a", 64), ImageRef: "example.test/runtime@sha256:" + strings.Repeat("b", 64), SourceRef: "unused", SizeBytes: 12, Runtime: "nvidia", Backend: "cuda-jetson", ContextTokens: 4096, FullContext: true}
 			if m.Validate() == nil || m.ValidateQualification() != nil {
 				t.Fatal("purpose validation")
 			}

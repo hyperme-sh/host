@@ -79,11 +79,11 @@ sudo docker build --platform linux/arm64 \
 
 | Field | Who sets it | Synthesized? |
 |---|---|---|
-| job `image_digest` | control plane (approved `repo:tag`) | no — empty stays `passed=false` (no soak image; not a running instance). Bare `sha256:hex` fails. |
+| job `image_ref` | control plane (approved `repo:tag`) | no — empty stays `passed=false` (no soak image; not a running instance). Bare `sha256:hex` fails. |
 | result `image_hash` | this box: certification uses the telem/host hash; `lease_start` is sha256 of `HYPERMESH_GGUF_PATH` | no — the host computes it from data on the box; the OCI pin is not echoed. |
 | Certification suite telem hash | this box (`HYPERMESH_IMAGE_HASH`, `/etc/hypermesh/image-hash`, else hash of `/etc/nv_tegra_release` or `/etc/os-release`) | no — this is **not** the catalog `file_hash`. |
 
-`lease_start` accepts an approved `repo:tag` (for example `ghcr.io/hyperme-sh/llama-runtime:test`) or `repo@sha256:…`. Empty `image_digest` stays `passed=false`. An OCI digest is optional verification only, never required to deploy. Catalog id stays `llama-3.1-8b-q4`.
+`lease_start` accepts an approved `repo:tag` (for example `ghcr.io/hyperme-sh/llama-runtime:test`) or `repo@sha256:…`. Empty `image_ref` stays `passed=false`. An OCI digest is optional verification only, never required to deploy. Catalog id stays `llama-3.1-8b-q4`.
 
 ## GGUF is volume-mounted (not COPY)
 

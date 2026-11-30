@@ -18,7 +18,7 @@ import (
 
 func request(o options, id string, index int) agent.WorkloadPreflight {
 	hash := sha256.Sum256([]byte(fmt.Sprintf("%s:%d", id, index)))
-	return agent.WorkloadPreflight{PlanSHA256: hex.EncodeToString(hash[:]), CatalogID: "measurement", ImageDigest: o.image, ModelPath: o.model, FileHash: "sha256:" + o.modelPin, ContextTokens: o.context, FullContext: true, SuiteID: "pack-v1"}
+	return agent.WorkloadPreflight{PlanSHA256: hex.EncodeToString(hash[:]), CatalogID: "measurement", ImageRef: o.image, ModelPath: o.model, FileHash: "sha256:" + o.modelPin, ContextTokens: o.context, FullContext: true, SuiteID: "pack-v1"}
 }
 func validateContainer(o options) error {
 	if o.backend != "cuda" || os.Geteuid() != 0 {

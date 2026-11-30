@@ -58,13 +58,13 @@ func TestHeartbeatCadenceDuringLongJob(t *testing.T) {
 			return
 		}
 		writeJSON(w, http.StatusOK, api.Job{
-			JobID:       "lab-pull-long",
-			Kind:        api.KindLabPull,
-			DeviceID:    testDevice,
-			CatalogID:   "qwen2.5-32b",
-			ImageDigest: "sha256:" + strings.Repeat("ab", 32),
-			SourceRef:   "bartowski/Qwen2.5-32B-Instruct-GGUF@main/qwen2.5-32b-instruct-q4_k_m.gguf",
-			SizeBytes:   1024,
+			JobID:     "lab-pull-long",
+			Kind:      api.KindLabPull,
+			DeviceID:  testDevice,
+			CatalogID: "qwen2.5-32b",
+			FileHash:  "sha256:" + strings.Repeat("ab", 32),
+			SourceRef: "bartowski/Qwen2.5-32B-Instruct-GGUF@main/qwen2.5-32b-instruct-q4_k_m.gguf",
+			SizeBytes: 1024,
 		})
 	})
 	mux.HandleFunc("/api/v1/hypermesh/agent/jobs/lab-pull-long/result", func(w http.ResponseWriter, r *http.Request) {
@@ -89,7 +89,7 @@ func TestHeartbeatCadenceDuringLongJob(t *testing.T) {
 	a.cfg.HeartbeatEvery = interval
 	a.cfg.JobEvery = 20 * time.Millisecond
 	a.tunnels = &fakeTunnel{}
-	if err := a.saveLease(&runtime.Handle{LeaseID: "lease-live", ImageDigest: digest}); err != nil {
+	if err := a.saveLease(&runtime.Handle{LeaseID: "lease-live", FileHash: digest}); err != nil {
 		t.Fatal(err)
 	}
 	a.statFree = func(string) (int64, error) { return 1 << 40, nil }

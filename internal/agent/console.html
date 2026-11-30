@@ -102,7 +102,7 @@
     if (status.lease && status.lease.lease_id) {
       var parts = ["lease_id=" + status.lease.lease_id];
       if (status.lease.catalog_id) parts.push("catalog_id=" + status.lease.catalog_id);
-      if (status.lease.image_digest) parts.push("image_digest=" + status.lease.image_digest);
+      if (status.lease.image_ref) parts.push("image_ref=" + status.lease.image_ref);
       document.getElementById("lease").textContent = parts.join(" ");
     } else {
       document.getElementById("lease").textContent = "none";

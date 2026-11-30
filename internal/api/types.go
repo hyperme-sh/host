@@ -231,9 +231,9 @@ type Job struct {
 	DeviceID                   string                `json:"device_id"`
 	LeaseID                    string                `json:"lease_id,omitempty"`
 	CatalogID                  string                `json:"catalog_id,omitempty"`
-	ImageDigest                string                `json:"image_digest,omitempty"`
+	ImageRef                   string                `json:"image_ref,omitempty"`
 	// SourceRef is the trusted fetch pin for lab_pull (repo@rev/file or
-	// allowlisted HTTPS URL). Distinct from ImageDigest (content sha256).
+	// allowlisted HTTPS URL). FileHash carries the artifact content pin.
 	SourceRef string `json:"source_ref,omitempty"`
 	// SizeBytes is the expected artifact size for lab_pull when the plane
 	// sends it. Zero means this box learns the size from HTTP HEAD
@@ -243,7 +243,7 @@ type Job struct {
 	// A non-empty value is checked against the file lease_start mounts.
 	// Empty is accepted until the plane sends the field: a pending pin
 	// is checked instead, and with no pin the start proceeds unverified.
-	// Distinct from ImageDigest (OCI repo@digest).
+	// ImageRef carries the OCI runtime reference.
 	FileHash string `json:"file_hash,omitempty"`
 	Runtime  string `json:"runtime,omitempty"`
 	Backend  string `json:"backend,omitempty"`
@@ -262,7 +262,7 @@ type ScorecardReport struct {
 	ImageHash          string   `json:"image_hash"`
 	Runtime            string   `json:"runtime"`
 	PromptPack         string   `json:"prompt_pack"`
-	ImageDigest        string   `json:"image_digest,omitempty"`
+	ImageRef           string   `json:"image_ref,omitempty"`
 	SampleMs           int      `json:"sample_ms,omitempty"`
 	DecodeTokS         float64  `json:"decode_tok_s,omitempty"`
 	ThermalC           *float64 `json:"thermal_c,omitempty"`

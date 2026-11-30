@@ -34,11 +34,11 @@ func privateFixture(t *testing.T, data []byte) (api.Job, api.ModelDownloadGrant)
 	}
 	expires := time.Now().UTC().Add(10 * time.Minute).Truncate(time.Second).Format(time.RFC3339)
 	job := api.Job{JobID: "private-job", Kind: api.KindPathB, CatalogID: "private-scope", SourceRef: privateModelPrefix + privateRevisionFixture,
-		FileHash: "sha256:" + hash, SizeBytes: int64(len(data)), ImageDigest: "ghcr.io/fyberlabs/hypermesh-llama@sha256:" + strings.Repeat("a", 64),
+		FileHash: "sha256:" + hash, SizeBytes: int64(len(data)), ImageRef: "ghcr.io/fyberlabs/hypermesh-llama@sha256:" + strings.Repeat("a", 64),
 		Backend: "cuda-jetson", Runtime: "nvidia", ModelConfiguration: config, ModelConfigurationSHA256: configHash}
 	q := url.Values{"versionid": {"sealed-version"}, "sp": {"r"}, "sr": {"bv"}, "spr": {"https"}, "sig": {"secret-sas"}, "se": {expires}}
 	grant := api.ModelDownloadGrant{RevisionID: privateRevisionFixture, JobID: job.JobID, VersionID: "sealed-version", ETag: `"sealed-etag"`, SHA256: hash, SizeBytes: job.SizeBytes,
-		ExpiresAt: expires, Backend: job.Backend, RuntimeImageDigest: job.ImageDigest, ConfigurationSHA256: configHash,
+		ExpiresAt: expires, Backend: job.Backend, RuntimeImageRef: job.ImageRef, ConfigurationSHA256: configHash,
 		DownloadURL: "https://modeltest.blob.core.windows.net/quarantine/uploads/" + testTenant + "/" + privateRevisionFixture + "/0000?" + q.Encode()}
 	return job, grant
 }
@@ -54,7 +54,7 @@ func TestPrivateGrantBindsEveryPlacementInputAndExactAzureVersion(t *testing.T) 
 		"hash":          func(g *api.ModelDownloadGrant) { g.SHA256 = strings.Repeat("b", 64) },
 		"size":          func(g *api.ModelDownloadGrant) { g.SizeBytes++ },
 		"backend":       func(g *api.ModelDownloadGrant) { g.Backend = "hip-rocm" },
-		"runtime":       func(g *api.ModelDownloadGrant) { g.RuntimeImageDigest += "changed" },
+		"runtime":       func(g *api.ModelDownloadGrant) { g.RuntimeImageRef += "changed" },
 		"configuration": func(g *api.ModelDownloadGrant) { g.ConfigurationSHA256 = strings.Repeat("b", 64) },
 		"version":       func(g *api.ModelDownloadGrant) { g.VersionID = "replaced" },
 		"expired":       func(g *api.ModelDownloadGrant) { g.ExpiresAt = time.Now().Add(-time.Minute).Format(time.RFC3339) },
@@ -199,7 +199,7 @@ func TestRunningPrivateLeaseRetainsAuthorizationAcrossRestartAndChangedRetries(t
 	a := newTestAgent(t, server.URL, dir, filepath.Join(dir, "uptime"), "", "")
 	a.cfg.PrivateBlobAccount = "modeltest"
 	a.client.DeviceSecret = "device-secret"
-	handle := &runtime.Handle{LeaseID: job.LeaseID, CatalogID: job.CatalogID, ImageDigest: job.ImageDigest, FileHash: job.FileHash,
+	handle := &runtime.Handle{LeaseID: job.LeaseID, CatalogID: job.CatalogID, ImageRef: job.ImageRef, FileHash: job.FileHash,
 		Backend: job.Backend, PrivateRevisionID: privateRevisionFixture, PrivateRuntime: job.Runtime,
 		PrivateConfigurationSHA256: job.ModelConfigurationSHA256, PrivateSizeBytes: job.SizeBytes}
 	if err := a.saveLease(handle); err != nil {
@@ -227,7 +227,7 @@ func TestRunningPrivateLeaseRetainsAuthorizationAcrossRestartAndChangedRetries(t
 			j.ModelConfiguration = &c
 			j.ModelConfigurationSHA256, _ = modelConfigurationHash(&c)
 		},
-		"image":   func(j *api.Job) { j.ImageDigest += "changed" },
+		"image":   func(j *api.Job) { j.ImageRef += "changed" },
 		"file":    func(j *api.Job) { j.FileHash += "changed" },
 		"catalog": func(j *api.Job) { j.CatalogID += "changed" },
 		"size":    func(j *api.Job) { j.SizeBytes++ },

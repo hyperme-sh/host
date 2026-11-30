@@ -331,7 +331,7 @@ func TestLeaseStartUpdatesModelLastUsed(t *testing.T) {
 		DeviceID:    testDevice,
 		LeaseID:     "lease-9",
 		CatalogID:   "llama-3.1-8b-q4",
-		ImageDigest: "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('a', 64),
+		ImageRef: "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('a', 64),
 		FileHash:    hash,
 		Runtime:     "nvidia",
 	})
@@ -450,7 +450,7 @@ func TestPendingModelIsNotEvictedAndLeaseMountsIt(t *testing.T) {
 		DeviceID:    testDevice,
 		LeaseID:     "lease-a",
 		CatalogID:   "cat-a",
-		ImageDigest: "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('a', 64),
+		ImageRef: "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('a', 64),
 		FileHash:    pinA,
 		Runtime:     "nvidia",
 	})
@@ -497,7 +497,7 @@ func TestLeaseStartRefusesMismatchedPendingModel(t *testing.T) {
 		DeviceID:    testDevice,
 		LeaseID:     "lease-a",
 		CatalogID:   "cat-a",
-		ImageDigest: "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('b', 64),
+		ImageRef: "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('b', 64),
 		FileHash:    pin,
 		Runtime:     "nvidia",
 	})
@@ -534,7 +534,7 @@ func TestLeaseStartRefusesMissingPendingModel(t *testing.T) {
 		DeviceID:    testDevice,
 		LeaseID:     "lease-a",
 		CatalogID:   "cat-a",
-		ImageDigest: "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('c', 64),
+		ImageRef: "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('c', 64),
 		Runtime:     "nvidia",
 	})
 	if res.Passed || res.Reason != "pending model missing" {
@@ -552,7 +552,7 @@ func TestLeaseStartRefusesMissingPendingModel(t *testing.T) {
 		DeviceID:    testDevice,
 		LeaseID:     "lease-a-2",
 		CatalogID:   "cat-a",
-		ImageDigest: "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('c', 64),
+		ImageRef: "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('c', 64),
 		FileHash:    pin,
 		Runtime:     "nvidia",
 	})
@@ -574,7 +574,7 @@ func TestLeaseStartRefusesMissingPendingModel(t *testing.T) {
 		DeviceID:    testDevice,
 		LeaseID:     "lease-a-3",
 		CatalogID:   "cat-a",
-		ImageDigest: "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('c', 64),
+		ImageRef: "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('c', 64),
 		FileHash:    pin,
 		Runtime:     "nvidia",
 	})
@@ -686,7 +686,7 @@ func TestLeaseStartVerifiesPayloadHashWithoutPendingPin(t *testing.T) {
 	oci := "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('d', 64)
 	mismatch := a.leaseStart(context.Background(), api.Job{
 		JobID: "lease-mismatch", Kind: api.KindLeaseStart, DeviceID: testDevice,
-		LeaseID: "lease-mismatch", CatalogID: "cat-a", ImageDigest: oci,
+		LeaseID: "lease-mismatch", CatalogID: "cat-a", ImageRef: oci,
 		FileHash: pinA, Runtime: "nvidia",
 	})
 	if mismatch.Passed || mismatch.Reason != "artifact hash mismatch" || runs != 0 {
@@ -694,7 +694,7 @@ func TestLeaseStartVerifiesPayloadHashWithoutPendingPin(t *testing.T) {
 	}
 	okStart := a.leaseStart(context.Background(), api.Job{
 		JobID: "lease-b", Kind: api.KindLeaseStart, DeviceID: testDevice,
-		LeaseID: "lease-b", CatalogID: "cat-a", ImageDigest: oci,
+		LeaseID: "lease-b", CatalogID: "cat-a", ImageRef: oci,
 		FileHash: pinB, Runtime: "nvidia",
 	})
 	if !okStart.Passed || okStart.ImageHash != pinB || runs != 1 {
@@ -725,7 +725,7 @@ func TestLeaseStartEmptyFileHashVerifiesPendingPin(t *testing.T) {
 	other := shaPin(bytes.Repeat([]byte{'q'}, 40))
 	wrong := a.leaseStart(context.Background(), api.Job{
 		JobID: "lease-wrong", Kind: api.KindLeaseStart, DeviceID: testDevice,
-		LeaseID: "lease-wrong", CatalogID: "cat-p", ImageDigest: oci,
+		LeaseID: "lease-wrong", CatalogID: "cat-p", ImageRef: oci,
 		FileHash: other, Runtime: "nvidia",
 	})
 	if wrong.Passed || wrong.Reason != "artifact hash mismatch" || runs != 0 {
@@ -737,7 +737,7 @@ func TestLeaseStartEmptyFileHashVerifiesPendingPin(t *testing.T) {
 	}
 	mismatched := a.leaseStart(context.Background(), api.Job{
 		JobID: "lease-pin", Kind: api.KindLeaseStart, DeviceID: testDevice,
-		LeaseID: "lease-pin", CatalogID: "cat-p", ImageDigest: oci, Runtime: "nvidia",
+		LeaseID: "lease-pin", CatalogID: "cat-p", ImageRef: oci, Runtime: "nvidia",
 	})
 	if mismatched.Passed || mismatched.Reason != "artifact hash mismatch" || runs != 0 {
 		t.Fatalf("pin mismatch %+v runs=%d", mismatched, runs)
@@ -747,7 +747,7 @@ func TestLeaseStartEmptyFileHashVerifiesPendingPin(t *testing.T) {
 	}
 	okStart := a.leaseStart(context.Background(), api.Job{
 		JobID: "lease-ok", Kind: api.KindLeaseStart, DeviceID: testDevice,
-		LeaseID: "lease-ok", CatalogID: "cat-p", ImageDigest: oci, Runtime: "nvidia",
+		LeaseID: "lease-ok", CatalogID: "cat-p", ImageRef: oci, Runtime: "nvidia",
 	})
 	if !okStart.Passed || okStart.ImageHash != pin || runs != 1 {
 		t.Fatalf("empty file_hash with pin %+v runs=%d", okStart, runs)
@@ -800,7 +800,7 @@ func TestLeaseStartRefusesOtherCatalogWithoutFileHash(t *testing.T) {
 	oci := "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('a', 64)
 	started := a.leaseStart(context.Background(), api.Job{
 		JobID: "lease-a", Kind: api.KindLeaseStart, DeviceID: testDevice,
-		LeaseID: "lease-a", CatalogID: "cat-a", ImageDigest: oci, Runtime: "nvidia",
+		LeaseID: "lease-a", CatalogID: "cat-a", ImageRef: oci, Runtime: "nvidia",
 	})
 	if started.Passed || started.Reason != "model not verified for catalog" || runs != 0 {
 		t.Fatalf("cross-catalog start %+v runs=%d", started, runs)
@@ -841,7 +841,7 @@ func TestLeaseStartEmptyFileHashUsesSameCatalogCache(t *testing.T) {
 	oci := "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('b', 64)
 	started := a.leaseStart(context.Background(), api.Job{
 		JobID: "lease-s", Kind: api.KindLeaseStart, DeviceID: testDevice,
-		LeaseID: "lease-s", CatalogID: "cat-s", ImageDigest: oci, Runtime: "nvidia",
+		LeaseID: "lease-s", CatalogID: "cat-s", ImageRef: oci, Runtime: "nvidia",
 	})
 	if !started.Passed || started.ImageHash != pin || runs != 1 {
 		t.Fatalf("same catalog %+v runs=%d", started, runs)
@@ -882,7 +882,7 @@ func TestLeaseStartEmptyCacheFallsBackToGGUFPath(t *testing.T) {
 	oci := "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('c', 64)
 	started := a.leaseStart(context.Background(), api.Job{
 		JobID: "lease-g", Kind: api.KindLeaseStart, DeviceID: testDevice,
-		LeaseID: "lease-g", CatalogID: "cat-g", ImageDigest: oci, Runtime: "nvidia",
+		LeaseID: "lease-g", CatalogID: "cat-g", ImageRef: oci, Runtime: "nvidia",
 	})
 	if !started.Passed || started.ImageHash != pin || runs != 1 {
 		t.Fatalf("empty cache %+v runs=%d", started, runs)
@@ -922,7 +922,7 @@ func TestLeaseStartEmptyFileHashWithoutPinWarns(t *testing.T) {
 	oci := "example.invalid/hypermesh/workload@sha256:" + stringsRepeat('f', 64)
 	started := a.leaseStart(context.Background(), api.Job{
 		JobID: "lease-n", Kind: api.KindLeaseStart, DeviceID: testDevice,
-		LeaseID: "lease-n", CatalogID: "cat-n", ImageDigest: oci, Runtime: "nvidia",
+		LeaseID: "lease-n", CatalogID: "cat-n", ImageRef: oci, Runtime: "nvidia",
 	})
 	if !started.Passed || started.ImageHash != pin || runs != 1 {
 		t.Fatalf("unverified start %+v runs=%d", started, runs)
@@ -1063,7 +1063,7 @@ func pullCatalog(t *testing.T, a *Agent, catalog, pin string, size int64) jobOut
 		Kind:        api.KindLabPull,
 		DeviceID:    testDevice,
 		CatalogID:   catalog,
-		ImageDigest: pin,
+		FileHash: pin,
 		SourceRef:   "bartowski/Llama-3.1-8B-Instruct-GGUF@main/model.gguf",
 		SizeBytes:   size,
 	})

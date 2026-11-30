@@ -32,7 +32,7 @@ func (a *Agent) privateBinding(job api.Job) (privateCacheBinding, error) {
 		return privateCacheBinding{}, fmt.Errorf("private cache runtime binding invalid")
 	}
 	return privateCacheBinding{Tenant: strings.ToLower(strings.TrimSpace(a.cfg.TenantID)), Revision: revision, Backend: job.Backend,
-		Runtime: job.Runtime, Image: job.ImageDigest, ConfigurationSHA256: hash, SizeBytes: job.SizeBytes}, nil
+		Runtime: job.Runtime, Image: job.ImageRef, ConfigurationSHA256: hash, SizeBytes: job.SizeBytes}, nil
 }
 
 func readPrivateBindings(path string) ([]privateCacheBinding, error) {

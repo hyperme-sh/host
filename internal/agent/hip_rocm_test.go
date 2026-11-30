@@ -33,15 +33,15 @@ func TestLeaseStartHIPROCmScaffold(t *testing.T) {
 		return []byte("cid-hip\n"), nil
 	}}
 	got := a.runJob(context.Background(), api.Job{
-		JobID:       "j-hip",
-		Kind:        api.KindLeaseStart,
-		DeviceID:    testDevice,
-		LeaseID:     "lease-hip",
-		CatalogID:   "llama-3.1-8b-q4",
-		ImageDigest: ref,
-		FileHash:    wantHash,
-		Runtime:     "nvidia",
-		Backend:     "hip-rocm",
+		JobID:     "j-hip",
+		Kind:      api.KindLeaseStart,
+		DeviceID:  testDevice,
+		LeaseID:   "lease-hip",
+		CatalogID: "llama-3.1-8b-q4",
+		ImageRef:  ref,
+		FileHash:  wantHash,
+		Runtime:   "nvidia",
+		Backend:   "hip-rocm",
 	})
 	if !got.Passed || got.Reason != "lease_start" || got.ImageHash != wantHash {
 		t.Fatalf("hip-rocm scaffold result %+v want hash %q", got, wantHash)

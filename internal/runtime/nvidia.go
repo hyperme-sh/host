@@ -25,13 +25,13 @@ var (
 	ErrUsesGPUsFlag = errors.New("hypermesh: GPU path is NVIDIA Container Runtime (--runtime=nvidia), not x86 --gpus")
 	// ErrWrongRuntime means the job asked for something other than nvidia.
 	ErrWrongRuntime = errors.New("hypermesh: lease runtime must be nvidia")
-	// ErrNoImage means lease_start has no image_digest. Not a running instance.
-	ErrNoImage = errors.New("hypermesh: no image_digest; no soak image")
+	// ErrNoImage means lease_start has no image_ref. Not a running instance.
+	ErrNoImage = errors.New("hypermesh: no image_ref; no soak image")
 	// ErrBareDigest means we were given sha256:hex without a repository, or a
 	// malformed repository reference.
-	ErrBareDigest = errors.New("hypermesh: image_digest is not repo@digest")
+	ErrBareDigest = errors.New("hypermesh: image_ref is not repo@digest")
 	// ErrUnapprovedImage means the tag is outside HYPERMESH_RUNTIME_IMAGE_REPOSITORIES.
-	ErrUnapprovedImage = errors.New("hypermesh: image_digest is outside approved repositories")
+	ErrUnapprovedImage = errors.New("hypermesh: image_ref is outside approved repositories")
 	// ErrNoLeaseID means we cannot name the container without a lease_id.
 	ErrNoLeaseID = errors.New("hypermesh: lease_start requires lease_id")
 )
@@ -49,15 +49,15 @@ const DefaultGGUFPath = "/var/lib/hypermesh/models/model.gguf"
 const ContainerGGUFPath = "/models/model.gguf"
 
 // Spec is a leased workload from a lease_start job.
-// ImageDigest is repo:tag or repo@sha256 (the fixed job field). No extra CP fields.
+// ImageRef is repo:tag or repo@sha256 (the fixed job field). No extra CP fields.
 type Spec struct {
 	TrustedMeter *trustedmeter.Binding
 	// SingleSlot reserves the approved context for one preflight sequence.
-	SingleSlot  bool
-	LeaseID     string
-	CatalogID   string
-	ImageDigest string
-	Runtime     string
+	SingleSlot bool
+	LeaseID    string
+	CatalogID  string
+	ImageRef   string
+	Runtime    string
 	// HostPort is published as -p <BindAddress>:<HostPort>:8080.
 	HostPort string
 	// BindAddress is the WireGuard client address (host or CIDR). Required
@@ -85,10 +85,10 @@ type Handle struct {
 	Name                      string
 	LeaseID                   string
 	CatalogID                 string
-	ImageDigest               string
+	ImageRef                  string
 	ContainerID               string
 	// FileHash is sha256 of the mounted GGUF. lease_start POSTs this as
-	// image_hash. Distinct from ImageDigest (OCI repo@digest).
+	// image_hash. Distinct from ImageRef (OCI repo@digest).
 	FileHash string `json:"file_hash,omitempty"`
 	// ContainerIP is the workload-bridge address the forwarder dials.
 	ContainerIP string `json:"container_ip,omitempty"`
@@ -135,10 +135,10 @@ func NewNVIDIA() *NVIDIA {
 	return &NVIDIA{Docker: "docker"}
 }
 
-// ImageRef preserves the older immutable field and accepts configured channels.
+// ImageRef validates configured channels and explicit immutable references.
 // Bare hashes are model artifacts, never executable runtime references.
-func ImageRef(imageDigest string) (string, error) {
-	s := strings.TrimSpace(imageDigest)
+func ImageRef(value string) (string, error) {
+	s := strings.TrimSpace(value)
 	if s == "" {
 		return "", ErrNoImage
 	}
@@ -252,7 +252,7 @@ func (n *NVIDIA) start(ctx context.Context, spec Spec, vulkanRender string) (*Ha
 	if strings.TrimSpace(spec.LeaseID) == "" {
 		return nil, ErrNoLeaseID
 	}
-	ref, err := ImageRef(spec.ImageDigest)
+	ref, err := ImageRef(spec.ImageRef)
 	if err != nil {
 		return nil, err
 	}
@@ -311,7 +311,7 @@ func (n *NVIDIA) start(ctx context.Context, spec Spec, vulkanRender string) (*Ha
 		Name:        name,
 		LeaseID:     spec.LeaseID,
 		CatalogID:   spec.CatalogID,
-		ImageDigest: ref,
+		ImageRef:    ref,
 		ContainerID: strings.TrimSpace(string(out)),
 		Backend:     NormalizeBackend(spec.Backend),
 	}, nil

@@ -26,7 +26,7 @@ func livePlanFixture(t *testing.T)(certificationPlan,registrationJournal) {
   ProtocolVersion:1,RunID:id,TenantID:a.TenantID,DeviceID:id,RequestID:j.Request.RequestID,
   State:"planned",SellingAllowed:&no,ManifestSHA256:strings.Repeat("e",64),ExpiresAt:time.Now().Add(time.Hour),
   Manifest:hostregistration.CertificationManifest{SuiteID:"pack-v1",CatalogID:"reviewed",ClassID:"agx-large",
-   FileHash:"sha256:"+strings.Repeat("c",64),ImageDigest:"private.invalid/runtime@sha256:"+strings.Repeat("d",64),
+   FileHash:"sha256:"+strings.Repeat("c",64),ImageRef:"private.invalid/runtime@sha256:"+strings.Repeat("d",64),
    SourceRef:"bartowski/reviewed@"+strings.Repeat("a",40)+"/model.gguf",SizeBytes:123,
    Runtime:"nvidia",Backend:"cuda-jetson",ContextTokens:4096,FullContext:true,DecodeTokS:10,
   },
@@ -135,7 +135,7 @@ func TestLiveCertificationRequiresMatchingRunAndPins(t *testing.T) {
    switch kind{
    case "run":p.Run.RunID,_=hostregistration.NewRunID()
    case "hash":p.Run.Manifest.FileHash="sha256:"+strings.Repeat("e",64)
-   case "image":p.Run.Manifest.ImageDigest="other@sha256:"+strings.Repeat("e",64)
+   case "image":p.Run.Manifest.ImageRef="other@sha256:"+strings.Repeat("e",64)
    case "context":p.Run.Manifest.ContextTokens=8192
    case "plan":p.SHA256=strings.Repeat("e",64)
    }

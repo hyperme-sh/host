@@ -18,7 +18,7 @@ type ModelDownloadGrant struct {
 	SizeBytes           int64  `json:"size_bytes"`
 	ExpiresAt           string `json:"expires_at"`
 	Backend             string `json:"backend"`
-	RuntimeImageDigest  string `json:"runtime_image_digest"`
+	RuntimeImageRef     string `json:"runtime_image_ref"`
 	ConfigurationSHA256 string `json:"configuration_sha256"`
 }
 

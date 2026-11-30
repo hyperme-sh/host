@@ -15,7 +15,7 @@ func TestCertificationResponseBinding(t *testing.T){
   t.Run(kind,func(t *testing.T){
    r:=fixture(t);r.ClassID="agx-large";id,_:=NewRunID()
    m:=CertificationManifest{SuiteID:"pack-v1",CatalogID:"model",ClassID:r.ClassID,FileHash:"sha256:"+strings.Repeat("a",64),
-    ImageDigest:"example.test/runtime@sha256:"+strings.Repeat("b",64),SourceRef:"unused",SizeBytes:12,
+    ImageRef:"example.test/runtime@sha256:"+strings.Repeat("b",64),SourceRef:"unused",SizeBytes:12,
     Runtime:"nvidia",Backend:"cuda-jetson",ContextTokens:4096,FullContext:true,DecodeTokS:10}
    prev:=CertificationRun{RunID:id,Manifest:m,ManifestSHA256:strings.Repeat("c",64)}
    server:=httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter,q *http.Request){

@@ -27,7 +27,7 @@ sudo docker build --platform linux/arm64 -t llama-runtime:local .
 sudo docker image inspect --format '{{.Id}}' llama-runtime:local
 ```
 
-Runtime `image_digest`, field ownership, and catalog id: [AGX workload README](../../agx/workload/README.md#field-ownership) (routine TEST hosts use `ghcr.io/hyperme-sh/llama-runtime:test` from CI). Suite stays `thin-v1`.
+Runtime `image_ref`, field ownership, and catalog id: [AGX workload README](../../agx/workload/README.md#field-ownership) (routine TEST hosts use `ghcr.io/hyperme-sh/llama-runtime:test` from CI). Suite stays `thin-v1`.
 
 ## What it serves
 
