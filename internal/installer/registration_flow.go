@@ -73,7 +73,10 @@ func waitRegistration(ctx context.Context, d time.Duration) error {
 type registrationTermsConfig struct{}
 
 func withRegistrationTerms(ctx context.Context, flag string, out io.Writer, input io.Reader) (context.Context, error) {
-	cfg := agent.Config{LicenseAcceptEnv: os.Getenv("HYPERMESH_LICENSE_ACCEPT"), TermsStdout: out}
+	cfg, inherited := ctx.Value(registrationTermsConfig{}).(agent.Config)
+	if !inherited {
+		cfg = agent.Config{LicenseAcceptEnv: os.Getenv("HYPERMESH_LICENSE_ACCEPT"), TermsStdout: out}
+	}
 	if err := agent.ApplyLicenseFlag(&cfg, flag); err != nil {
 		return ctx, err
 	}

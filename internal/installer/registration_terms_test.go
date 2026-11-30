@@ -66,3 +66,18 @@ func TestRegistrationPersistsTermsBeforeSubmitting(t *testing.T) {
 		t.Fatal("Terms acceptance was not copied to device state")
 	}
 }
+
+func TestRegistrationKeepsGuidedLicenseFlag(t *testing.T) {
+	guided, err := withRegistrationTerms(context.Background(), "accept", io.Discard, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	direct, err := withRegistrationTerms(guided, "", io.Discard, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := direct.Value(registrationTermsConfig{}).(agent.Config)
+	if !cfg.LicenseAccept {
+		t.Fatal("native registration lost acceptance from the guided install")
+	}
+}
