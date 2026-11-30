@@ -287,6 +287,14 @@ class PublishChannelContract(unittest.TestCase):
         copy = (packaging / "mirror-test.sh").read_text()
         self.assertLess(copy.index('"$GHCR_IMAGE:test"'), copy.index('-t "$ACR_IMAGE:test"'))
 
+    def test_test_publication_leaves_production_version_aliases_alone(self):
+        packaging = Path(__file__).resolve().parent
+        for script, image in (("advance-test.sh", "GHCR_IMAGE"), ("mirror-test.sh", "ACR_IMAGE")):
+            with self.subTest(script=script):
+                writes = (packaging / script).read_text()
+                self.assertIn(f'-t "${image}:test"', writes)
+                self.assertNotIn(f'-t "${image}:$version_tag"', writes)
+
     def test_version_tag_runs_publish_only_to_ghcr(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/llama-runtime.yml").read_text()

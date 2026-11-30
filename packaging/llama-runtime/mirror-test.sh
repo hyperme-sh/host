@@ -27,8 +27,8 @@ if [[ "$GITHUB_REF" != refs/heads/main ]]; then
   exit 0
 fi
 skip_if_superseded "$root" "$SOURCE_SHA"
-verify_same_digest "$digest" "$GHCR_IMAGE:$version_tag" "$GHCR_IMAGE:test"
+verify_same_digest "$digest" "$GHCR_IMAGE:test"
 docker buildx imagetools create --prefer-index=false \
-  -t "$ACR_IMAGE:$version_tag" -t "$ACR_IMAGE:test" "$ACR_IMAGE@$digest"
-verify_same_digest "$digest" "$ACR_IMAGE:$version_tag" "$ACR_IMAGE:test"
+  -t "$ACR_IMAGE:test" "$ACR_IMAGE@$digest"
+verify_same_digest "$digest" "$ACR_IMAGE:test"
 echo "mirrored $version_tag to ACR TEST; digest=$digest"
