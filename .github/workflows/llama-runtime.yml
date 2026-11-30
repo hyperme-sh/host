@@ -125,6 +125,7 @@ jobs:
     name: mirror ACR TEST
     needs: test-publish
     if: >-
+      github.ref == 'refs/heads/main' &&
       vars.ACR_NAME != '' && vars.ACR_LOGIN_SERVER != '' &&
       vars.HYPERMESH_HOST_RUNTIME_TEST_CLIENT_ID != ''
     runs-on: ubuntu-24.04

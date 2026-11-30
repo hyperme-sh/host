@@ -260,6 +260,20 @@ class PublishChannelContract(unittest.TestCase):
         copy = (packaging / "mirror-test.sh").read_text()
         self.assertLess(copy.index('"$GHCR_IMAGE:test"'), copy.index('-t "$ACR_IMAGE:test"'))
 
+    def test_version_tag_runs_publish_only_to_ghcr(self):
+        root = Path(__file__).resolve().parents[2]
+        workflow = (root / ".github/workflows/llama-runtime.yml").read_text()
+        publisher, mirror = workflow.split("  test-mirror:", 1)
+
+        self.assertIn("(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v'))", publisher)
+        mirror_condition = mirror.split("    if: >-\n", 1)[1].split("    runs-on:", 1)[0]
+        self.assertEqual(
+            " ".join(mirror_condition.split()),
+            "github.ref == 'refs/heads/main' && "
+            "vars.ACR_NAME != '' && vars.ACR_LOGIN_SERVER != '' && "
+            "vars.HYPERMESH_HOST_RUNTIME_TEST_CLIENT_ID != ''",
+        )
+
     def test_channel_workflows_have_distinct_histories_and_serialize_writes(self):
         root = Path(__file__).resolve().parents[2]
         test = (root / ".github/workflows/llama-runtime.yml").read_text()
