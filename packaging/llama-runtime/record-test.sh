@@ -34,8 +34,9 @@ cuda_base_digest: ${CUDA_BASE_DIGEST:?}"
 }
 
 if ! body=$(gh release view "$record" --json body --jq .body 2>/dev/null); then
+  notes=$(runtime_notes)
   if gh release create "$record" --target "$SOURCE_SHA" --prerelease \
-      --title "llama-runtime TEST $SOURCE_SHA" --notes "$(runtime_notes)"; then
+      --title "llama-runtime TEST $SOURCE_SHA" --notes "$notes"; then
     exit 0
   fi
   # The Host package publisher may have created the shared source release.
@@ -43,7 +44,8 @@ if ! body=$(gh release view "$record" --json body --jq .body 2>/dev/null); then
 fi
 
 if host_only_test_record "$body"; then
-  printf '%s\n\n%s\n' "$body" "$(runtime_notes)" | gh release edit "$record" --notes-file -
+  notes=$(runtime_notes)
+  printf '%s\n\n%s\n' "$body" "$notes" | gh release edit "$record" --notes-file -
 elif [[ $(sed -n 's/^digest: \(.*\)$/\1/p' <<<"$body") != "$digest" ]]; then
   echo "llama-runtime: TEST record digest does not match signed image" >&2
   exit 1
