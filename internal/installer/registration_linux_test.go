@@ -8,6 +8,7 @@ import (
  "encoding/json"
  "fmt"
  "io"
+ "slices"
  "os"
  "path/filepath"
  "strings"
@@ -90,7 +91,12 @@ func TestRegistrationApprovalAndLostCompletionRecovery(t *testing.T){
  j=persisted;remote.states=[]string{"completed"}
  if err:=finishRegistration(context.Background(),&j,remote,save,publish,&display,noRegistrationWait);err!=nil{t.Fatal(err)}
  if j.State!="registered-inactive"||published!=1||remote.completes!=1{t.Fatal("completion repeated or not published")}
- for _,request:=range remote.seen{if request!=original.Request{t.Fatal("retry changed request")}}
+ submitted:=original.Request
+ submitted.TermsVersion=original.Terms.Version
+ submitted.TermsSHA256=original.Terms.SHA256
+ submitted.AcceptedAt=original.Terms.AcceptedAt
+ want:=[]hostregistration.Request{submitted,original.Request,original.Request,submitted}
+ if !slices.Equal(remote.seen,want){t.Fatal("retry changed the registration request or Terms acceptance")}
  if j.PrivateKey!=original.PrivateKey||j.DeviceSecret!=original.DeviceSecret{t.Fatal("retry changed secrets")}
  if !strings.Contains(display.String(),j.Dashboard+"/dashboard/hypermesh/host/approve/"){t.Fatal("approval URL missing")}
 }
