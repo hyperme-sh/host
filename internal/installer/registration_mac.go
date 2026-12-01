@@ -176,7 +176,7 @@ func macValidate(j registrationJournal, sha string, c macRegistrationConfig) err
 }
 func macIdentity(d macRegistrationDeps, j registrationJournal, publish bool) error {
 	keyDir := "/var/lib/hypermesh/registration-keys/" + j.Request.RequestID
-	raw, _ := json.Marshal(agent.State{WGKeyDir: keyDir, DeviceID: j.DeviceID, CredentialPrefix: j.Request.CredentialPrefix, DeviceSecret: j.DeviceSecret})
+	raw, _ := json.Marshal(j.termsIdentity(agent.State{WGKeyDir: keyDir, DeviceID: j.DeviceID, CredentialPrefix: j.Request.CredentialPrefix, DeviceSecret: j.DeviceSecret}))
 	for _, item := range []struct {
 		path string
 		data []byte
@@ -249,6 +249,7 @@ func runMacRegister(ctx context.Context, args []string, out, diagnostic io.Write
 	flags.SetOutput(diagnostic)
 	issuer := flags.String("issuer", "", "trusted HTTPS Keycloak realm issuer")
 	dashboard := flags.String("dashboard-url", "", "trusted HTTPS portal origin")
+	license := flags.String("license", "", "accept the bundled Hypermesh Terms with --license accept")
 	restart := flags.Bool("restart-approval", false, "replace a server-confirmed denied or expired request with fresh keys, preserving history")
 	start := flags.Bool("start-services", false, "after approval, load WireGuard then agent; host remains paused and unqualified")
 	if err := flags.Parse(args); err != nil {
@@ -259,6 +260,12 @@ func runMacRegister(ctx context.Context, args []string, out, diagnostic io.Write
 	}
 	if flags.NArg() != 0 || !hostregistration.BaseURL(*issuer) || !hostregistration.Origin(*dashboard) {
 		fmt.Fprintln(diagnostic, "require --issuer and --dashboard-url; configuration comes from protected agent.env")
+		return 2
+	}
+	var termsErr error
+	ctx, termsErr = withRegistrationTerms(ctx, *license, diagnostic, nil)
+	if termsErr != nil {
+		fmt.Fprintln(diagnostic, termsErr)
 		return 2
 	}
 	fail := func(err error) int { fmt.Fprintln(diagnostic, err); return 1 }
@@ -386,6 +393,7 @@ func runMacRegister(ctx context.Context, args []string, out, diagnostic io.Write
 			return fail(e)
 		}
 		next, e := macNewJournal(sha, c, fresh)
+		next.Terms = j.Terms
 		if e != nil {
 			return fail(e)
 		}

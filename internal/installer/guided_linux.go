@@ -408,6 +408,7 @@ func RunGuidedInstall(ctx context.Context,args []string,input io.Reader,out,diag
  interactive:=flags.Bool("interactive",false,"explicitly review prompts and supply recovery input")
  cacheSettings:=flags.Bool("cache-settings",false,"review host model cache quota and reserve")
  receipt:=flags.String("receipt","","download receipt (normally found beside the executable)")
+ license:=flags.String("license","","accept the bundled Hypermesh Terms with --license accept")
  yes:=flags.Bool("yes",false,"give the consent for this whole setup once: accept the setup questions with the defaults detected on this host, or the settings given as flags")
  networkFlag:=flags.String("network","","account network: production or test (default production)")
  hostFlag:=flags.String("host-name","","name shown in your host dashboard (default this machine's host name)")
@@ -438,7 +439,10 @@ func RunGuidedInstall(ctx context.Context,args []string,input io.Reader,out,diag
  if *interactive || (*cacheSettings&&!*yes) {ctx=context.WithValue(ctx,continuationInteractive{},true)}
  exe,err:=os.Executable();if err!=nil{fmt.Fprintln(diagnostic,"cannot locate the verified installer");return 1}
  if os.Geteuid()!=0{fmt.Fprint(diagnostic,rootStartAdvice(exe,"",installedHostCLI));return 1}
- ui:=guidedUI{in:bufio.NewReader(input),out:out,ctx:ctx,yes:*yes,cacheQuota:*quotaFlag,cacheReserve:*reserveFlag}
+ buffered:=bufio.NewReader(input)
+ ctx,err=withRegistrationTerms(ctx,*license,out,buffered)
+ if err!=nil{fmt.Fprintln(diagnostic,err);return 2}
+ ui:=guidedUI{in:buffered,out:out,ctx:ctx,yes:*yes,cacheQuota:*quotaFlag,cacheReserve:*reserveFlag}
  fmt.Fprintln(out,"Hypermesh host setup\nThis guide checks your host, installs required software, connects your account and tests readiness. You approve machine changes before they run.")
  if *yes {fmt.Fprintln(out,"--yes: you consent once to this whole setup. Questions about the network, host name, model storage, headless mode, system changes, model tests, and continuing automatically (including starting selling once the host is certified) are answered with this host's defaults or your flags. Anything else, and any setting that is wrong or does not fit, still stops here with a message.")}
  dir:=filepath.Join(defaultSetupState,"guided")

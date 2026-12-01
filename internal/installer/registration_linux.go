@@ -159,7 +159,7 @@ func verifyInstalledPayload(ctx context.Context,root string,p agentInstallPlan,f
 }
 func registrationKeyDir(j registrationJournal)string{return "/var/lib/hypermesh/registration-keys/"+j.Request.RequestID}
 func registrationIdentityFiles(j registrationJournal)[]agentPayload {
- state:=agent.State{WGKeyDir:registrationKeyDir(j),DeviceID:j.DeviceID,CredentialPrefix:j.Request.CredentialPrefix,DeviceSecret:j.DeviceSecret}
+ state:=j.termsIdentity(agent.State{WGKeyDir:registrationKeyDir(j),DeviceID:j.DeviceID,CredentialPrefix:j.Request.CredentialPrefix,DeviceSecret:j.DeviceSecret})
  raw,_:=json.Marshal(state)
  key:=[]byte(j.PrivateKey+"\n")
  return []agentPayload{{agentFile{registrationKeyDir(j)+"/hypermesh.key",digestSetupBytes(key),0o600},key},
@@ -298,6 +298,7 @@ func restartRegistration(j registrationJournal,state hostregistration.Status,p a
  next,err:=newRegistrationWithPause(p,j.Issuer,j.Dashboard,j.Request.ClassID,fresh,j.Request.PauseSelling)
  if err!=nil{return j,err}
  next.Owner=j.Owner
+ next.Terms=j.Terms
  if err=archive(old);err!=nil{return j,err}
  if err=save(next);err!=nil{return j,err}
  return next,nil
@@ -318,11 +319,15 @@ func RunRegisterAgent(ctx context.Context,args []string,out,diagnostic io.Writer
  approved:=flags.String("approve-plan","","exact agent plan_sha256")
  issuer:=flags.String("issuer","","trusted HTTPS Keycloak realm issuer")
  dashboard:=flags.String("dashboard-url","","trusted HTTPS dashboard origin")
+ license:=flags.String("license","","accept the bundled Hypermesh Terms with --license accept")
  class:=flags.String("class-id","","candidate platform class; checked against measured hardware")
  reviewUpdates:=flags.Bool("review-platform-updates",false,"interactively review already-installed platform updates before sign-in")
  restart:=flags.Bool("restart-approval",false,"explicitly replace a denied/expired approval with fresh keys; preserves private history")
  if err:=flags.Parse(args);err!=nil{if err==flag.ErrHelp{return 0};return 2}
  if flags.NArg()!=0||*path==""||!setupDigestRE.MatchString(*approved)||validateEndpoint(*issuer)!=nil||!hostregistration.Origin(*dashboard)||*class==""{fmt.Fprintln(diagnostic,"require --plan, --approve-plan, --issuer, --dashboard-url and --class-id");return 2}
+ var termsErr error
+ ctx,termsErr=withRegistrationTerms(ctx,*license,diagnostic,nil)
+ if termsErr!=nil{fmt.Fprintln(diagnostic,termsErr);return 2}
  *dashboard=strings.TrimRight(*dashboard,"/")
  if *class == haloClass {fmt.Fprintln(diagnostic,"use install-halo-test for an isolated Halo TEST profile");return 2}
  if os.Geteuid()!=0{fmt.Fprintln(diagnostic,"register-agent requires root");return 1}
