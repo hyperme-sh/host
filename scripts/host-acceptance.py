@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Collect live Linux acceptance evidence; never installs, enrolls, reboots or sells."""
 import argparse
+from contextlib import contextmanager
 import datetime
 import json
 import os
@@ -16,9 +17,28 @@ import time
 LIMIT = 2 << 20
 
 
-def run_json(argv, timeout=120):
+@contextmanager
+def verified_installer(path):
+    """Open the absolute installer and retain the verified file for execution."""
+    message = "use the absolute root-owned verified installer without writable permissions"
+    if not path.is_absolute():
+        raise ValueError(message)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError(message)
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def run_json(argv, timeout=120, *, executable_fd=None):
     """Bound both output and the whole command; never print child diagnostics."""
-    process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    executable = f"/proc/self/fd/{executable_fd}" if executable_fd is not None else None
+    pass_fds = (executable_fd,) if executable_fd is not None else ()
+    process = subprocess.Popen(argv, executable=executable, pass_fds=pass_fds,
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                start_new_session=True, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"})
     deadline = time.monotonic() + timeout
     result = bytearray()
@@ -115,9 +135,6 @@ def main():
         digest = plan.get("plan_sha256", "")
         if not isinstance(digest, str) or re.fullmatch("[0-9a-f]{64}", digest) is None:
             raise ValueError("invalid certification plan digest")
-        info = args.installer.lstat()
-        if not args.installer.is_absolute() or not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
-            raise ValueError("use the absolute root-owned verified installer without writable permissions")
         if args.phase != "initial-ready":
             if args.maintenance_plan is None:
                 raise ValueError("maintenance plan required after maintenance/repair")
@@ -142,7 +159,11 @@ def main():
             journal = read_private_json(Path("/var/lib/hypermesh/installer") / ("recovery-" + sha) / "journal.json")
             if journal.get("plan_sha256") != sha or journal.get("state") != "complete":
                 raise ValueError("repair has not completed")
-        status = run_json([str(args.installer), "host-status", "--plan", str(args.certification_plan)])
+        with verified_installer(args.installer) as fd:
+            status = run_json(
+                [str(args.installer), "host-status", f"--plan={args.certification_plan}"],
+                executable_fd=fd,
+            )
         summary = assess(status, digest)
         report = {"schema": 1, "phase": args.phase, "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                   "readiness_passed": True, "physical_soak_completed": False, **summary}
