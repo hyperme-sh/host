@@ -1,8 +1,11 @@
 import importlib.util
+import json
+import os
 from pathlib import Path
 import struct
 import tempfile
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location("builder", Path(__file__).with_name("build-initrd.py"))
 builder = importlib.util.module_from_spec(spec)
@@ -33,6 +36,54 @@ class InitrdContract(unittest.TestCase):
             elf.write_bytes(raw)
             with self.assertRaises(ValueError):
                 builder.static_elf(elf)
+
+    def test_input_limit_and_file_type(self):
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "source"
+            source.write_bytes(b"model")
+            self.assertEqual(builder.read_regular_file(source, 5), b"model")
+            with self.assertRaises(ValueError):
+                builder.read_regular_file(source, 4)
+            with self.assertRaises(ValueError):
+                builder.read_regular_file(source.parent, 8)
+            alias = source.with_suffix(".link")
+            alias.symlink_to(source)
+            with self.assertRaises(OSError):
+                builder.read_regular_file(alias, 5)
+
+    def test_artifacts_require_an_empty_real_output_directory(self):
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory) / "build"
+            builder.write_artifacts(target, b"archive", {"drift_ppm": 1000})
+            self.assertEqual((target / "initrd.cpio").read_bytes(), b"archive")
+            manifest = json.loads((target / "artifact.json").read_text())
+            self.assertEqual(manifest["size_bytes"], 7)
+            with self.assertRaises(ValueError):
+                builder.write_artifacts(target, b"other", {})
+            self.assertEqual((target / "initrd.cpio").read_bytes(), b"archive")
+
+            empty = target.with_name("empty")
+            empty.mkdir()
+            alias = empty.with_suffix(".link")
+            alias.symlink_to(empty, target_is_directory=True)
+            with self.assertRaises(OSError):
+                builder.write_artifacts(alias, b"other", {})
+            self.assertEqual(list(empty.iterdir()), [])
+
+    def test_failed_artifact_write_cleans_up_earlier_outputs(self):
+        real_open = os.open
+
+        def open_file(path, *args, **kwargs):
+            if path == "guest-profile.json":
+                raise OSError("simulated write failure")
+            return real_open(path, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as directory:
+            target = Path(directory)
+            with patch.object(builder.os, "open", side_effect=open_file):
+                with self.assertRaisesRegex(OSError, "simulated write failure"):
+                    builder.write_artifacts(target, b"archive", {})
+            self.assertEqual(list(target.iterdir()), [])
 
 
 if __name__ == "__main__":

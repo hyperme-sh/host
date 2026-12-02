@@ -3,15 +3,34 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import stat
 import struct
 
 POLICY = "processed-input-accepted-output-v1"
+MAX_ELF_BYTES = 128 << 20
+MAX_TEMPLATE_BYTES = 16384
+
+
+def read_regular_file(path, max_bytes):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        metadata = os.fstat(fd)
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_size > max_bytes:
+            raise ValueError("expected a regular input file within its size limit")
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            raw = stream.read(max_bytes + 1)
+    finally:
+        os.close(fd)
+    if len(raw) > max_bytes:
+        raise ValueError("input file exceeds its size limit")
+    return raw
 
 
 def static_elf(path):
-    raw = Path(path).read_bytes()
+    raw = read_regular_file(path, MAX_ELF_BYTES)
     if len(raw) < 64 or raw[:6] != b"\x7fELF\x02\x01" or struct.unpack_from("<H", raw, 18)[0] != 62:
         raise ValueError("expected an x86-64 ELF")
     offset = struct.unpack_from("<Q", raw, 32)[0]
@@ -45,11 +64,9 @@ def build(guest, engine, template, owner_key, model_sha256, drift_ppm):
         raise ValueError("qualified drift allowance required")
     init = static_elf(guest)
     counted = static_elf(engine)
-    if len(init) > 128 << 20 or len(counted) > 128 << 20:
-        raise ValueError("guest binary too large")
-    text = Path(template).read_bytes()
+    text = read_regular_file(template, MAX_TEMPLATE_BYTES)
     text.decode("utf-8")
-    if not text or len(text) > 16384 or b"\0" in text:
+    if not text or b"\0" in text:
         raise ValueError("invalid fixed template")
     profile = dict(owner_key=owner_key, model_sha256=model_sha256,
                    tokenizer_sha256=model_sha256,
@@ -68,25 +85,47 @@ def build(guest, engine, template, owner_key, model_sha256, drift_ppm):
     return cpio(sorted(entries)), profile
 
 
+def write_artifacts(target, raw, profile):
+    manifest = {
+        "initrd_sha256": hashlib.sha256(raw).hexdigest(),
+        "size_bytes": len(raw),
+        "profile": profile,
+        "approved_measurement": None,
+    }
+    artifacts = (
+        ("initrd.cpio", raw),
+        ("guest-profile.json", (json.dumps(profile, indent=2) + "\n").encode()),
+        ("artifact.json", (json.dumps(manifest, indent=2) + "\n").encode()),
+    )
+    target.mkdir(mode=0o755, parents=True, exist_ok=True)
+    directory = os.open(target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    created = []
+    try:
+        metadata = os.fstat(directory)
+        if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o022 or os.listdir(directory):
+            raise ValueError("output directory must be empty and writable only by its owner")
+        for name, data in artifacts:
+            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644, dir_fd=directory)
+            created.append(name)
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(data)
+    except BaseException:
+        for name in reversed(created):
+            os.unlink(name, dir_fd=directory)
+        raise
+    finally:
+        os.close(directory)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("guest", "engine", "template", "owner-key", "model-sha256", "output"):
         parser.add_argument("--" + name, required=True)
     parser.add_argument("--drift-ppm", type=int, required=True)
     args = parser.parse_args()
-    target = Path(args.output)
-    target.mkdir(parents=True, exist_ok=True)
-    if any(target.iterdir()):
-        raise ValueError("output directory must be empty")
     raw, profile = build(args.guest, args.engine, args.template,
                          args.owner_key, args.model_sha256, args.drift_ppm)
-    (target / "initrd.cpio").write_bytes(raw)
-    (target / "guest-profile.json").write_text(json.dumps(profile, indent=2) + "\n")
-    (target / "artifact.json").write_text(json.dumps({
-        "initrd_sha256": hashlib.sha256(raw).hexdigest(),
-        "size_bytes": len(raw), "profile": profile,
-        "approved_measurement": None,
-    }, indent=2) + "\n")
+    write_artifacts(Path(args.output), raw, profile)
 
 
 if __name__ == "__main__":

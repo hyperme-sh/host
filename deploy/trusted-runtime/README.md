@@ -136,7 +136,8 @@ Build the static Go init with `CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build
 the exact source revision in `engine/source.json`; CMake disables dynamic
 backends and emits a static PIE. `build-initrd.py --help` describes the explicit
 owner public key, model digest, fixed template and qualified clock allowance.
-The deterministic archive builder rejects dynamically linked binaries. Its
+The builder takes regular input files and writes to a new or empty directory
+writable only by its owner. It rejects dynamically linked binaries. Its
 artifact manifest deliberately has no approved measurement.
 
 Infra supplies `firmware.fd`, `kernel`, `initrd.cpio` and `bundle.json`. The bundle
