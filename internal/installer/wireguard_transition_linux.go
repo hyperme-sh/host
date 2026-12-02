@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 
@@ -58,8 +57,7 @@ func (d wireguardTransitionDeps) defaults() wireguardTransitionDeps {
 			if e != nil || info.Mode()&os.ModeCharDevice == 0 {
 				return fmt.Errorf("userspace WireGuard requires /dev/net/tun")
 			}
-			_, e = exec.LookPath("wireguard-go")
-			if e != nil {
+			if !systemWireguardGoInstalled() {
 				return fmt.Errorf("userspace WireGuard executable is unavailable")
 			}
 			return nil
@@ -366,8 +364,7 @@ func detectGuidedWireguard(ctx context.Context, approve func(string) error) (str
 	}
 	info, err := os.Stat("/dev/net/tun")
 	tun := err == nil && info.Mode()&os.ModeCharDevice != 0
-	_, err = exec.LookPath("wireguard-go")
-	return selectGuidedWireguard(false, tun, err == nil)
+	return selectGuidedWireguard(false, tun, systemWireguardGoInstalled())
 }
 func selectGuidedWireguard(kernel, tun, userspace bool) (string, string, error) {
 	if kernel {
@@ -394,7 +391,7 @@ func probeGuidedKernel(ctx context.Context, approve func(string) error) (bool, e
 	run := func(args ...string) error {
 		bounded, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()
-		return exec.CommandContext(bounded, "modprobe", args...).Run()
+		return wireguardCommand(bounded, systemModprobe, args...).Run()
 	}
 	return checkGuidedKernel(loaded, run, approve)
 }

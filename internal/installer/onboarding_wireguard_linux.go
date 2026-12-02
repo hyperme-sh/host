@@ -8,7 +8,6 @@ import (
  "fmt"
  "net"
  "os"
- "os/exec"
  "path/filepath"
  "strconv"
  "strings"
@@ -32,11 +31,13 @@ func newWireguardProbe()wireguardProbe {
   stagingDir:defaultSetupState,
   run:func(ctx context.Context,name string,args ...string)([]byte,error){
    ctx,cancel:=context.WithTimeout(ctx,4*time.Second);defer cancel()
-   return exec.CommandContext(ctx,name,args...).Output()
+   path := wireguardProbeTool(name)
+   if path == "" { return nil, fmt.Errorf("unknown WireGuard probe tool") }
+   return wireguardCommand(ctx,path,args...).Output()
   },
   start:func(ctx context.Context,iface string)(func(),error){
    // Foreground child of this bounded command, never a systemd service.
-   cmd:=exec.CommandContext(ctx,"wireguard-go","-f",iface)
+   cmd:=wireguardCommand(ctx,systemWireguardGo,"-f",iface)
    if err:=cmd.Start();err!=nil{return nil,fmt.Errorf("cannot start temporary userspace WireGuard")}
    return func(){_ = cmd.Process.Kill();_ = cmd.Wait()},nil
   },
