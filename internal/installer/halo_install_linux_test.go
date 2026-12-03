@@ -11,6 +11,7 @@ import (
 
 	"github.com/FyberLabs/hypermesh-host/internal/agent"
 	"github.com/FyberLabs/hypermesh-host/internal/hardware"
+	"github.com/FyberLabs/hypermesh-host/internal/update"
 )
 
 func TestHaloNativeScope(t *testing.T) {
@@ -61,10 +62,19 @@ func TestHaloNativeScope(t *testing.T) {
 				}
 			}
 			env := string(files[3].Data)
-			for _, value := range []string{`HYPERMESH_WG_IFACE="wg-hm-halo-test"`, `HYPERMESH_LLAMA_CTX_SIZE="32768"`, `HYPERMESH_UPDATE_CHANNEL="test"`} {
+			binary := haloConfig + "/hypermesh-agent"
+			for _, value := range []string{`HYPERMESH_WG_IFACE="wg-hm-halo-test"`, `HYPERMESH_LLAMA_CTX_SIZE="32768"`,
+				`HYPERMESH_UPDATE_CHANNEL="test"`, `HYPERMESH_UPDATE_BINARY="` + binary + `"`,
+				`HYPERMESH_STATE_DIR="` + haloState + `"`} {
 				if !strings.Contains(env, value) {
 					t.Fatalf("install environment missing %s", value)
 				}
+			}
+			if _, err := update.InstalledAgentRestart(binary, haloState, p.Channel); err != nil {
+				t.Fatal("installed Halo TEST profile cannot restart for an update", err)
+			}
+			if files[4].Path != haloUnit || !strings.Contains(string(files[4].Data), "\nExecStart="+binary+"\n") {
+				t.Fatal("Halo TEST service does not start its updater-owned binary")
 			}
 			for name, mutate := range map[string]func(*agentInstallPlan){
 				"production plane":      func(p *agentInstallPlan) { p.ControlPlane = "https://api.hyperme.sh" },
