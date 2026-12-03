@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 import importlib.util
+import io
+from contextlib import nullcontext
 import os
 from pathlib import Path
 import stat
@@ -75,6 +77,35 @@ class AcceptanceTests(unittest.TestCase):
                     with patch.object(acceptance.os, "fstat", return_value=metadata):
                         with self.assertRaises(ValueError), acceptance.verified_installer(path):
                             self.fail("accepted an installer with untrusted permissions")
+
+    def test_cli_paths_only_confirm_operator_configuration(self):
+        environment = {
+            "HOST_ACCEPTANCE_INSTALLER": "/opt/host/hypermesh-host",
+            "HOST_ACCEPTANCE_CERTIFICATION_PLAN": "/root/plans/certification.json",
+            "HOST_ACCEPTANCE_OUTPUT": "/root/plans/initial.json",
+        }
+        args = ["--phase", "initial-ready"]
+        with (patch.dict(os.environ, environment, clear=True),
+              patch.object(acceptance, "read_private_json") as read_plan,
+              patch.object(acceptance, "verified_installer") as verify,
+              patch.object(acceptance, "run_json") as run,
+              patch.object(acceptance, "publish") as publish,
+              patch.object(acceptance.os, "geteuid", return_value=0),
+              patch("sys.stdout", io.StringIO()), patch("sys.stderr", io.StringIO())):
+            for flag in ("--installer", "--certification-plan", "--output", "--maintenance-plan", "--recovery-plan"):
+                with self.subTest(flag=flag), self.assertRaises(SystemExit):
+                    acceptance.main([*args, flag, "/root/unconfigured"])
+            read_plan.assert_not_called()
+            verify.assert_not_called()
+            verify.return_value = nullcontext(73)
+            read_plan.return_value = {"plan_sha256": "a" * 64}
+            run.return_value = self.good()
+            acceptance.main([*args, "--installer", environment["HOST_ACCEPTANCE_INSTALLER"]])
+            verify.assert_called_once_with(Path(environment["HOST_ACCEPTANCE_INSTALLER"]))
+            read_plan.assert_called_once_with(Path(environment["HOST_ACCEPTANCE_CERTIFICATION_PLAN"]))
+            run.assert_called_once_with(
+                ["hypermesh-host", "host-status", "--plan=/root/plans/certification.json"], executable_fd=73)
+            self.assertEqual(publish.call_args.args[0], Path(environment["HOST_ACCEPTANCE_OUTPUT"]))
 
     def test_private_publication_no_overwrite(self):
         with tempfile.TemporaryDirectory() as directory:
