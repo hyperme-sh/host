@@ -79,8 +79,9 @@ def parse_dockerfile_base_image(dockerfile_text: str) -> str:
                     file=sys.stderr,
                 )
                 raise SystemExit(1)
-            if image.startswith("nvcr.io/"):
-                return image
+            registry, separator, _ = image.partition("/")
+            if separator and registry == "nvcr.io":
+                return validate_cuda_image(image)
     raise SystemExit("llama-runtime: could not parse CUDA base FROM in Dockerfile")
 
 

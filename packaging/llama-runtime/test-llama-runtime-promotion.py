@@ -56,6 +56,13 @@ class LlamaCommitVerify(unittest.TestCase):
             )
 
 
+    def test_dockerfile_base_requires_exact_cuda_registry_and_repository(self):
+        for reference in ("nvcr.io.example.invalid/nvidia/cuda:13.2.1-devel-ubuntu24.04",
+                          "nvcr.io/other/cuda:13.2.1-devel-ubuntu24.04"):
+            with self.subTest(reference=reference), self.assertRaises(SystemExit):
+                upstream_verify.parse_dockerfile_base_image(f"FROM {reference}\n")
+
+
 class PublishSourceContract(unittest.TestCase):
     def test_build_uses_the_verified_llama_commit(self):
         packaging = Path(__file__).resolve().parent
