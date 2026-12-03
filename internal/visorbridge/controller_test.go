@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
@@ -65,6 +66,31 @@ func TestClockControllerOwnsRulesAndConsumesCallAcrossRestart(t *testing.T) {
 		t.Fatal("call replayed after restart")
 	}
 }
+func TestClockControllerRefusesReplacedStateDirectory(t *testing.T) {
+	controller, request := clockFixture(t)
+	reservation, err := controller.prepare(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := controller.config.StateDir
+	original := filepath.Join(t.TempDir(), "original")
+	if err := os.Rename(path, original); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := controller.execute(context.Background(), execution(request, reservation)); err == nil {
+		t.Fatal("accepted a replaced state directory")
+	}
+	for _, directory := range []string{path, original} {
+		entries, err := os.ReadDir(directory)
+		if err != nil || len(entries) != 0 {
+			t.Fatalf("unexpected record in %s: %v %v", directory, entries, err)
+		}
+	}
+}
+
 func TestClockControllerRefusesLoosenedRulesAndMutatingInputs(t *testing.T) {
 	for _, mode := range []string{"limit", "condition", "lock", "timeout", "freshness", "argument", "binding"} {
 		t.Run(mode, func(t *testing.T) {

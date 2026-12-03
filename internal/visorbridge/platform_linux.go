@@ -54,3 +54,19 @@ func controllerStateDir(path string) error {
 	}
 	return nil
 }
+
+func openControllerDirectory(path string) (*os.File, error) {
+	return os.OpenFile(path, os.O_RDONLY|syscall.O_DIRECTORY|syscall.O_NOFOLLOW, 0)
+}
+
+func openControllerRecord(directory *os.File, name string) (*os.File, error) {
+	if !callUUID.MatchString(name) {
+		return nil, refused
+	}
+	fd, err := syscall.Openat(int(directory.Fd()), name,
+		syscall.O_WRONLY|syscall.O_CREAT|syscall.O_EXCL|syscall.O_NOFOLLOW|syscall.O_CLOEXEC, 0600)
+	if err != nil {
+		return nil, err
+	}
+	return os.NewFile(uintptr(fd), name), nil
+}

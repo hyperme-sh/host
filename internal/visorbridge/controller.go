@@ -11,7 +11,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
 	"sync"
 	"time"
@@ -71,6 +70,7 @@ type ControllerConfig struct {
 }
 type ClockController struct {
 	config    ControllerConfig
+	state     os.FileInfo
 	mu        sync.Mutex
 	active    *Reservation
 	freshness int
@@ -82,19 +82,23 @@ func NewClockController(config ControllerConfig) (*ClockController, error) {
 	if config.Schema != 1 || controllerStateDir(config.StateDir) != nil {
 		return nil, refused
 	}
-	entries, err := os.Open(config.StateDir)
+	entries, err := openControllerDirectory(config.StateDir)
 	if err != nil {
 		return nil, refused
 	}
+	defer entries.Close()
+	state, err := entries.Stat()
+	if err != nil || !state.IsDir() || state.Mode().Perm() != 0700 {
+		return nil, refused
+	}
 	names, err := entries.Readdirnames(100001)
-	entries.Close()
 	if err != nil && err != io.EOF {
 		return nil, refused
 	}
 	if len(names) > 100000 {
 		return nil, refused
 	}
-	return &ClockController{config: config, count: len(names), now: time.Now}, nil
+	return &ClockController{config: config, state: state, count: len(names), now: time.Now}, nil
 }
 func (c *ClockController) valid(call Call) bool {
 	if call.Binding != c.config.Binding || !callUUID.MatchString(call.CallID) || len(call.Arguments) > 65536 {
@@ -142,8 +146,16 @@ func (c *ClockController) execute(ctx context.Context, request Execute) (Execute
 	if c.count >= 100000 {
 		return Executed{}, refused
 	}
-	path := filepath.Join(c.config.StateDir, request.Call.CallID)
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	directory, err := openControllerDirectory(c.config.StateDir)
+	if err != nil {
+		return Executed{}, refused
+	}
+	defer directory.Close()
+	state, err := directory.Stat()
+	if err != nil || !os.SameFile(state, c.state) || state.Mode().Perm() != 0700 {
+		return Executed{}, refused
+	}
+	file, err := openControllerRecord(directory, r.CallID)
 	if err != nil {
 		return Executed{}, refused
 	}
@@ -156,13 +168,7 @@ func (c *ClockController) execute(ctx context.Context, request Execute) (Execute
 	if err != nil || closeErr != nil {
 		return Executed{}, refused
 	}
-	directory, err := os.Open(c.config.StateDir)
-	if err != nil {
-		return Executed{}, refused
-	}
-	err = directory.Sync()
-	directory.Close()
-	if err != nil {
+	if err := directory.Sync(); err != nil {
 		return Executed{}, refused
 	}
 	now = c.now()

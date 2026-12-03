@@ -58,6 +58,15 @@ var files = map[string]os.FileMode{
 	"usr/share/doc/hypermesh-visor-headless/README.md":         0600,
 }
 
+func bundleFile(name string) (string, os.FileMode, bool) {
+	for known, mode := range files {
+		if name == known {
+			return known, mode, true
+		}
+	}
+	return "", 0, false
+}
+
 func Decode(r io.Reader) (Manifest, error) {
 	var m Manifest
 	raw, err := io.ReadAll(io.LimitReader(r, (64<<10)+1))
@@ -238,8 +247,8 @@ func unpack(ctx context.Context, payload []byte, dest, arch string) error {
 			}
 			continue
 		}
-		mode, ok := files[name]
-		if !ok || seen[name] || h.Typeflag != tar.TypeReg || h.Linkname != "" || h.Size <= 0 || h.Size > 128<<20 {
+		known, mode, ok := bundleFile(name)
+		if !ok || seen[known] || h.Typeflag != tar.TypeReg || h.Linkname != "" || h.Size <= 0 || h.Size > 128<<20 {
 			return errors.New("unexpected archive entry")
 		}
 		total += h.Size
@@ -258,14 +267,14 @@ func unpack(ctx context.Context, payload []byte, dest, arch string) error {
 				return err
 			}
 		}
-		target := filepath.Join(dest, filepath.FromSlash(name))
+		target := filepath.Join(dest, filepath.FromSlash(known))
 		if err = os.MkdirAll(filepath.Dir(target), 0700); err != nil {
 			return err
 		}
 		if err = writeNew(target, data, mode); err != nil {
 			return err
 		}
-		seen[name] = true
+		seen[known] = true
 	}
 	if len(seen) != len(files) {
 		return errors.New("incomplete headless bundle")
