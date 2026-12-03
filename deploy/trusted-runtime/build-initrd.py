@@ -117,15 +117,30 @@ def write_artifacts(target, raw, profile):
         os.close(directory)
 
 
-def main():
+def configured_path(parser, supplied, setting):
+    value = os.environ.get(setting)
+    if not value:
+        parser.error(f"Set {setting} to the build path")
+    path = Path(value).absolute()
+    if supplied is not None and supplied.absolute() != path:
+        parser.error(f"Path must match {setting}")
+    return path
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("guest", "engine", "template", "owner-key", "model-sha256", "output"):
-        parser.add_argument("--" + name, required=True)
+    for name in ("guest", "engine", "template", "output"):
+        parser.add_argument("--" + name, type=Path, help=f"Confirm TRUSTED_INITRD_{name.upper()}")
+    parser.add_argument("--owner-key", required=True)
+    parser.add_argument("--model-sha256", required=True)
     parser.add_argument("--drift-ppm", type=int, required=True)
-    args = parser.parse_args()
-    raw, profile = build(args.guest, args.engine, args.template,
-                         args.owner_key, args.model_sha256, args.drift_ppm)
-    write_artifacts(Path(args.output), raw, profile)
+    args = parser.parse_args(argv)
+    guest = configured_path(parser, args.guest, "TRUSTED_INITRD_GUEST")
+    engine = configured_path(parser, args.engine, "TRUSTED_INITRD_ENGINE")
+    template = configured_path(parser, args.template, "TRUSTED_INITRD_TEMPLATE")
+    output = configured_path(parser, args.output, "TRUSTED_INITRD_OUTPUT")
+    raw, profile = build(guest, engine, template, args.owner_key, args.model_sha256, args.drift_ppm)
+    write_artifacts(output, raw, profile)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -50,6 +51,25 @@ class InitrdContract(unittest.TestCase):
             alias.symlink_to(source)
             with self.assertRaises(OSError):
                 builder.read_regular_file(alias, 5)
+
+    def test_cli_uses_only_configured_build_paths(self):
+        args = ["--owner-key", "a" * 64, "--model-sha256", "b" * 64, "--drift-ppm", "100"]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            paths = {name: root / name for name in ("guest", "engine", "template", "output")}
+            environment = {f"TRUSTED_INITRD_{name.upper()}": str(path) for name, path in paths.items()}
+            with (patch.dict(os.environ, environment, clear=True),
+                  patch.object(builder, "build", return_value=(b"archive", {"drift_ppm": 100})),
+                  patch("sys.stderr", io.StringIO())):
+                for name in paths:
+                    with self.subTest(name=name), self.assertRaises(SystemExit):
+                        builder.main([*args, f"--{name}", str(root / "other")])
+                builder.build.assert_not_called()
+                self.assertFalse(paths["output"].exists())
+                builder.main([*args, "--template", str(paths["template"])])
+                builder.build.assert_called_once_with(paths["guest"], paths["engine"], paths["template"],
+                                                      "a" * 64, "b" * 64, 100)
+            self.assertEqual((paths["output"] / "initrd.cpio").read_bytes(), b"archive")
 
     def test_artifacts_require_an_empty_real_output_directory(self):
         with tempfile.TemporaryDirectory() as directory:

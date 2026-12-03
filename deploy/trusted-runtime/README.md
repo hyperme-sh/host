@@ -140,6 +140,10 @@ The builder takes regular input files and writes to a new or empty directory
 writable only by its owner. It rejects dynamically linked binaries. Its
 artifact manifest deliberately has no approved measurement.
 
+Set `TRUSTED_INITRD_GUEST`, `TRUSTED_INITRD_ENGINE`, `TRUSTED_INITRD_TEMPLATE`,
+and `TRUSTED_INITRD_OUTPUT` to the build paths before running the builder.
+Optional path flags confirm the configured paths.
+
 Infra supplies `firmware.fd`, `kernel`, `initrd.cpio` and `bundle.json`. The bundle
 has schema 1, the generated `profile`, independently approved `measurement`,
 SHA-256 fields `firmware_sha256`, `kernel_sha256`, `initrd_sha256`, plus
