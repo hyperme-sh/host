@@ -124,16 +124,17 @@ def verify_signature(checksums, signature, key, fingerprint):
     with tempfile.TemporaryDirectory(prefix="hypermesh-bootstrap-") as tmp:
         home = Path(tmp)
         os.chmod(home, 0o700)
-        for name, data in (("key.asc", key), ("checksums.txt", checksums), ("signature", signature)):
-            (home / name).write_bytes(data)
-        def gpg(*args):
+        (home / "checksums.txt").write_bytes(checksums)
+        (home / "signature").write_bytes(signature)
+
+        def gpg(*args, input_bytes=None):
             try:
                 return subprocess.run(
                     ["gpg", "--no-options", "--batch", "--homedir", tmp, *args],
-                    capture_output=True, timeout=30)
+                    input=input_bytes, capture_output=True, timeout=30)
             except (OSError, subprocess.TimeoutExpired):
                 raise Rejected("GPG unavailable or timed out") from None
-        if gpg("--import", str(home / "key.asc")).returncode:
+        if gpg("--import", input_bytes=key).returncode:
             raise Rejected("trusted public key could not be imported")
         result = gpg("--status-fd", "1", "--verify", str(home / "signature"), str(home / "checksums.txt"))
         good = valid = False
