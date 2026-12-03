@@ -1,9 +1,12 @@
 self-hosted-runner:
   labels: [debrunner]
 # actionlint 1.7.12 rejects concurrency.queue. GitHub Actions accepts
-# queue: max, which keeps every pending run of the release-publish
-# group. The ignore pattern is that version's error text.
+# queue: max for the release and moving TEST image publication groups.
+# The ignore pattern is that version's error text.
 paths:
+  .github/workflows/ci.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"'
   .github/workflows/release*.yml:
     ignore:
       - 'unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"'
