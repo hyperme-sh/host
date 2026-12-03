@@ -139,7 +139,7 @@ def canary(image):
     try:
         status, _ = command(DOCKER + ["create", "--name", name, "--label", label+"="+token,
             "--pull", "never", "--runtime", "runc", "--network", "none", "--read-only",
-            "--tmpfs", "/tmp:rw,noexec,nosuid,size=1m", "--log-driver", "none", "--ulimit", "core=0",
+            "--log-driver", "none", "--ulimit", "core=0",
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges:true", "--memory", "32m",
             "--cpus", "0.1", "--pids-limit", "16", "-i", "--entrypoint", "/bin/sh", image,
             "-c", 'while IFS= read -r line; do printf "%s\\n" "$line"; printf "%s\\n" "$line" >&2; done'])
@@ -147,10 +147,8 @@ def canary(image):
             raise Rejected("canary_create_failed")
         result["effective_controls"] = inspect(name)
         mounts = docker_json(["inspect", "--format", "{{json .Mounts}}", name])
-        if not isinstance(mounts, list) or any(
-                not isinstance(mount, dict) or mount.get("Type") != "tmpfs" or
-                mount.get("Destination") != "/tmp" for mount in mounts):
-            raise Rejected("canary_persistent_mount")
+        if mounts != []:
+            raise Rejected("canary_unexpected_mount")
         result["no_persistent_mounts"] = True
         status, output = command(DOCKER + ["start", "--attach", "--interactive", name], needle+b"\n")
         if status or output.count(needle) != 2:

@@ -1,7 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from check_open_boundary import violations
+from check_open_boundary import checkout_paths, violations
 
 
 class ShippedAssets(unittest.TestCase):
@@ -22,6 +22,24 @@ class ShippedAssets(unittest.TestCase):
             (root / "update-rollback").write_text('#!/bin/sh\necho rollback\n')
             (root / "binary").write_bytes(b'\x00\xff')
             self.assertEqual(violations([root]), [])
+
+
+    def test_checkout_paths_and_walk_refuse_links_and_outside_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            checkout = Path(tmp) / "checkout"
+            checkout.mkdir()
+            surface = checkout / "surface"
+            surface.mkdir()
+            outside = Path(tmp) / "elsewhere.py"
+            outside.write_text("clean")
+            alias = surface / "alias.py"
+            alias.symlink_to(outside)
+            self.assertEqual(checkout_paths(checkout, [surface]), [surface])
+            for path in (outside, alias):
+                with self.subTest(path=path), self.assertRaises(ValueError):
+                    checkout_paths(checkout, [path])
+            with self.assertRaisesRegex(ValueError, "symbolic link"):
+                violations([surface])
 
 
 if __name__ == '__main__':

@@ -1,8 +1,11 @@
 """Portable tests for the product-owned AGX soak preflight; no lab claims."""
 import importlib.util
+import io
 import json
+import os
 from pathlib import Path
 import re
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -145,6 +148,25 @@ class PreflightTests(unittest.TestCase):
             self.assertIs(preflight.clock_lock_state(reader({path: '1'})), True)
             self.assertIsNone(preflight.clock_lock_state(reader({path: '2'})))
         self.assertIsNone(preflight.clock_lock_state(reader({'/sys/devices/system/cpu/online': 'bad'})))
+
+    def test_cli_report_path_confirms_configuration_before_collecting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "report.json"
+            with (patch.dict(os.environ, {"AGX_PREFLIGHT_OUTPUT": str(output)}, clear=True),
+                  patch.object(preflight, "collect_facts", return_value=ready()) as collect,
+                  patch("sys.stdout", io.StringIO()), patch("sys.stderr", io.StringIO())):
+                with self.assertRaises(SystemExit):
+                    preflight.main(["--write", str(output.with_name("other.json"))])
+                collect.assert_not_called()
+                self.assertEqual(preflight.main(["--write", str(output)]), preflight.EXIT_READY)
+                self.assertTrue(json.loads(output.read_text())["ok"])
+                output.unlink()
+                target = output.with_name("target.json")
+                target.write_text("keep")
+                output.symlink_to(target)
+                with self.assertRaises(SystemExit):
+                    preflight.main([])
+                self.assertEqual(target.read_text(), "keep")
 
     def test_cli_exit_codes(self):
         with patch.object(preflight, 'collect_facts', return_value=ready()), patch('sys.stdout'), patch('sys.stderr'):

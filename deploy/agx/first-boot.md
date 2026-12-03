@@ -22,7 +22,7 @@ This repository owns the AGX soak pins and the portable check migrated from
 infra. After applying the overlay and before building or running the soak:
 
 ```bash
-sudo python3 deploy/agx/agx-preflight.py --write /var/lib/hypermesh/agx-preflight.json
+sudo env AGX_PREFLIGHT_OUTPUT=/var/lib/hypermesh/agx-preflight.json python3 deploy/agx/agx-preflight.py
 ```
 
 Run it from a checkout of the reviewed hypermesh-host release on the AGX itself.
