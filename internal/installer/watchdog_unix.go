@@ -268,7 +268,7 @@ func (h hostRecovery) signedFloor() (int, error) {
 			continue
 		}
 		verified, err := proof.Validate(h.config.Key, h.config.Fingerprints, h.config.Channel,
-			runtime.GOOS, runtime.GOARCH, floor, update.VerifyInstalled)
+			runtime.GOOS, runtime.GOARCH, floor, update.VerifySignature)
 		if err != nil {
 			return 0, err
 		}
@@ -278,26 +278,6 @@ func (h hostRecovery) signedFloor() (int, error) {
 }
 
 func (h hostRecovery) Repair(ctx context.Context) error {
-	gpg, err := exec.LookPath("gpg")
-	if err != nil {
-		return errors.New("recovery requires a system-managed GnuPG installation")
-	}
-	verifiedGPG, err := filepath.EvalSymlinks(gpg)
-	if err != nil {
-		return err
-	}
-	if err := macDirectory(filepath.Dir(verifiedGPG), false, false); err != nil {
-		return errors.New("recovery GnuPG directory is not root managed")
-	}
-	info, err := os.Stat(verifiedGPG)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0022 != 0 {
-		return errors.New("recovery GnuPG executable is not protected")
-	}
-	st, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || st.Uid != 0 {
-		return errors.New("recovery GnuPG executable is not owned by root")
-	}
-
 	host := "https://api.hyperme.sh"
 	if h.config.Channel == update.ChannelTest {
 		host = "https://api.test.hyperme.sh"

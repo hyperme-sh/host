@@ -150,7 +150,7 @@ The signature and the SHA-256 in `checksums.txt` are the trust anchor. The plane
 
 1. `GET` that URL with the device credential.
 2. Download `checksums.txt` and `checksums.txt.sig` (or `.asc`) from the SAS URLs. The download sends no `Authorization` header. The read stops at `size`.
-3. `gpg --status-fd 1 --verify` with the keys in `/etc/hypermesh/update-pubkey.asc`. The status must contain `GOODSIG` and a `VALIDSIG` line whose fingerprint is listed in `HYPERMESH_UPDATE_FINGERPRINTS`. A key that is only in the pubkey file is not enough. `EXPKEYSIG`, `REVKEYSIG`, `EXPSIG`, `BADSIG`, and `ERRSIG` reject the signature, including when `VALIDSIG` is also present. An expired or revoked key is rejected. A zero exit code without `VALIDSIG` rejects.
+3. Verify each detached OpenPGP signature in process with the keys in `/etc/hypermesh/update-pubkey.asc`. The signing key or its primary key must match a full fingerprint in `HYPERMESH_UPDATE_FINGERPRINTS`. Reject invalid or expired signatures and expired or revoked signing keys.
 4. Download `release.json`. Its SHA-256 must be in the signed checksum file, and its channel, version, commit, and `build` must match the plane's 200 body. The host uses that signed `build` for the newer-than-current check.
 5. Download the binary for the installed OS and architecture. Its SHA-256 must be in the signed checksum file. Failure rejects.
 6. A signed `build` lower than the running build is refused. An equal build is up to date when the commit matches, and is refused when it does not. A build this host already rolled back is skipped until a strictly newer build appears. Same test commit on a newer build, or a prod version that is not newer, skips. A lease or an unacked job result defers. Otherwise install.
@@ -163,7 +163,7 @@ Query strings are removed from errors. A missing pubkey, a bad signature, a size
 
 During rotation, enroll or Ansible writes the old block and the new block into that same file and adds the new fingerprint to the list. After every host has the new block, remove the old block and the old fingerprint. A signature from the removed key then fails.
 
-`gpg` must be on `PATH`.
+The installed agent and watchdog verify signatures without a separate GnuPG executable. The Python bootstrap and release publisher still use GnuPG.
 
 ```bash
 sudo install -m 0644 hypermesh-release.pub /etc/hypermesh/update-pubkey.asc

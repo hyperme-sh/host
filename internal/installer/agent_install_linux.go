@@ -90,7 +90,7 @@ func fetchAgentPayload(ctx context.Context,p agentInstallPlan)(releaseMetadata,[
 	if err!=nil{return releaseMetadata{},nil,fmt.Errorf("cannot create private download directory")}
 	defer os.RemoveAll(dir)
 	path:=filepath.Join(dir,"agent")
-	meta,err:=downloadCLI(ctx,agentDownloadOptions(p,path),fetchArtifact,update.GPGVerify)
+	meta,err:=downloadCLI(ctx,agentDownloadOptions(p,path),fetchArtifact,update.VerifySignature)
 	if err!=nil{return meta,nil,err}
 	raw,err:=os.ReadFile(path)
 	return meta,raw,err

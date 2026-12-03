@@ -47,7 +47,7 @@ const watchdogLaunchDaemon = `<?xml version="1.0" encoding="UTF-8"?>
 <string>recovery-watchdog</string>
 </array>
 <key>EnvironmentVariables</key><dict>
-<key>PATH</key><string>/usr/local/MacGPG2/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+<key>PATH</key><string>/usr/bin:/bin:/usr/sbin:/sbin</string>
 </dict>
 <key>StartInterval</key><integer>300</integer>
 <key>StandardOutPath</key><string>/var/log/hypermesh-recovery.log</string>
@@ -77,7 +77,7 @@ func installWatchdog(ctx context.Context, profile recoveryProfile, releaseURL, c
 		Output: filepath.Join(dir, "deploy"), Artifact: "deploy", MinimumBuild: int64(build),
 		MatchInstaller: true, Key: key, Fingerprints: fingerprints,
 	}
-	if _, err := downloadCLI(ctx, opt, fetchArtifact, update.GPGVerify); err != nil {
+	if _, err := downloadCLI(ctx, opt, fetchArtifact, update.VerifySignature); err != nil {
 		return fmt.Errorf("download signed recovery executable: %w", err)
 	}
 	executable, err := os.ReadFile(opt.Output)
@@ -207,7 +207,7 @@ func installMacWatchdog(ctx context.Context, agent []byte) error {
 	opt := downloadOptions{BaseURL: source.ReleaseURL, Channel: source.Channel, Arch: "arm64",
 		TargetOS: "darwin", Output: filepath.Join(dir, "agent"), Artifact: "agent",
 		MinimumBuild: int64(source.Build), MatchInstaller: true, Key: key, Fingerprints: fingerprints}
-	if _, err := downloadCLI(ctx, opt, fetchArtifact, update.GPGVerify); err != nil {
+	if _, err := downloadCLI(ctx, opt, fetchArtifact, update.VerifySignature); err != nil {
 		return err
 	}
 	digest, err := update.FileSHA256(opt.Output)

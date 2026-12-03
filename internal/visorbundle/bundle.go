@@ -105,7 +105,7 @@ func Install(ctx context.Context, m Manifest, destination string, key []byte, fi
 	}
 	return install(ctx, m, destination, key, fingerprints, runtime.GOARCH, func(ctx context.Context, u string, n int64) ([]byte, error) {
 		return update.FetchLimited(ctx, nil, u, n)
-	}, update.GPGVerify)
+	}, update.VerifySignature)
 }
 func install(ctx context.Context, m Manifest, destination string, key []byte, fingerprints []string, arch string, fetch fetcher, verify verifier) error {
 	if err := m.validate(arch); err != nil {

@@ -83,7 +83,7 @@ func NewLlamaImageVerifier(keyPath string, fingerprints []string, stateDir strin
 			return errors.New("llama runtime tag is not an official channel or version")
 		}
 		current, err := currentLlamaProof(ctx, client, llamaPointerAPI, llamaActionsAPI, channel, asset, func(payload, signature []byte) error {
-			return update.GPGVerify(payload, signature, key, fingerprints)
+			return update.VerifySignature(payload, signature, key, fingerprints)
 		})
 		if err != nil {
 			return err
@@ -258,7 +258,7 @@ func verifyLlamaProof(ctx context.Context, client *http.Client, key []byte, fing
 		return err
 	}
 	signed := append([]byte(fmt.Sprintf("hypermesh-llama-runtime-v1:%d\n", proof.id)), manifest...)
-	if err := update.GPGVerify(signed, signature, key, fingerprints); err != nil {
+	if err := update.VerifySignature(signed, signature, key, fingerprints); err != nil {
 		return fmt.Errorf("llama runtime signature rejected: %w", err)
 	}
 	return matchLlamaManifest(manifest, channel, tag, imageID, proof.source)

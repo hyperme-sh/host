@@ -46,7 +46,7 @@ func (h hostRecovery) rollbackExpiredMacUpdate(ctx context.Context, now time.Tim
 			return false, errors.New("previous macOS agent is missing signed evidence")
 		}
 		if _, err := proof.Validate(h.config.Key, h.config.Fingerprints, h.config.Channel,
-			"darwin", "arm64", 1, update.VerifyInstalled); err != nil {
+			"darwin", "arm64", 1, update.VerifySignature); err != nil {
 			return false, err
 		}
 	}

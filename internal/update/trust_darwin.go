@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"syscall"
 )
@@ -47,4 +48,23 @@ func macUpdateTrust(path string) (string, []byte, []string) {
 // for the standard macOS enrollment.
 func InstalledMacUpdateTrust() (string, []byte, []string) {
 	return macUpdateTrust(MacRecoveryConfig)
+}
+
+func protectedDarwinPath(path string) bool {
+	info, err := os.Stat(path)
+	if err != nil || !info.Mode().IsRegular() || !rootOwned(info) {
+		return false
+	}
+	for dir := filepath.Dir(path); dir != "/"; dir = filepath.Dir(dir) {
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() || !rootOwned(info) {
+			return false
+		}
+	}
+	return true
+}
+
+func rootOwned(info os.FileInfo) bool {
+	st, ok := info.Sys().(*syscall.Stat_t)
+	return ok && st.Uid == 0 && info.Mode().Perm()&0022 == 0
 }

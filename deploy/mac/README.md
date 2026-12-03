@@ -206,8 +206,9 @@ sudo install -o root -g wheel -m 0755 "$prefix/bin/wg" /usr/local/libexec/hyperm
 The signed owner installer records the selected channel and its signing trust
 in the protected `/etc/hypermesh/recovery-watchdog.json`. On Apple silicon,
 the agent follows that signed channel while idle and selects only the
-`darwin_arm64` executable. It uses root-managed GnuPG from the MacGPG2 package
-or the system path. The updater queues a restart of
+`darwin_arm64` executable. The installed agent and recovery watchdog verify
+OpenPGP signatures in process using the configured fingerprints. GnuPG is
+needed by the Python bootstrap verifier. The updater queues a restart of
 `system/com.fyberlabs.hypermesh-agent`; WireGuard has its own LaunchDaemon.
 The candidate must send an accepted heartbeat. The recovery LaunchDaemon can
 restore the verified previous binary if the candidate fails to start.

@@ -38,7 +38,7 @@ type Config struct {
 	Clock          func() time.Time // checked after download, immediately before restart
 }
 
-// Hooks replace the plane, gpg, install, and restart in tests.
+// Hooks replace the plane, verifier, install, and restart in tests.
 // A nil Source is an error. Nil verify, install, and restart use the
 // production implementations. StillBusy, when set, is called immediately
 // before install and again after install, before restart. Rollback
@@ -147,7 +147,7 @@ func tick(goos string, ctx context.Context, cfg Config, h Hooks) (Plan, error) {
 		}
 		fps := append([]string(nil), cfg.Fingerprints...)
 		verify = func(checksums, sig, pubkey []byte) error {
-			return VerifyInstalled(checksums, sig, pubkey, fps)
+			return VerifySignature(checksums, sig, pubkey, fps)
 		}
 	}
 	if err := verify(sums, sig, pub); err != nil {

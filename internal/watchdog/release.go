@@ -29,7 +29,7 @@ func VerifyRelease(checksums, signature, manifest, publicKey []byte, fingerprint
 	channel, platform, arch string, minimumBuild int,
 ) (Release, error) {
 	return verifyRelease(checksums, signature, manifest, publicKey, fingerprints,
-		channel, platform, arch, minimumBuild, update.GPGVerify)
+		channel, platform, arch, minimumBuild, update.VerifySignature)
 }
 
 func verifyRelease(checksums, signature, manifest, publicKey []byte, fingerprints []string,

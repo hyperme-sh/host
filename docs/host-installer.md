@@ -442,7 +442,7 @@ the original URL may not carry credentials or query parameters. HTTPS redirects
 are allowed for asset delivery, with a bounded count. Error messages exclude
 URLs and server response bodies.
 
-The signature is checked with the existing GPG verifier before signed metadata
+The installer checks the detached OpenPGP signature in process before signed metadata
 is used. The downloader checks release.json's hash, channel, build floor, commit,
 version and release ID, then verifies the chosen architecture's binary hash.
 The caller supplies the build floor: zero permits any positive build and
@@ -462,7 +462,8 @@ the new CLI, install packages, alter services or enroll a device.
 
 Tests cover signature rejection, metadata/binary tampering, wrong channel,
 older builds, existing destinations, staging cleanup, size limits and
-cancellation. The existing GPG verifier suite supplies cryptographic coverage.
+cancellation. The OpenPGP verifier tests cover fingerprint trust, expiration,
+revocation and GnuPG-generated release signatures.
 Physical AGX/N5 validation remains pending.
 
 ## Persistent accepted-build tracking
