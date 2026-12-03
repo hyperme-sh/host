@@ -218,8 +218,8 @@ agent environment. The explicit channel, trusted key and fingerprints also
 work for installations that provisioned their own updater settings.
 
 An older Mac binary that disables updates needs an initial verified
-replacement from the moving TEST release. Use the signed download procedure
-above and the existing TEST host maintenance workflow for that replacement.
+replacement from the moving TEST release. The signed recovery of the lab Mac
+is tracked in [Infra #3011](https://github.com/FyberLabs/infra/issues/3011).
 Keep the original enrollment, `agent.env`, registration journal and
 LaunchDaemon. Confirm that the installation has the signed release key and
 channel configured before relying on automatic pickup.

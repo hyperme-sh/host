@@ -24,16 +24,18 @@ func TestSignedEvidenceBindsChannelBuildArchitectureAndBytes(t *testing.T) {
 	if _, err := e.Validate(nil, nil, "test", "linux", "arm64", 29, verify); err != nil {
 		t.Fatal(err)
 	}
-	for _, kind := range []string{"channel", "build", "arch", "manifest", "binary", "digest", "signature", "schema"} {
+	for _, kind := range []string{"channel", "build", "platform", "arch", "manifest", "binary", "digest", "signature", "schema"} {
 		t.Run(kind, func(t *testing.T) {
 			v := e
-			ch, arch, min := "test", "linux", "arm64", 29
+			ch, platform, arch, min := "test", "linux", "arm64", 29
 			check := verify
 			switch kind {
 			case "channel":
 				ch = "prod"
 			case "build":
 				min = 31
+			case "platform":
+				platform = "darwin"
 			case "arch":
 				arch = "amd64"
 			case "manifest":
@@ -47,7 +49,7 @@ func TestSignedEvidenceBindsChannelBuildArchitectureAndBytes(t *testing.T) {
 			case "schema":
 				v.Schema = 2
 			}
-			if _, err := v.Validate(nil, nil, ch, "linux", arch, min, check); err == nil {
+			if _, err := v.Validate(nil, nil, ch, platform, arch, min, check); err == nil {
 				t.Fatal("invalid update evidence accepted")
 			}
 		})
