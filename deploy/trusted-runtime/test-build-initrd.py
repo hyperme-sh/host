@@ -74,7 +74,13 @@ class InitrdContract(unittest.TestCase):
     def test_artifacts_require_an_empty_real_output_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory) / "build"
-            builder.write_artifacts(target, b"archive", {"drift_ppm": 1000})
+            old_umask = os.umask(0)
+            try:
+                builder.write_artifacts(target, b"archive", {"drift_ppm": 1000})
+            finally:
+                os.umask(old_umask)
+            self.assertEqual(target.stat().st_mode & 0o777, 0o700)
+            self.assertEqual({file.stat().st_mode & 0o777 for file in target.iterdir()}, {0o600})
             self.assertEqual((target / "initrd.cpio").read_bytes(), b"archive")
             manifest = json.loads((target / "artifact.json").read_text())
             self.assertEqual(manifest["size_bytes"], 7)

@@ -142,7 +142,8 @@ artifact manifest deliberately has no approved measurement.
 
 Set `TRUSTED_INITRD_GUEST`, `TRUSTED_INITRD_ENGINE`, `TRUSTED_INITRD_TEMPLATE`,
 and `TRUSTED_INITRD_OUTPUT` to the build paths before running the builder.
-Optional path flags confirm the configured paths.
+Optional path flags confirm the configured paths. The builder writes its
+artifacts with owner-only permissions.
 
 Infra supplies `firmware.fd`, `kernel`, `initrd.cpio` and `bundle.json`. The bundle
 has schema 1, the generated `profile`, independently approved `measurement`,

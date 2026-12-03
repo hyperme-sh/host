@@ -97,7 +97,7 @@ def write_artifacts(target, raw, profile):
         ("guest-profile.json", (json.dumps(profile, indent=2) + "\n").encode()),
         ("artifact.json", (json.dumps(manifest, indent=2) + "\n").encode()),
     )
-    target.mkdir(mode=0o755, parents=True, exist_ok=True)
+    target.mkdir(mode=0o700, parents=True, exist_ok=True)
     directory = os.open(target, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     created = []
     try:
@@ -105,7 +105,7 @@ def write_artifacts(target, raw, profile):
         if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o022 or os.listdir(directory):
             raise ValueError("output directory must be empty and writable only by its owner")
         for name, data in artifacts:
-            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644, dir_fd=directory)
+            fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=directory)
             created.append(name)
             with os.fdopen(fd, "wb") as stream:
                 stream.write(data)
