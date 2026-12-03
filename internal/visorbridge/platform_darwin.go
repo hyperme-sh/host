@@ -5,6 +5,7 @@ package visorbridge
 import (
 	"golang.org/x/sys/unix"
 	"net"
+	"os"
 )
 
 // macOS exposes only the explicitly configured feedback broker.
@@ -34,3 +35,6 @@ func peerUID(conn net.Conn) (uint32, error) {
 	}
 	return cred.Uid, nil
 }
+
+func openControllerDirectory(string) (*os.File, error)        { return nil, refused }
+func openControllerRecord(*os.File, string) (*os.File, error) { return nil, refused }
