@@ -58,6 +58,13 @@ func Revert(ctx context.Context, cfg Config, target string, h Hooks) (Plan, erro
 		return Plan{Action: ActionReject, Reason: "revert requires a configured channel"}, ErrRejected
 	}
 	cfg.Channel = channel
+	restart := h.Restart
+	if restart == nil {
+		restart, err = InstalledAgentRestart(cfg.BinaryPath, filepath.Dir(cfg.MarkerPath), channel)
+		if err != nil {
+			return Plan{}, err
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return Plan{}, err
 	}
@@ -80,7 +87,7 @@ func Revert(ctx context.Context, cfg Config, target string, h Hooks) (Plan, erro
 	if h.Verify != nil {
 		verify = func(sums, sig, key []byte, _ []string) error { return h.Verify(sums, sig, key) }
 	}
-	man, err := proof.Validate(pub, cfg.Fingerprints, cfg.Channel, cfg.Arch, 1, verify)
+	man, err := proof.Validate(pub, cfg.Fingerprints, cfg.Channel, runtime.GOOS, cfg.Arch, 1, verify)
 	if err != nil {
 		return Plan{}, err
 	}
@@ -155,10 +162,6 @@ func Revert(ctx context.Context, cfg Config, target string, h Hooks) (Plan, erro
 	}
 	if err := WriteMarker(cfg.MarkerPath, Marker{Binary: cfg.BinaryPath, Backup: backup, Version: man.Version, Deadline: time.Now().Add(window), Build: man.Build, ReleaseID: man.ReleaseID}); err != nil {
 		return Plan{}, restore(err)
-	}
-	restart := h.Restart
-	if restart == nil {
-		restart = RestartAgent
 	}
 	if err := ctx.Err(); err != nil {
 		return Plan{}, restore(err)

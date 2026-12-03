@@ -104,7 +104,7 @@ The agent (`hypermesh-agent`, systemd unit `hypermesh-agent.service`) runs one l
    | `lease_stop`, `lease_cancel`, `lease_expiry` | Stop and remove the lease container. |
    | `sell_pause` | Pauses or resumes selling and persists it in `$STATE_DIR/sell.json`. |
 
-5. **Self-update** (optional). With `HYPERMESH_UPDATE_CHANNEL` set to `test` or `prod`, the agent asks the control plane for the newest build, downloads from the short-lived URL it is given, verifies a GPG signature over `checksums.txt` and the binary's SHA-256, and installs it. It waits for any running lease or unacknowledged job, restarts only `hypermesh-agent`, and rolls back if the new binary does not heartbeat. Details: [deploy/agx/update.md](deploy/agx/update.md).
+5. **Self-update** (optional). The agent asks the control plane for the newest build on its configured `test` or `prod` channel, verifies a GPG signature over `checksums.txt` and checks the platform binary's SHA-256. It waits for any running lease or unacknowledged job, restarts its installed agent service, and rolls back if the new binary does not heartbeat. See the [Linux](deploy/agx/update.md) and [macOS](deploy/mac/README.md#signed-agent-updates) setup details.
 
 Heartbeat and job calls send `Authorization: Bearer <device secret>` and `X-Tenant-ID`. Other agent routes (all under `/api/v1/hypermesh/agent/`) are `jobs/{job_id}/result`, `tunnel`, `tunnel/peer`, `tunnel/ack`, `scorecard` and `updates/{channel}`.
 
