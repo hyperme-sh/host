@@ -1044,10 +1044,14 @@ shows saved redacted state; it does not recreate a transient login code or
 require a new enrollment token. Do not delete the private journal to recover.
 
 The Linux owner flow uses the reviewed agent installation plan below. Native
-Darwin owner registration uses the protected manual installation and fixed
-experimental Apple silicon class; see the [Mac owner procedure](../deploy/mac/README.md#owner-device-code-registration)
-for its flags, private journal, explicit expiry/denial restart and ordered launchd
-startup. Both paths share device-login display and browser-approval sequencing.
+Darwin owner registration uses protected installed binaries and the fixed
+experimental Apple silicon class. The [Mac owner procedure](../deploy/mac/README.md#owner-device-code-registration)
+runs over SSH, with browser sign-in and approval on another device. After approval,
+`--start-services` installs the bundled agent and WireGuard LaunchDaemons and
+starts them in the system domain. The optional
+[`--headless-power ac` profile](../deploy/mac/README.md#headless-power-settings)
+applies supported AC power settings and starts the sleep-prevention LaunchDaemon
+before device-code login.
 The secondary token path remains available for non-owner/batch setup; SSH alone
 does not require it. Native enrollment does not qualify hardware or enable selling.
 

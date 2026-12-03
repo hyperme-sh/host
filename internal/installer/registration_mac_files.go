@@ -89,10 +89,14 @@ func macRead(path string, mode os.FileMode, limit int64) ([]byte, error) {
 	return data, nil
 }
 func macWrite(path string, data []byte, replace bool) error {
-	if err := macDirectory(filepath.Dir(path), true, true); err != nil {
+	return macWriteFile(path, data, 0o600, replace, true)
+}
+
+func macWriteFile(path string, data []byte, mode os.FileMode, replace, privateDir bool) error {
+	if err := macDirectory(filepath.Dir(path), true, privateDir); err != nil {
 		return err
 	}
-	if old, err := macRead(path, 0o600, 2<<20); err == nil {
+	if old, err := macRead(path, mode, 2<<20); err == nil {
 		if bytes.Equal(old, data) {
 			return nil
 		}
@@ -110,6 +114,10 @@ func macWrite(path string, data []byte, replace bool) error {
 	if _, err = f.Write(data); err != nil {
 		f.Close()
 		return fmt.Errorf("cannot write registration state")
+	}
+	if err = f.Chmod(mode); err != nil {
+		f.Close()
+		return err
 	}
 	if err = f.Sync(); err != nil {
 		f.Close()
