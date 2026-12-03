@@ -1,7 +1,7 @@
 package agent
 
 import (
- "context"
+	"context"
 	"fmt"
 	"io"
 	"net/url"
@@ -43,19 +43,19 @@ var uuidRE = regexp.MustCompile(`(?i)^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-
 
 // Config is env/flag configuration for the host agent.
 type Config struct {
-	RunAutomaticNative func(context.Context, Config, State, string) error
+	RunAutomaticNative      func(context.Context, Config, State, string) error
 	RunPendingQualification func(context.Context, Config, State) error
-	TrustedMeterBundle string
-	PrivateBlobAccount string // Exact Azure account; empty disables private model delivery.
-	HostName           string
-	Reenroll           bool
-	ControlPlaneURL    string
-	TenantID           string
-	EnrollToken        string
-	ManagedDeviceID    string
-	StateDir           string
-	HeartbeatEvery     time.Duration
-	JobEvery           time.Duration
+	TrustedMeterBundle      string
+	PrivateBlobAccount      string // Exact Azure account; empty disables private model delivery.
+	HostName                string
+	Reenroll                bool
+	ControlPlaneURL         string
+	TenantID                string
+	EnrollToken             string
+	ManagedDeviceID         string
+	StateDir                string
+	HeartbeatEvery          time.Duration
+	JobEvery                time.Duration
 	// DeviceSecret is an optional recovery override. Prefer the value
 	// persisted at 0600 after enroll. Never log it.
 	DeviceSecret string
@@ -126,7 +126,9 @@ type Config struct {
 	// Empty does not check for updates. test tracks builds of main.
 	// prod tracks tagged semver releases. The bytes come from the
 	// control plane, not from GitHub.
-	UpdateChannel string
+	UpdateChannel         string
+	macUpdateKey          []byte
+	macUpdateFingerprints []string
 	// UpdateEvery is how often to check the channel. Zero uses one hour.
 	UpdateEvery time.Duration
 	// UpdateRollback is how long a new binary has to heartbeat before
@@ -167,6 +169,12 @@ const defaultUpdatePubKey = "/etc/hypermesh/update-pubkey.asc"
 // after this returns.
 func FromEnv() Config {
 	fps, fpErr := update.ParseFingerprints(os.Getenv("HYPERMESH_UPDATE_FINGERPRINTS"))
+	channel, configured := os.LookupEnv("HYPERMESH_UPDATE_CHANNEL")
+	var updateKey []byte
+	var updateFingerprints []string
+	if !configured {
+		channel, updateKey, updateFingerprints = update.InstalledMacUpdateTrust()
+	}
 	managedID := strings.TrimSpace(os.Getenv("HYPERMESH_MANAGED_DEVICE_ID"))
 	plane := strings.TrimSpace(os.Getenv("HYPERMESH_CONTROL_PLANE_URL"))
 	if plane == "" && managedID == "" {
@@ -207,7 +215,9 @@ func FromEnv() Config {
 		MetricsAllowNonLoopback:   envBool("HYPERMESH_METRICS_ALLOW_NON_LOOPBACK"),
 		HostType:                  strings.TrimSpace(os.Getenv("HYPERMESH_HOST_TYPE")),
 		WGKeyDir:                  strings.TrimSpace(os.Getenv("HYPERMESH_WG_KEY_DIR")),
-		UpdateChannel:             strings.TrimSpace(os.Getenv("HYPERMESH_UPDATE_CHANNEL")),
+		UpdateChannel:             strings.TrimSpace(channel),
+		macUpdateKey:              updateKey,
+		macUpdateFingerprints:     updateFingerprints,
 		UpdateEvery:               durationEnv("HYPERMESH_UPDATE_EVERY", time.Hour),
 		UpdateRollback:            durationEnv("HYPERMESH_UPDATE_ROLLBACK", 2*time.Minute),
 		UpdatePubKey:              envOr("HYPERMESH_UPDATE_PUBKEY", defaultUpdatePubKey),

@@ -63,11 +63,15 @@ func CheckHash(checksums []byte, name string, payload []byte) error {
 // SelectBinary is the unique hypermesh-agent linux asset for arch in
 // the signed checksum file. Deploy archives are ignored.
 func SelectBinary(checksums, arch string) (string, error) {
+	return selectBinary(checksums, "linux", arch)
+}
+
+func selectBinary(checksums, platform, arch string) (string, error) {
 	arch = strings.TrimSpace(arch)
-	if arch != "arm64" && arch != "amd64" {
-		return "", fmt.Errorf("%w: unsupported arch %q", ErrRejected, arch)
+	if !(platform == "linux" && (arch == "arm64" || arch == "amd64")) && !(platform == "darwin" && arch == "arm64") {
+		return "", fmt.Errorf("%w: unsupported platform %s/%s", ErrRejected, platform, arch)
 	}
-	suffix := "_linux_" + arch
+	suffix := "_" + platform + "_" + arch
 	var match string
 	for _, line := range strings.Split(string(checksums), "\n") {
 		fields := strings.Fields(strings.TrimSpace(line))
@@ -84,7 +88,7 @@ func SelectBinary(checksums, arch string) (string, error) {
 		match = name
 	}
 	if match == "" {
-		return "", fmt.Errorf("%w: no linux/%s agent binary in checksums", ErrRejected, arch)
+		return "", fmt.Errorf("%w: no %s/%s agent binary in checksums", ErrRejected, platform, arch)
 	}
 	return match, nil
 }
@@ -100,15 +104,20 @@ func SelectBinary(checksums, arch string) (string, error) {
 // signature is a rejection. The agent does not fetch this file from
 // the release.
 func GPGVerify(checksums, sig, pubkey []byte, allow []string) error {
+	program, err := exec.LookPath("gpg")
+	if err != nil {
+		return fmt.Errorf("%w: gpg is not installed", ErrRejected)
+	}
+	return gpgVerify(program, checksums, sig, pubkey, allow)
+}
+
+func gpgVerify(program string, checksums, sig, pubkey []byte, allow []string) error {
 	if len(checksums) == 0 || len(sig) == 0 || len(pubkey) == 0 {
 		return fmt.Errorf("%w: checksums, signature, and pubkey are required", ErrRejected)
 	}
 	trusted, err := fingerprintSet(allow)
 	if err != nil || len(trusted) == 0 {
 		return fmt.Errorf("%w: update fingerprints are required", ErrRejected)
-	}
-	if _, err := exec.LookPath("gpg"); err != nil {
-		return fmt.Errorf("%w: gpg is not installed", ErrRejected)
 	}
 	dir, err := os.MkdirTemp("", "hm-update-")
 	if err != nil {
@@ -135,14 +144,14 @@ func GPGVerify(checksums, sig, pubkey []byte, allow []string) error {
 		}
 	}
 	ring := filepath.Join(dir, "ring.gpg")
-	if err := gpg(gnupg, "--no-default-keyring", "--keyring", ring, "--import", pubPath); err != nil {
+	if _, err := gpgStatus(program, gnupg, "--no-default-keyring", "--keyring", ring, "--import", pubPath); err != nil {
 		return fmt.Errorf("%w: pubkey was not imported", ErrRejected)
 	}
-	imported, colons, err := importedFingerprints(gnupg, ring)
+	imported, colons, err := importedFingerprints(program, gnupg, ring)
 	if err != nil || len(imported) == 0 {
 		return fmt.Errorf("%w: pubkey was not imported", ErrRejected)
 	}
-	status, _ := gpgStatus(gnupg, "--no-default-keyring", "--keyring", ring, "--status-fd", "1", "--verify", sigPath, sumPath)
+	status, _ := gpgStatus(program, gnupg, "--no-default-keyring", "--keyring", ring, "--status-fd", "1", "--verify", sigPath, sumPath)
 	if !signatureTrusted(status, trusted) {
 		return fmt.Errorf("%w: checksum signature", ErrRejected)
 	}
@@ -157,13 +166,8 @@ func GPGVerify(checksums, sig, pubkey []byte, allow []string) error {
 	return nil
 }
 
-func gpg(home string, args ...string) error {
-	_, err := gpgStatus(home, args...)
-	return err
-}
-
-func gpgStatus(home string, args ...string) (string, error) {
-	cmd := exec.Command("gpg", append([]string{"--batch", "--homedir", home}, args...)...)
+func gpgStatus(program, home string, args ...string) (string, error) {
+	cmd := exec.Command(program, append([]string{"--batch", "--homedir", home}, args...)...)
 	cmd.Env = append(os.Environ(), "GNUPGHOME="+home)
 	// Status is on stdout (--status-fd 1). Key ids on stderr stay out
 	// of the error returned to the agent log.
@@ -171,8 +175,8 @@ func gpgStatus(home string, args ...string) (string, error) {
 	return string(out), err
 }
 
-func importedFingerprints(home, ring string) (map[string]struct{}, string, error) {
-	out, err := gpgStatus(home, "--no-default-keyring", "--keyring", ring, "--with-colons", "--fingerprint")
+func importedFingerprints(program, home, ring string) (map[string]struct{}, string, error) {
+	out, err := gpgStatus(program, home, "--no-default-keyring", "--keyring", ring, "--with-colons", "--fingerprint")
 	set := parseColonFingerprints(out)
 	if len(set) == 0 {
 		if err != nil {

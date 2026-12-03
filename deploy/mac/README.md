@@ -201,6 +201,29 @@ sudo install -o root -g wheel -m 0755 "$prefix/bin/wireguard-go" /usr/local/libe
 sudo install -o root -g wheel -m 0755 "$prefix/bin/wg" /usr/local/libexec/hypermesh/wg
 ```
 
+### Signed agent updates
+
+The signed owner installer records the selected channel and its signing trust
+in the protected `/etc/hypermesh/recovery-watchdog.json`. On Apple silicon,
+the agent follows that signed channel while idle and selects only the
+`darwin_arm64` executable. It uses root-managed GnuPG from the MacGPG2 package
+or the system path. The updater queues a restart of
+`system/com.fyberlabs.hypermesh-agent`; WireGuard has its own LaunchDaemon.
+The candidate must send an accepted heartbeat. The recovery LaunchDaemon can
+restore the verified previous binary if the candidate fails to start.
+
+The active binary's signed channel and the configured channel must agree.
+To disable automatic updates, set `HYPERMESH_UPDATE_CHANNEL=` in the protected
+agent environment. The explicit channel, trusted key and fingerprints also
+work for installations that provisioned their own updater settings.
+
+An older Mac binary that disables updates needs an initial verified
+replacement from the moving TEST release. The signed recovery of the lab Mac
+is tracked in [Infra #3011](https://github.com/FyberLabs/infra/issues/3011).
+Keep the original enrollment, `agent.env`, registration journal and
+LaunchDaemon. Confirm that the installation has the signed release key and
+channel configured before relying on automatic pickup.
+
 ### Optional Metal runner
 
 For enrollment/heartbeat-only dogfood, skip this section and continue with the
@@ -494,4 +517,4 @@ Darwin command-sequence tests for userspace WireGuard run under `go test ./inter
 
 ## Out of scope
 
-Guided installation, sale activation, installer signing and notarization, automatic updates, CUDA on Mac, a new `llama-cpp-metal` enum value, and fake completions.
+Guided installation, sale activation, installer signing and notarization, CUDA on Mac, a new `llama-cpp-metal` enum value, and fake completions.

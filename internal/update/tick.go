@@ -10,7 +10,6 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -65,10 +64,10 @@ func Tick(ctx context.Context, cfg Config, h Hooks) (Plan, error) {
 }
 
 func tickForOS(goos string, ctx context.Context, cfg Config, h Hooks) (Plan, error) {
-	if goos != "linux" {
+	if goos != "linux" && !(goos == "darwin" && cfg.Arch == "arm64") {
 		return Plan{Action: ActionOff, Reason: "automatic updates require a qualified platform service lifecycle"}, nil
 	}
-	plan, err := tick(ctx, cfg, h)
+	plan, err := tick(goos, ctx, cfg, h)
 	if err != nil {
 		return Plan{}, scrub(err)
 	}
@@ -76,13 +75,16 @@ func tickForOS(goos string, ctx context.Context, cfg Config, h Hooks) (Plan, err
 	return plan, nil
 }
 
-func tick(ctx context.Context, cfg Config, h Hooks) (Plan, error) {
+func tick(goos string, ctx context.Context, cfg Config, h Hooks) (Plan, error) {
 	ch, err := ParseChannel(cfg.Channel)
 	if err != nil {
 		return Plan{Action: ActionReject, Reason: "bad channel"}, err
 	}
 	if ch == "" {
 		return Plan{Action: ActionOff, Reason: "channel unset"}, nil
+	}
+	if goos == "darwin" && cfg.CurrentChannel != ch {
+		return Plan{Action: ActionReject, Reason: "channel differs from the installed macOS release"}, nil
 	}
 	cfg.Channel = ch
 	clock := cfg.Clock
@@ -145,7 +147,7 @@ func tick(ctx context.Context, cfg Config, h Hooks) (Plan, error) {
 		}
 		fps := append([]string(nil), cfg.Fingerprints...)
 		verify = func(checksums, sig, pubkey []byte) error {
-			return GPGVerify(checksums, sig, pubkey, fps)
+			return VerifyInstalled(checksums, sig, pubkey, fps)
 		}
 	}
 	if err := verify(sums, sig, pub); err != nil {
@@ -175,7 +177,7 @@ func tick(ctx context.Context, cfg Config, h Hooks) (Plan, error) {
 	if plan.Action != ActionInstall {
 		return plan, nil
 	}
-	binName, err := SelectBinary(string(sums), cfg.Arch)
+	binName, err := selectBinary(string(sums), goos, cfg.Arch)
 	if err != nil {
 		return Plan{Action: ActionReject, Reason: "no binary for this arch"}, nil
 	}
@@ -202,6 +204,14 @@ func tick(ctx context.Context, cfg Config, h Hooks) (Plan, error) {
 	// replace the binary or restart the agent.
 	if h.StillBusy != nil && h.StillBusy() {
 		return Plan{Action: ActionDefer, Version: plan.Version, Commit: plan.Commit, Reason: "busy"}, nil
+	}
+	restart := h.Restart
+	if restart == nil {
+		command, err := installedAgentRestart(goos, cfg.BinaryPath, filepath.Dir(cfg.MarkerPath), ch)
+		if err != nil {
+			return Plan{}, err
+		}
+		restart = command.run
 	}
 	install := h.Install
 	if install == nil {
@@ -268,16 +278,12 @@ func tick(ctx context.Context, cfg Config, h Hooks) (Plan, error) {
 	}); err != nil {
 		return Plan{}, restore(err, true)
 	}
-	restart := h.Restart
-	if restart == nil {
-		restart = RestartAgent
-	}
 	if err := ctx.Err(); err != nil {
 		return Plan{}, restore(err, true)
 	}
 	if err := restart(ctx); err != nil {
-		// systemd can stop the old agent and its systemctl child before
-		// systemctl acknowledges the queued restart. On shutdown, keep the
+		// The service manager can stop the old agent before its restart
+		// command acknowledges the handoff. On shutdown, keep the
 		// candidate and marker so the next process can confirm or roll back.
 		if errors.Is(ctx.Err(), context.Canceled) {
 			return Plan{}, ctx.Err()
@@ -337,49 +343,4 @@ func planeHashMatches(checksums []byte, name string, art Artifact) error {
 
 func osRead(path string) ([]byte, error) {
 	return os.ReadFile(path)
-}
-
-// RestartAgent queues a restart for the standard agent service.
-func RestartAgent(ctx context.Context) error {
-	return restart(ctx, "systemctl", "--no-block", "restart", AgentUnit)
-}
-
-// RestartInstalledAgent maps only the installer-owned isolated paths to
-// their units. A supplied unit name is never accepted from update metadata.
-func RestartInstalledAgent(ctx context.Context, binaryPath, stateDir string) error {
-	unit := AgentUnit
-	switch {
-	case binaryPath == "/etc/hypermesh-halo-test/hypermesh-agent" && stateDir == "/var/lib/hypermesh-halo-test":
-		unit = "hypermesh-halo-test-agent.service"
-	case binaryPath == "/etc/hypermesh-forum-test/hypermesh-agent" && stateDir == "/var/lib/hypermesh-forum-test":
-		unit = "hypermesh-forum-test-agent.service"
-	case strings.HasPrefix(binaryPath, "/etc/hypermesh-halo-test/"),
-		strings.HasPrefix(binaryPath, "/etc/hypermesh-forum-test/"),
-		stateDir == "/var/lib/hypermesh-halo-test", stateDir == "/var/lib/hypermesh-forum-test":
-		return fmt.Errorf("hypermesh update: installed profile paths do not match")
-	}
-	return restart(ctx, "systemctl", "--no-block", "restart", unit)
-}
-
-func restart(ctx context.Context, name string, args ...string) error {
-	if !restartAllowed(name, args) {
-		return fmt.Errorf("hypermesh update: refusing to run %s", name)
-	}
-	cmd := exec.CommandContext(ctx, name, args...)
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("hypermesh update: systemctl restart %s", args[2])
-	}
-	return nil
-}
-
-func restartAllowed(name string, args []string) bool {
-	if name != "systemctl" || len(args) != 3 || args[0] != "--no-block" || args[1] != "restart" {
-		return false
-	}
-	switch args[2] {
-	case AgentUnit, "hypermesh-halo-test-agent.service", "hypermesh-forum-test-agent.service":
-		return true
-	default:
-		return false
-	}
 }

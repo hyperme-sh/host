@@ -388,8 +388,7 @@ func TestTickVerificationAndBusy(t *testing.T) {
 
 	t.Run("install restarts agent only", func(t *testing.T) {
 		var got []byte
-		var restartName string
-		var restartArgs []string
+		var restarted bool
 		plan, err := Tick(context.Background(), base, Hooks{
 			Source: src,
 			Verify: func(_, _, _ []byte) error { return nil },
@@ -400,17 +399,7 @@ func TestTickVerificationAndBusy(t *testing.T) {
 				got = append([]byte(nil), payload...)
 				return dest + ".pre-" + sanitizeVersion(previous), nil
 			},
-			Restart: func(ctx context.Context) error {
-				if !restartAllowed("systemctl", []string{"--no-block", "restart", AgentUnit}) {
-					t.Fatal("restart not allowed")
-				}
-				if restartAllowed("systemctl", []string{"restart", "hypermesh-wg"}) || restartAllowed("reboot", nil) {
-					t.Fatal("wg or reboot was allowed")
-				}
-				restartName = "systemctl"
-				restartArgs = []string{"--no-block", "restart", AgentUnit}
-				return nil
-			},
+			Restart: func(context.Context) error { restarted = true; return nil },
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -421,8 +410,8 @@ func TestTickVerificationAndBusy(t *testing.T) {
 		if string(got) != string(bin) {
 			t.Fatalf("payload %q", got)
 		}
-		if restartName != "systemctl" || strings.Join(restartArgs, " ") != "--no-block restart hypermesh-agent" {
-			t.Fatalf("restart %s %v", restartName, restartArgs)
+		if !restarted {
+			t.Fatal("restart hook did not run")
 		}
 		m, err := ReadMarker(base.MarkerPath)
 		if err != nil || m == nil {
@@ -2810,46 +2799,5 @@ func TestTickUsesInstalledOriginForProductionSwitch(t *testing.T) {
 				t.Fatalf("%+v installed=%v restarted=%v", p, installed, restarted)
 			}
 		})
-	}
-}
-
-func TestRestartAgentQueuesOnlyItsOwnUnit(t *testing.T) {
-	dir := t.TempDir()
-	// Reject a blocking restart: the caller is itself the service being stopped.
-	script := "#!/bin/sh\n[ \"$#\" -eq 3 ] && [ \"$1\" = --no-block ] && [ \"$2\" = restart ] && [ \"$3\" = hypermesh-agent ]\n"
-	if err := os.WriteFile(filepath.Join(dir, "systemctl"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
-	if err := RestartAgent(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	for _, args := range [][]string{
-		{"restart", AgentUnit},
-		{"--no-block", "restart", "hypermesh-wg"},
-		{"--no-block", "restart", AgentUnit, "other.service"},
-	} {
-		if restartAllowed("systemctl", args) {
-			t.Fatalf("unsafe restart accepted: %v", args)
-		}
-	}
-}
-
-func TestRestartInstalledAgentOnlyTargetsMatchingProfile(t *testing.T) {
-	dir := t.TempDir()
-	script := "#!/bin/sh\n[ \"$#\" -eq 3 ] && [ \"$1\" = --no-block ] && [ \"$2\" = restart ] && [ \"$3\" = \"$EXPECTED_UNIT\" ]\n"
-	if err := os.WriteFile(filepath.Join(dir, "systemctl"), []byte(script), 0700); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", dir)
-	for _, profile := range []string{"halo", "forum"} {
-		prefix := "hypermesh-" + profile + "-test"
-		t.Setenv("EXPECTED_UNIT", prefix+"-agent.service")
-		if err := RestartInstalledAgent(context.Background(), "/etc/"+prefix+"/hypermesh-agent", "/var/lib/"+prefix); err != nil {
-			t.Fatal(err)
-		}
-		if err := RestartInstalledAgent(context.Background(), "/etc/"+prefix+"/hypermesh-agent", "/var/lib/hypermesh"); err == nil {
-			t.Fatal("accepted a mismatched profile state path")
-		}
 	}
 }

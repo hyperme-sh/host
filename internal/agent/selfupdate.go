@@ -139,6 +139,9 @@ func (a *Agent) defaultSelfUpdate(ctx context.Context, busy bool) error {
 }
 
 func (a *Agent) selectedSelfUpdate(ctx context.Context, busy bool, target string, revert bool, binary string) error {
+	if runtime.GOOS != "linux" && !(runtime.GOOS == "darwin" && runtime.GOARCH == "arm64") {
+		return nil
+	}
 	var err error
 	if binary == "" {
 		binary, err = a.softwareBinary()
@@ -154,15 +157,26 @@ func (a *Agent) selectedSelfUpdate(ctx context.Context, busy bool, target string
 	if err != nil {
 		return err
 	}
-	if runtime.GOOS == "linux" {
-		unlock, err := update.LockProfile(filepath.Join(filepath.Dir(marker), update.ProfileLockName))
-		if errors.Is(err, update.ErrProfileBusy) {
-			return nil
-		}
+	restart, err := update.InstalledAgentRestart(binary, filepath.Dir(marker), a.cfg.UpdateChannel)
+	if err != nil {
+		return err
+	}
+	unlock, err := update.LockProfile(filepath.Join(filepath.Dir(marker), update.ProfileLockName))
+	if errors.Is(err, update.ErrProfileBusy) {
+		return nil
+	}
+	if err != nil {
+		return fmt.Errorf("lock Host update profile: %w", err)
+	}
+	defer unlock()
+	if runtime.GOOS == "darwin" {
+		pending, err := update.ReadMarker(marker)
 		if err != nil {
-			return fmt.Errorf("lock Host update profile: %w", err)
+			return err
 		}
-		defer unlock()
+		if pending != nil {
+			return errUpdateDeferred
+		}
 	}
 	badBuild, err := update.ReadBadBuild(filepath.Join(filepath.Dir(marker), update.BadName))
 	if err != nil {
@@ -187,10 +201,12 @@ func (a *Agent) selectedSelfUpdate(ctx context.Context, busy bool, target string
 	hooks := update.Hooks{
 		Source:    a.updateSource(),
 		StillBusy: a.Busy,
-		Restart: func(ctx context.Context) error {
-			return update.RestartInstalledAgent(ctx, binary, filepath.Dir(marker))
-		},
-		Log: a.log,
+		Restart:   restart,
+		Log:       a.log,
+	}
+	if len(a.cfg.macUpdateKey) != 0 {
+		cfg.Fingerprints = a.cfg.macUpdateFingerprints
+		hooks.ReadFile = func(string) ([]byte, error) { return a.cfg.macUpdateKey, nil }
 	}
 	var plan update.Plan
 	if revert {

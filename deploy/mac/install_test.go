@@ -116,7 +116,7 @@ func assertPathDirs(t *testing.T, body string, want ...string) {
 	}
 }
 
-func TestEnvExampleKeepsLinuxPathsAndDisablesUpdate(t *testing.T) {
+func TestEnvExampleDefersToInstalledUpdateProfile(t *testing.T) {
 	body := string(mustRead(t, "agent.env.example"))
 	for _, needle := range []string{
 		"HYPERMESH_CONTROL_PLANE_URL=https://api.test.hyperme.sh",
@@ -127,6 +127,7 @@ func TestEnvExampleKeepsLinuxPathsAndDisablesUpdate(t *testing.T) {
 		"HYPERMESH_GGUF_PATH=/var/lib/hypermesh/models/model.gguf",
 		"HYPERMESH_WG_USERSPACE=1",
 		"HYPERMESH_LICENSE_ACCEPT",
+		"# HYPERMESH_UPDATE_CHANNEL=",
 	} {
 		if !strings.Contains(body, needle) {
 			t.Fatalf("env example missing %s", needle)
@@ -135,7 +136,7 @@ func TestEnvExampleKeepsLinuxPathsAndDisablesUpdate(t *testing.T) {
 	for _, line := range strings.Split(body, "\n") {
 		line = strings.TrimSpace(line)
 		if strings.HasPrefix(line, "HYPERMESH_UPDATE_CHANNEL=") {
-			t.Fatalf("darwin example must not set an update channel: %s", line)
+			t.Fatalf("darwin example overrides the installed update channel: %s", line)
 		}
 		if strings.HasPrefix(line, "HYPERMESH_LICENSE_ACCEPT=") {
 			t.Fatalf("darwin example accepted the Terms: %s", line)

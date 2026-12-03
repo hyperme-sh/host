@@ -27,8 +27,8 @@ import (
 const (
 	watchdogConfigPath = "/etc/hypermesh/recovery-watchdog.json"
 	watchdogExecutable = "/usr/local/libexec/hypermesh-recovery"
-	watchdogStateDir   = "/var/lib/hypermesh"
-	watchdogAgent      = "/usr/local/bin/hypermesh-agent"
+	watchdogStateDir   = update.StandardAgentState
+	watchdogAgent      = update.StandardAgentBinary
 )
 
 type recoveryProfile struct {
@@ -118,7 +118,7 @@ func (h hostRecovery) service(ctx context.Context) (running bool, down bool, err
 		}
 		return running, down, err
 	}
-	raw, err := h.command(ctx, "/bin/launchctl", "print", "system/com.fyberlabs.hypermesh-agent")
+	raw, err := h.command(ctx, "/bin/launchctl", "print", update.MacAgentService)
 	if err != nil {
 		// An unloaded daemon may be undergoing deliberate maintenance.
 		return false, false, err
@@ -150,6 +150,10 @@ func launchdRecoveryState(raw string) (bool, bool, error) {
 }
 
 func (h hostRecovery) Inspect(ctx context.Context) (watchdog.Health, error) {
+	return h.inspect(ctx, false)
+}
+
+func (h hostRecovery) inspect(ctx context.Context, rollingBack bool) (watchdog.Health, error) {
 	var health watchdog.Health
 	raw, err := watchdogRead(filepath.Join(h.profile.state, "device.json"), 64<<10)
 	if errors.Is(err, os.ErrNotExist) {
@@ -189,7 +193,11 @@ func (h hostRecovery) Inspect(ctx context.Context) (watchdog.Health, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return health, err
 	}
-	for _, name := range []string{"lease.json", "maintenance.json", update.MarkerName} {
+	blockers := []string{"lease.json", "maintenance.json"}
+	if !rollingBack {
+		blockers = append(blockers, update.MarkerName)
+	}
+	for _, name := range blockers {
 		if _, err := os.Lstat(filepath.Join(h.profile.state, name)); !errors.Is(err, os.ErrNotExist) {
 			return health, nil
 		}
@@ -227,18 +235,15 @@ func (h hostRecovery) Restart(ctx context.Context) error {
 		_, err := h.command(ctx, "/usr/bin/systemctl", "start", "--", h.profile.unit)
 		return err
 	}
-	_, err := h.command(ctx, "/bin/launchctl", "kickstart", "system/com.fyberlabs.hypermesh-agent")
+	_, err := h.command(ctx, "/bin/launchctl", "kickstart", update.MacAgentService)
 	return err
 }
 
-// Ordinary Linux updates retain signed release records. Include those records
+// Ordinary updates retain signed release records. Include those records
 // in the recovery floor so a stale public channel cannot undo an update.
 func (h hostRecovery) signedFloor() (int, error) {
 	floor := h.config.Build
-	if runtime.GOOS != "linux" {
-		return floor, nil
-	}
-	dir := filepath.Join(h.profile.state, "update-history")
+	dir := macPath("", filepath.Join(h.profile.state, "update-history"))
 	files, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return floor, nil
@@ -263,7 +268,7 @@ func (h hostRecovery) signedFloor() (int, error) {
 			continue
 		}
 		verified, err := proof.Validate(h.config.Key, h.config.Fingerprints, h.config.Channel,
-			runtime.GOARCH, floor, update.GPGVerify)
+			runtime.GOOS, runtime.GOARCH, floor, update.VerifyInstalled)
 		if err != nil {
 			return 0, err
 		}
@@ -428,6 +433,16 @@ func RunWatchdog(ctx context.Context, args []string, out, diagnostic io.Writer) 
 			return 1
 		}
 		host.startDisabled = disabled
+	} else {
+		restored, err := host.rollbackExpiredMacUpdate(ctx, time.Now())
+		if err != nil {
+			fmt.Fprintln(diagnostic, err)
+			return 1
+		}
+		if restored {
+			fmt.Fprintln(out, "restored previous macOS agent; launchd will retry startup")
+			return 0
+		}
 	}
 	result, err := watchdog.Check(ctx, host, state, time.Now())
 	var notice watchdog.Notice
