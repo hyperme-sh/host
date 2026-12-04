@@ -273,15 +273,15 @@ Commands:
                Use plan-agent --help; requires completed prerequisite plan.
   install-agent  apply/resume reviewed first installation; leaves services inactive.
                --plan FILE --approve-plan SHA256
-  apply-setup  apply or resume reviewed Linux prerequisites; requires root.
-               --plan FILE --approve-plan SHA256 [--state-dir DIR]
-  setup-status show the persistent stage/error for a prerequisite application.
+  apply-setup  apply reviewed prerequisites on Linux or Apple silicon macOS; requires root.
+               --plan FILE --approve-plan SHA256; Linux also accepts --state-dir DIR.
+  setup-status show the persistent stage/error for a Linux prerequisite application.
                --plan-sha SHA256 [--state-dir DIR]
   platforms  list platform and accelerator release targets and qualification gaps.
-  plan-setup  review versioned Linux prerequisite package and headless changes.
-              Resource/readiness flags plus --profile auto and optional --headless.
+  plan-setup  review Linux prerequisite packages or macOS WireGuard tools.
+              On Linux, use resource/readiness flags, --profile auto and optional --headless.
               --wireguard-mode kernel (default) or userspace; only userspace needs wireguard-go.
-              --list-profiles lists candidate policies; this command applies nothing.
+              --list-profiles lists Linux policies; planning applies nothing.
   download  fetch a signed deploy CLI or agent using independently trusted key material.
             --artifact deploy (default) or agent; --match-installer selects this installer's release identity.
             Use download --help for required release, channel and build constraints.

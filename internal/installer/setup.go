@@ -121,8 +121,7 @@ func (s setupSource) output(ctx context.Context, name string, args ...string) ([
 // installation happens here. Shell redirection is the caller's output choice.
 func RunSetupPlan(ctx context.Context, args []string, out, diagnostic io.Writer) int {
 	if runtime.GOOS != "linux" {
-		fmt.Fprintln(diagnostic, "plan-setup currently requires Linux")
-		return 1
+		return runOtherSetupPlan(args, out, diagnostic)
 	}
 	return runSetupPlan(ctx, args, out, diagnostic, setupSource{}, func(ctx context.Context, args []string, out, diagnostic io.Writer) int {
 		return RunPlan(ctx, args, out, diagnostic)
