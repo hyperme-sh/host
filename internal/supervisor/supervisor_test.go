@@ -619,7 +619,7 @@ func TestDockerfileIsOneImage(t *testing.T) {
 	if !strings.Contains(text, "hypermesh-supervisor") {
 		t.Fatal("image does not carry hypermesh-supervisor")
 	}
-	if !strings.Contains(text, "golang:1.22-bookworm") {
+	if !strings.Contains(text, "golang:1.27-bookworm") {
 		t.Fatal("build stage should stay on the golang bookworm image")
 	}
 	if !strings.Contains(text, "CGO_ENABLED=0") {
