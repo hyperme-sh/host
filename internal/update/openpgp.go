@@ -36,6 +36,9 @@ func verifySignatureAt(checksums, signature, publicKeys []byte, fingerprints []s
 	if err != nil {
 		return fmt.Errorf("%w: invalid checksum signature armor", ErrRejected)
 	}
+	if err := checkDetachedPackets(signature); err != nil {
+		return err
+	}
 	config := &packet.Config{Time: func() time.Time { return now }}
 	message, err := openpgp.VerifyDetachedSignatureReader(keys, bytes.NewReader(checksums), bytes.NewReader(signature), config)
 	if err != nil {
@@ -62,13 +65,43 @@ func verifySignatureAt(checksums, signature, publicKeys []byte, fingerprints []s
 		// that the exact key is still valid at the time of the update.
 		current, ok := key.Entity.SigningKeyById(now, key.PublicKey.KeyId, config)
 		primary := key.Entity.PrimaryKey
-		if !ok || !bytes.Equal(current.PublicKey.Fingerprint, key.PublicKey.Fingerprint) ||
+		if !ok || !bytes.Equal(current.PublicKey.Fingerprint, key.PublicKey.Fingerprint) || hasRevocation(key) ||
 			lifetimeElapsed(primary.CreationTime, now, current.PrimarySelfSignature.KeyLifetimeSecs) ||
 			lifetimeElapsed(current.PublicKey.CreationTime, now, current.SelfSignature.KeyLifetimeSecs) {
 			return fmt.Errorf("%w: signing key is expired or revoked", ErrRejected)
 		}
 	}
 	return nil
+}
+
+func checkDetachedPackets(signature []byte) error {
+	packets := bytes.NewReader(signature)
+	for packets.Len() > 0 {
+		p, err := packet.Read(packets)
+		if err != nil {
+			return fmt.Errorf("%w: invalid checksum signature packet", ErrRejected)
+		}
+		switch p.(type) {
+		case *packet.Signature, *packet.Marker:
+		default:
+			return fmt.Errorf("%w: unexpected checksum signature packet", ErrRejected)
+		}
+	}
+	return nil
+}
+
+func hasRevocation(key *openpgp.Key) bool {
+	// The installed keyring is trusted configuration. Reject revocation
+	// records for this signer even if OpenPGP cannot verify their issuer.
+	if len(key.Entity.Revocations) > 0 {
+		return true
+	}
+	for _, subkey := range key.Entity.Subkeys {
+		if subkey.PublicKey == key.PublicKey {
+			return len(subkey.Revocations) > 0
+		}
+	}
+	return false
 }
 
 func updateKeyRing(publicKeys []byte) (openpgp.EntityList, error) {

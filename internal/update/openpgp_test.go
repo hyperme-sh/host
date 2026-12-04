@@ -2,6 +2,7 @@ package update
 
 import (
 	"bytes"
+	"crypto"
 	"errors"
 	"testing"
 	"time"
@@ -9,6 +10,31 @@ import (
 	"github.com/ProtonMail/go-crypto/openpgp/packet"
 	openpgp "github.com/ProtonMail/go-crypto/openpgp/v2"
 )
+
+func TestVerifySignatureRejectsUnverifiableRevocation(t *testing.T) {
+	start := time.Date(2026, 1, 5, 12, 0, 0, 0, time.UTC)
+	config := signingConfig(start)
+	signer := newSigningEntity(t, config)
+	other := newSigningEntity(t, config)
+	payload := []byte("signed checksums\n")
+	var signature bytes.Buffer
+	if err := openpgp.DetachSign(&signature, []*openpgp.Entity{signer}, bytes.NewReader(payload), config); err != nil {
+		t.Fatal(err)
+	}
+	revocation := &packet.Signature{
+		Version: other.PrimaryKey.Version, SigType: packet.SigTypeKeyRevocation,
+		PubKeyAlgo: other.PrimaryKey.PubKeyAlgo, Hash: crypto.SHA256,
+		CreationTime: start, IssuerKeyId: &other.PrimaryKey.KeyId,
+	}
+	if err := revocation.RevokeKey(signer.PrimaryKey, other.PrivateKey, config); err != nil {
+		t.Fatal(err)
+	}
+	signer.Revocations = append(signer.Revocations, packet.NewVerifiableSig(revocation))
+	fingerprints := []string{openPGPFingerprint(signer.PrimaryKey.Fingerprint)}
+	if err := verifySignatureAt(payload, signature.Bytes(), exportedSigningKey(t, signer), fingerprints, start); !errors.Is(err, ErrRejected) {
+		t.Fatalf("accepted a signer with an unverifiable revocation: %v", err)
+	}
+}
 
 func TestVerifySignatureWithSigningSubkey(t *testing.T) {
 	t.Setenv("PATH", t.TempDir())
