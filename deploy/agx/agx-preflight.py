@@ -28,6 +28,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from typing import Any, Callable
 
@@ -421,20 +422,45 @@ def collect_facts(
     }
 
 
+def write_report(output: Path, text: str) -> None:
+    parent = output.parent
+    if parent.resolve() != parent or output.is_symlink():
+        raise ValueError("report output must use a real path")
+    parent.mkdir(parents=True, exist_ok=True)
+    pending = None
+    try:
+        with tempfile.NamedTemporaryFile(prefix=".agx-preflight-", dir=parent,
+                                         mode="w", encoding="utf-8", delete=False) as stream:
+            pending = Path(stream.name)
+            stream.write(text)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(pending, output)
+    finally:
+        if pending is not None:
+            pending.unlink(missing_ok=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--write",
         type=Path,
         default=None,
-        help="Also write the JSON report to this path",
+        help="Confirm the path set by AGX_PREFLIGHT_OUTPUT",
     )
     args = parser.parse_args(argv)
+    selected = os.environ.get("AGX_PREFLIGHT_OUTPUT")
+    output = Path(selected).absolute() if selected else None
+    if args.write is not None and (output is None or args.write.absolute() != output):
+        parser.error("Output must match AGX_PREFLIGHT_OUTPUT")
     report = evaluate(collect_facts())
     text = json.dumps(report, indent=2) + "\n"
-    if args.write:
-        args.write.parent.mkdir(parents=True, exist_ok=True)
-        args.write.write_text(text, encoding="utf-8")
+    if output is not None:
+        try:
+            write_report(output, text)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"Cannot write AGX preflight report: {exc}\n")
     sys.stdout.write(text)
     if report["ok"]:
         return EXIT_READY

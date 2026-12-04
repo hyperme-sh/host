@@ -60,6 +60,8 @@ class PrivacyTests(unittest.TestCase):
                     self.assertIn("never", args)
                     self.assertIn("runc", args)
                     self.assertNotIn("-v", args)
+                    self.assertNotIn("--tmpfs", args)
+                    self.assertIn("--read-only", args)
                     return 0, b"id\n"
                 if "start" in args:
                     seen["started"] = True
