@@ -24,3 +24,25 @@ the existing private UID-checked socket and initially support the Linux host bri
 
 Unit contracts cover peer identity, exact-byte preservation, credential containment
 and configured route refusal. This adapter supports Visor #219 / hypermesh-vscode #9.
+
+## Assigned browser grant
+
+The configured non-root peer can POST to `/browser-grant` on the same private
+socket. Use the assigned machine binding from `/machine-context` and the
+committed task selectors. The body has `version` (1), `tenant_id`, `device_id`,
+`bot_id`, `assignment_id`, `session_id`, `project_id`, `task_id`, `delivery_id`,
+`grant_id`, and `worker_generation`.
+
+Omit `browser_action` to inspect the assigned session. Before sending browser
+input, include `browser_action` with `browser_session_id`, exact HTTPS
+`origin`, and `action` (`navigate` or `read_text`). The bridge runs
+Conductor's `worker-grant` command against its configured Plane origin for each
+request. It checks the echoed task binding and configured workspace and passes
+the browser-only reply to Visor. The machine credential stays in Host and
+Conductor's private command input.
+
+The reply echoes the selectors and adds `state` (`active`), `expires_at_ms`,
+`grant_expires_at_ms`, and `browser` with its `browser_session_id`,
+`allowed_origins`, and `actions`. Refusal or loss of authority stops input.
+Use the short `expires_at_ms` deadline even if the original grant lasts longer.
+An older Conductor binary without the command returns unavailable through Host.
