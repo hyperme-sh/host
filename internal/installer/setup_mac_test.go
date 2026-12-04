@@ -11,7 +11,10 @@ import (
 
 func prepareMacSetupFixture(t *testing.T) string {
 	t.Helper()
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tool := range []struct{ pkg, name string }{
 		{"wireguard-go", "wireguard-go"},
 		{"wireguard-tools", "wg"},
