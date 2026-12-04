@@ -46,6 +46,26 @@ func TestWireGuardPlistOwnsUtun(t *testing.T) {
 	assertPathDirs(t, body, "/usr/bin", "/bin", "/usr/sbin", "/sbin")
 }
 
+func TestCaffeinatePlistKeepsTheMacAwakeOnAC(t *testing.T) {
+	body := string(mustRead(t, "com.fyberlabs.hypermesh-caffeinate.plist"))
+	for _, needle := range []string{
+		"<string>com.fyberlabs.hypermesh-caffeinate</string>",
+		"<key>RunAtLoad</key>\n\t<true/>",
+		"<key>KeepAlive</key>\n\t<true/>",
+		"<string>/usr/bin/caffeinate</string>\n\t\t<string>-s</string>",
+	} {
+		if !strings.Contains(body, needle) {
+			t.Fatalf("caffeinate plist missing %s", needle)
+		}
+	}
+	for _, argument := range []string{"-i", "-m", "-d"} {
+		if strings.Contains(body, "<string>"+argument+"</string>") {
+			t.Fatalf("caffeinate plist applies an assertion outside AC power: %s", argument)
+		}
+	}
+	assertNoHomebrew(t, body)
+}
+
 func TestInstallCopiesRootOwnedBinaries(t *testing.T) {
 	body := string(mustRead(t, "README.md"))
 	const rootBin = "/usr/local/libexec/hypermesh"

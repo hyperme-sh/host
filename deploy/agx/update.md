@@ -14,9 +14,12 @@ The test channel tracks `main` and the prod channel tracks tagged releases. Host
 The `release.yml` workflow moves TEST on a push to `main`. It also supports a
 main dispatch to replay an exact TEST source. Pushing a new `vX.Y.Z` tag from
 main history copies the verified TEST downloads to a versioned GitHub
-prerelease. The automatic publisher also attaches its signed
-`tested-release-manifest.json` to `test-<build>-<short-sha>` and publishes
-the durable record as `test-<full-sha>`.
+prerelease. A separate `release-record.yml` workflow runs when the publisher or
+main CI finishes. Once both are successful for the exact TEST source, it
+attests `tested-release-manifest.json`, attaches it to
+`test-<build>-<short-sha>`, and publishes the durable record as
+`test-<full-sha>`. The moving TEST channel advances as signed builds are
+published, including while CI for earlier builds waits for runners.
 
 The `promote.yml` workflow accepts a single `version` input. Dispatch it at the
 same `vX.Y.Z` tag so the existing tag-scoped Azure identity can publish. Infra's
@@ -35,16 +38,22 @@ because their package metadata and embedded build number are allocated at
 promotion.
 
 ```sh
+signer=release.yml
+if jq -e 'has("publication")' tested-release-manifest.json >/dev/null; then
+  signer=release-record.yml
+fi
 gh attestation verify tested-release-manifest.json --repo hyperme-sh/host \
-  --signer-workflow hyperme-sh/host/.github/workflows/release.yml \
+  --signer-workflow "hyperme-sh/host/.github/workflows/$signer" \
   --source-ref refs/heads/main \
   --source-digest "$(jq -r .workflow.sha tested-release-manifest.json)" \
   --deny-self-hosted-runners --format json
 ```
 
 Match the result's certificate `runInvocationURI` to the exact run and
-attempt in `.workflow`, and confirm that run and the recorded `.ci_run_id`
-and `.ci_run_attempt` succeeded in GitHub Actions. For the live prod pointer,
+attempt in `.workflow`. For a deferred record, confirm the run and attempt in
+`.publication` succeeded. For an older record, confirm the successful
+publication in `.workflow`. In both cases, confirm success for the recorded
+`.ci_run_id` and `.ci_run_attempt` on the exact TEST source. For the live prod pointer,
 use the plane response for the `prod` channel and compare the selected
 version, source commit, and binary digest against `release.json` and
 `checksums.txt` after verifying the signature with the established Host release
@@ -150,7 +159,7 @@ The signature and the SHA-256 in `checksums.txt` are the trust anchor. The plane
 
 1. `GET` that URL with the device credential.
 2. Download `checksums.txt` and `checksums.txt.sig` (or `.asc`) from the SAS URLs. The download sends no `Authorization` header. The read stops at `size`.
-3. `gpg --status-fd 1 --verify` with the keys in `/etc/hypermesh/update-pubkey.asc`. The status must contain `GOODSIG` and a `VALIDSIG` line whose fingerprint is listed in `HYPERMESH_UPDATE_FINGERPRINTS`. A key that is only in the pubkey file is not enough. `EXPKEYSIG`, `REVKEYSIG`, `EXPSIG`, `BADSIG`, and `ERRSIG` reject the signature, including when `VALIDSIG` is also present. An expired or revoked key is rejected. A zero exit code without `VALIDSIG` rejects.
+3. Verify each detached OpenPGP signature in process with the keys in `/etc/hypermesh/update-pubkey.asc`. The signing key or its primary key must match a full fingerprint in `HYPERMESH_UPDATE_FINGERPRINTS`. Reject invalid or expired signatures and expired or revoked signing keys.
 4. Download `release.json`. Its SHA-256 must be in the signed checksum file, and its channel, version, commit, and `build` must match the plane's 200 body. The host uses that signed `build` for the newer-than-current check.
 5. Download the binary for the installed OS and architecture. Its SHA-256 must be in the signed checksum file. Failure rejects.
 6. A signed `build` lower than the running build is refused. An equal build is up to date when the commit matches, and is refused when it does not. A build this host already rolled back is skipped until a strictly newer build appears. Same test commit on a newer build, or a prod version that is not newer, skips. A lease or an unacked job result defers. Otherwise install.
@@ -163,7 +172,7 @@ Query strings are removed from errors. A missing pubkey, a bad signature, a size
 
 During rotation, enroll or Ansible writes the old block and the new block into that same file and adds the new fingerprint to the list. After every host has the new block, remove the old block and the old fingerprint. A signature from the removed key then fails.
 
-`gpg` must be on `PATH`.
+The installed agent and watchdog verify signatures without a separate GnuPG executable. The Python bootstrap and release publisher still use GnuPG.
 
 ```bash
 sudo install -m 0644 hypermesh-release.pub /etc/hypermesh/update-pubkey.asc

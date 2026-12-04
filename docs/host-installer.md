@@ -442,7 +442,7 @@ the original URL may not carry credentials or query parameters. HTTPS redirects
 are allowed for asset delivery, with a bounded count. Error messages exclude
 URLs and server response bodies.
 
-The signature is checked with the existing GPG verifier before signed metadata
+The installer checks the detached OpenPGP signature in process before signed metadata
 is used. The downloader checks release.json's hash, channel, build floor, commit,
 version and release ID, then verifies the chosen architecture's binary hash.
 The caller supplies the build floor: zero permits any positive build and
@@ -462,7 +462,8 @@ the new CLI, install packages, alter services or enroll a device.
 
 Tests cover signature rejection, metadata/binary tampering, wrong channel,
 older builds, existing destinations, staging cleanup, size limits and
-cancellation. The existing GPG verifier suite supplies cryptographic coverage.
+cancellation. The OpenPGP verifier tests cover fingerprint trust, expiration,
+revocation and GnuPG-generated release signatures.
 Physical AGX/N5 validation remains pending.
 
 ## Persistent accepted-build tracking
@@ -1044,10 +1045,14 @@ shows saved redacted state; it does not recreate a transient login code or
 require a new enrollment token. Do not delete the private journal to recover.
 
 The Linux owner flow uses the reviewed agent installation plan below. Native
-Darwin owner registration uses the protected manual installation and fixed
-experimental Apple silicon class; see the [Mac owner procedure](../deploy/mac/README.md#owner-device-code-registration)
-for its flags, private journal, explicit expiry/denial restart and ordered launchd
-startup. Both paths share device-login display and browser-approval sequencing.
+Darwin owner registration uses protected installed binaries and the fixed
+experimental Apple silicon class. The [Mac owner procedure](../deploy/mac/README.md#owner-device-code-registration)
+runs over SSH, with browser sign-in and approval on another device. After approval,
+`--start-services` installs the bundled agent and WireGuard LaunchDaemons and
+starts them in the system domain. The optional
+[`--headless-power ac` profile](../deploy/mac/README.md#headless-power-settings)
+applies supported AC power settings and starts the sleep-prevention LaunchDaemon
+before device-code login.
 The secondary token path remains available for non-owner/batch setup; SSH alone
 does not require it. Native enrollment does not qualify hardware or enable selling.
 

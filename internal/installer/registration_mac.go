@@ -17,7 +17,6 @@ import (
 	"strings"
 	"time"
 
-	mac "github.com/FyberLabs/hypermesh-host/deploy/mac"
 	"github.com/FyberLabs/hypermesh-host/internal/agent"
 	"github.com/FyberLabs/hypermesh-host/internal/hardware"
 	"github.com/FyberLabs/hypermesh-host/internal/hostregistration"
@@ -98,28 +97,29 @@ func macSnapshotWithAgent(ctx context.Context, d macRegistrationDeps, c macRegis
 	h := hostregistration.Hardware{Profile: "apple-silicon", Architecture: "arm64", CPU: f.Processor, GPU: "metal accelerator", SystemMemoryBytes: f.MemoryBytes, ModelMemoryBytes: p.ModelBudgetBytes}
 	files := map[string]string{}
 	for _, spec := range []struct {
-		path     string
-		mode     os.FileMode
-		expected string
+		path string
+		mode os.FileMode
 	}{
-		{macInstalledAgent, 0o755, ""},
-		{"/usr/local/libexec/hypermesh/wireguard-go", 0o755, ""},
-		{"/usr/local/libexec/hypermesh/wg", 0o755, ""},
-		{"/Library/LaunchDaemons/com.fyberlabs.hypermesh-agent.plist", 0o644, mac.AgentPlist},
-		{"/Library/LaunchDaemons/com.fyberlabs.hypermesh-wg.plist", 0o644, mac.WireGuardPlist},
-		{"/etc/hypermesh/agent.env", 0o600, ""},
+		{macInstalledAgent, 0o755},
+		{"/usr/local/libexec/hypermesh/wireguard-go", 0o755},
+		{"/usr/local/libexec/hypermesh/wg", 0o755},
+		{"/etc/hypermesh/agent.env", 0o600},
 	} {
 		raw, err := macRead(macPath(d.root, spec.path), spec.mode, 256<<20)
 		if err != nil {
 			return "", h, err
 		}
-		if spec.expected != "" && string(raw) != spec.expected {
-			return "", h, fmt.Errorf("installed LaunchDaemon differs from the reviewed definition")
-		}
 		files[spec.path] = macDigest(raw)
 		if spec.path == macInstalledAgent && originalAgentSHA != "" {
 			files[spec.path] = originalAgentSHA
 		}
+	}
+	for _, daemon := range macHostDaemons {
+		if err := daemon.verify(d.root, true); err != nil {
+			return "", h, err
+		}
+		// Bind the reviewed definition before writing a bootable plist.
+		files[daemon.path()] = macDigest([]byte(daemon.plist))
 	}
 	// Free memory is a transient estimate, not a model allocation qualification.
 	// Bind the stable hardware to the journal; retain the initial estimate there.
@@ -205,28 +205,31 @@ func macIdentity(d macRegistrationDeps, j registrationJournal, publish bool) err
 	return nil
 }
 func macServices(ctx context.Context, d macRegistrationDeps, allowExisting, start bool) error {
-	for _, label := range []string{"com.fyberlabs.hypermesh-wg", "com.fyberlabs.hypermesh-agent"} {
-		_, err := d.command(ctx, "/bin/launchctl", "print", "system/"+label)
+	for _, daemon := range macHostDaemons {
+		_, err := d.command(ctx, "/bin/launchctl", "print", "system/"+daemon.label)
 		if err == nil {
 			if !allowExisting {
 				return fmt.Errorf("host services must be unloaded before first owner registration")
+			}
+			if err := daemon.verify(d.root, false); err != nil {
+				return err
 			}
 		} else {
 			if !d.absent(err) {
 				return fmt.Errorf("cannot determine LaunchDaemon state")
 			}
 			if start {
-				if label == "com.fyberlabs.hypermesh-wg" {
+				if daemon.label == macWireGuardLabel {
 					if _, e := d.command(ctx, "/sbin/ifconfig", "utun8"); e == nil {
 						return fmt.Errorf("utun8 already exists without the owned WireGuard service; choose explicit recovery")
 					}
 				}
-				if _, err = d.command(ctx, "/bin/launchctl", "bootstrap", "system", "/Library/LaunchDaemons/"+label+".plist"); err != nil {
-					return fmt.Errorf("LaunchDaemon start failed; identity retained, rerun to recover")
+				if err = daemon.bootstrap(ctx, d); err != nil {
+					return fmt.Errorf("LaunchDaemon start failed; identity retained, rerun to recover: %w", err)
 				}
 			}
 		}
-		if start && label == "com.fyberlabs.hypermesh-wg" {
+		if start && daemon.label == macWireGuardLabel {
 			ready := false
 			for i := 0; i < 20; i++ {
 				if _, err = d.command(ctx, "/sbin/ifconfig", "utun8"); err == nil {
@@ -252,6 +255,7 @@ func runMacRegister(ctx context.Context, args []string, out, diagnostic io.Write
 	license := flags.String("license", "", "accept the bundled Hypermesh Terms with --license accept")
 	restart := flags.Bool("restart-approval", false, "replace a server-confirmed denied or expired request with fresh keys, preserving history")
 	start := flags.Bool("start-services", false, "after approval, load WireGuard then agent; host remains paused and unqualified")
+	headlessPower := flags.String("headless-power", "", "keep the Mac awake before login on ac power or all power sources on a desktop Mac")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
@@ -260,6 +264,10 @@ func runMacRegister(ctx context.Context, args []string, out, diagnostic io.Write
 	}
 	if flags.NArg() != 0 || !hostregistration.BaseURL(*issuer) || !hostregistration.Origin(*dashboard) {
 		fmt.Fprintln(diagnostic, "require --issuer and --dashboard-url; configuration comes from protected agent.env")
+		return 2
+	}
+	if *headlessPower != "" && *headlessPower != "ac" && *headlessPower != "all" {
+		fmt.Fprintln(diagnostic, "--headless-power must be ac or all")
 		return 2
 	}
 	var termsErr error
@@ -346,6 +354,11 @@ func runMacRegister(ctx context.Context, args []string, out, diagnostic io.Write
 	}
 	if j.State == "retired" {
 		return fail(fmt.Errorf("registration %s; preserve journal and use explicit recovery, no automatic replacement", j.State))
+	}
+	if *headlessPower != "" {
+		if err := configureMacHeadlessPower(ctx, d, *headlessPower); err != nil {
+			return fail(err)
+		}
 	}
 	remote, err := d.remote(c.ControlPlane, c.Tenant)
 	if err != nil {

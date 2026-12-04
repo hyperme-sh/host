@@ -87,7 +87,7 @@ func RunDownload(ctx context.Context, args []string, out, diagnostic io.Writer) 
 		fmt.Fprintln(diagnostic, "trusted key is empty, unreadable or too large")
 		return 1
 	}
-	meta, err := downloadCLI(ctx, opt, fetchArtifact, update.GPGVerify)
+	meta, err := downloadCLI(ctx, opt, fetchArtifact, update.VerifySignature)
 	if err != nil {
 		fmt.Fprintln(diagnostic, err)
 		return 1

@@ -41,7 +41,7 @@ func validateInstallerUpdate(p installerUpdatePlan,sha string)error{
 func fetchInstallerUpdate(ctx context.Context,p installerUpdatePlan)(releaseMetadata,[]byte,error){
  dir,err:=os.MkdirTemp("","hypermesh-installer-update-");if err!=nil{return releaseMetadata{},nil,err};defer os.RemoveAll(dir)
  path:=filepath.Join(dir,"installer")
- meta,err:=downloadCLI(ctx,updateInstallerOptions(p,path),fetchArtifact,update.GPGVerify)
+ meta,err:=downloadCLI(ctx,updateInstallerOptions(p,path),fetchArtifact,update.VerifySignature)
  if err!=nil{return meta,nil,err};raw,err:=os.ReadFile(path);return meta,raw,err
 }
 func RunPlanInstallerUpdate(ctx context.Context,args []string,out,diagnostic io.Writer)int{

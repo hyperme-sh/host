@@ -103,7 +103,7 @@ class HostPromotionTests(unittest.TestCase):
               patch('publish_record.release', return_value=details),
               patch('publish_record.verified_record', return_value=manifest),
               patch('publish_record.verify_ci'), patch('publish_record.download'),
-              patch('publish_record.verify_manifest', return_value=manifest),
+              patch('publish_record.verify_host_manifest', return_value=manifest),
               patch('publish_record.sha256', return_value='1' * 64)):
             with self.assertRaisesRegex(ValueError, 'Versioned TEST asset agent'):
                 admit(REPO, 'v1.2.3', 'refs/tags/v1.2.3', SOURCE)

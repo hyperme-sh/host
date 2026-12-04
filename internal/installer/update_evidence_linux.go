@@ -24,6 +24,6 @@ func verifyInstalledUpdate(root string, p agentInstallPlan, sha string) error {
 	if err != nil || evidence.SHA256 != sha {
 		return fmt.Errorf("matching signed update evidence unavailable")
 	}
-	_, err = evidence.Validate([]byte(p.PublicKey), p.Fingerprints, p.Channel, "linux", normalizedSetupArch(p.Setup.Preflight.Hardware.Facts.Arch), int(p.Release.Build), update.GPGVerify)
+	_, err = evidence.Validate([]byte(p.PublicKey), p.Fingerprints, p.Channel, "linux", normalizedSetupArch(p.Setup.Preflight.Hardware.Facts.Arch), int(p.Release.Build), update.VerifySignature)
 	return err
 }

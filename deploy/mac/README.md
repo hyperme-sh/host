@@ -91,8 +91,8 @@ GUI request alone does not mean the tools are installed. See also Apple's
 
 Downloading the signed agent below avoids installing Go or compiling the agent;
 it does not require Command Line Tools for that binary itself. Homebrew and
-building runtime tools can still need them. The manual LaunchDaemon files and
-runtime-tool setup below are still required.
+building runtime tools can still need them. Prepare the runtime tools and
+agent environment before owner registration.
 
 ## Install
 
@@ -206,8 +206,9 @@ sudo install -o root -g wheel -m 0755 "$prefix/bin/wg" /usr/local/libexec/hyperm
 The signed owner installer records the selected channel and its signing trust
 in the protected `/etc/hypermesh/recovery-watchdog.json`. On Apple silicon,
 the agent follows that signed channel while idle and selects only the
-`darwin_arm64` executable. It uses root-managed GnuPG from the MacGPG2 package
-or the system path. The updater queues a restart of
+`darwin_arm64` executable. The installed agent and recovery watchdog verify
+OpenPGP signatures in process using the configured fingerprints. GnuPG is
+needed by the Python bootstrap verifier. The updater queues a restart of
 `system/com.fyberlabs.hypermesh-agent`; WireGuard has its own LaunchDaemon.
 The candidate must send an accepted heartbeat. The recovery LaunchDaemon can
 restore the verified previous binary if the candidate fails to start.
@@ -287,8 +288,9 @@ the runner later requires a new software inventory and model qualification.
 
 ### LaunchDaemon setup
 
-Prepare the directories, the env file, and the two LaunchDaemons. Load
-WireGuard first so `utun8` exists before the agent configures it.
+Prepare the directories and the env file. The owner installer carries the
+reviewed agent and WireGuard LaunchDaemons and installs them after approval
+when you request service startup.
 
 ```sh
 sudo mkdir -p /etc/hypermesh /var/lib/hypermesh /etc/wireguard
@@ -307,13 +309,10 @@ The owner path uses the reviewed plists unchanged and `utun8`. A customized utun
 or plist requires explicit operator recovery; it cannot silently resume an
 existing approval. Keep WireGuard and agent LaunchDaemons unloaded until approval.
 
-Copy the verified plists **without bootstrapping them**:
+Run the signed installer in your SSH session. Complete browser sign-in and host
+approval from another device.
 
 ```sh
-sudo cp ./com.fyberlabs.hypermesh-wg.plist /Library/LaunchDaemons/
-sudo cp ./com.fyberlabs.hypermesh-agent.plist /Library/LaunchDaemons/
-sudo chown root:wheel /Library/LaunchDaemons/com.fyberlabs.hypermesh-{wg,agent}.plist
-sudo chmod 0644 /Library/LaunchDaemons/com.fyberlabs.hypermesh-{wg,agent}.plist
 sudo ./hypermesh-host register-agent \
   --issuer https://AUTH_HOST/realms/REALM \
   --dashboard-url https://portal.test.hyperme.sh \
@@ -329,16 +328,18 @@ a missing class or API is a deployment blocker, not permission to use a Jetson c
 
 After server-confirmed completion, the CLI publishes `/var/lib/hypermesh/device.json`
 and a private WireGuard key under `/var/lib/hypermesh/registration-keys/<request-id>/`.
-No enroll token is needed. With `--start-services`, it bootstraps WireGuard,
-waits for `utun8`, then bootstraps the agent. Without that flag it leaves both
-services unloaded. A pre-existing unowned `utun8` blocks startup. This path never
-stops or replaces a running service. The CLI's `registered-inactive` state
-means the host stays paused and unqualified even when its local agent is running.
+With `--start-services`, the installer writes the reviewed plists to
+`/Library/LaunchDaemons` and loads them into the system launchd domain. It starts
+WireGuard first and waits for `utun8` before starting the agent. A conflicting
+plist or unowned `utun8` stops startup. Omit the flag to save the approved
+identity and keep services unloaded for native certification. The
+`registered-inactive` state means the host stays paused and unqualified even
+when its local agent is running.
 
 The final JSON includes a `plan_sha256` identifying this installed configuration.
 The root-only registration journal uses the same schema and recovery identity
 fields as Linux, under `/var/lib/hypermesh/installer/registration-<plan_sha256>.json`.
-Its digest binds the installed agent/runtime binaries, plists, env file, stable
+Its digest binds the installed agent/runtime binaries, reviewed plists, env file, stable
 hardware, issuer and dashboard. These hashes detect changes after the initial
 manual installation; use the signed-download checks above to establish its origin.
 The reported model memory is a current conservative estimate, not a qualified
@@ -359,9 +360,26 @@ approval. Retirement, changed configuration, an existing unrelated identity and
 conflicting key files require explicit recovery; do not delete journals or overwrite
 `device.json`. Status and diagnostic output exclude private keys and credentials.
 
-After this owner path, skip the secondary token and manual bootstrap commands
-below. Use the [service logs](#service-observation) to verify actual enrollment and
-heartbeats; tests and a successful CLI return do not establish live acceptance.
+After this owner path, use the [service logs](#service-observation) for service
+status.
+
+### Headless power settings
+
+Add `--headless-power ac` to the SSH registration command for a Mac that
+should keep running at the macOS login screen. Before device-code login, the
+installer applies the supported AC power settings with `pmset -c` and
+installs the system `com.fyberlabs.hypermesh-caffeinate` LaunchDaemon. It uses
+`caffeinate -s` for an AC-only sleep assertion. Use `--headless-power all` on a
+desktop without an internal battery if the same settings should apply to an
+attached UPS. The installer refuses this setting on a Mac with a battery
+profile.
+
+For settings the Mac reports, the headless profile sets system, display and
+disk sleep, standby, auto power-off and Power Nap to 0. It enables wake on
+network access and restart after power loss where available. Save the current
+`pmset -g custom` settings before enabling headless power if you will need to
+restore them later. Rerunning the same command applies only settings that
+still differ and reuses a loaded sleep-prevention service.
 
 ### Secondary token setup
 
