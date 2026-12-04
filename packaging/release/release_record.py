@@ -16,6 +16,8 @@ VERSION = re.compile(r'v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
 SHA = re.compile(r'[0-9a-f]{40}')
 ASSET = 'tested-release-manifest.json'
 WEEKLY_ACTOR = 'infra-action-scheduler[bot]'
+MAIN_REF = 'refs/heads/main'
+TEST_EVENTS = {'push', 'workflow_dispatch'}
 
 
 def request(url, *, method='GET', data=None, headers=None):
@@ -134,7 +136,7 @@ def download(repo, tag, asset, destination):
         shutil.copyfileobj(response, output)
 
 
-def verify_manifest(repo, path, source, workflow, expected_ref, events):
+def verify_manifest(repo, path, source, workflow, expected_ref, events, *, require_success=True):
     data = json.loads(path.read_text())
     context = data.get('workflow', {})
     run_id, attempt = context.get('run_id', ''), context.get('run_attempt', '')
@@ -161,7 +163,7 @@ def verify_manifest(repo, path, source, workflow, expected_ref, events):
     qualified = run_attempt(repo, run_id, attempt)
     if (qualified['path'].split('@', 1)[0] != f'.github/workflows/{workflow}'
             or qualified['head_sha'] != context['sha'] or qualified['event'] not in events
-            or qualified['conclusion'] != 'success'):
+            or (require_success and qualified['conclusion'] != 'success')):
         raise ValueError('Recorded TEST workflow attempt did not succeed')
     return data
 
@@ -172,7 +174,40 @@ def run_attempt(repo, run_id, attempt):
     return api(repo, f'actions/runs/{run_segment}/attempts/{attempt_segment}')
 
 
-def verified_record(repo, source, workflow, events):
+def successful_main_run(run, repo_id, workflow, events):
+    return (run.get('path', '').split('@', 1)[0] == f'.github/workflows/{workflow}'
+            and run.get('event') in events and run.get('head_branch') == 'main'
+            and (run.get('repository') or {}).get('id') == repo_id
+            and (run.get('head_repository') or {}).get('id') == repo_id
+            and SHA.fullmatch(run.get('head_sha') or '') is not None
+            and run.get('status') == 'completed' and run.get('conclusion') == 'success')
+
+
+def verify_publication(repo, repo_id, publication, source):
+    run_id, attempt = publication.get('run_id', ''), publication.get('run_attempt', '')
+    if (publication.get('ref') != MAIN_REF or not SHA.fullmatch(publication.get('sha') or '')
+            or not re.fullmatch(r'[1-9][0-9]*', run_id)
+            or not re.fullmatch(r'[1-9][0-9]*', attempt)):
+        raise ValueError('Invalid TEST publication workflow identity')
+    run = run_attempt(repo, run_id, attempt)
+    if (not successful_main_run(run, repo_id, 'release.yml', TEST_EVENTS)
+            or run['head_sha'] != publication['sha']
+            or (run['event'] == 'push' and run['head_sha'] != source)):
+        raise ValueError('Recorded publication did not succeed for the TEST source')
+
+
+def verify_host_manifest(repo, path, source):
+    if 'publication' not in json.loads(path.read_text()):
+        return verify_manifest(repo, path, source, 'release.yml', MAIN_REF, TEST_EVENTS)
+    # Once the trusted workflow signs, a subsequent upload failure must not
+    # invalidate that signature or prevent repairing an immutable attachment.
+    data = verify_manifest(repo, path, source, 'release-record.yml', MAIN_REF,
+                           {'workflow_run'}, require_success=False)
+    verify_publication(repo, int(os.environ['GITHUB_REPOSITORY_ID']), data['publication'], source)
+    return data
+
+
+def verified_record(repo, source):
     tag = 'test-' + source
     details = release(repo, tag)
     if not details or details['draft'] or not details['prerelease'] or git_commit(repo, tag) != source:
@@ -180,7 +215,7 @@ def verified_record(repo, source, workflow, events):
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp) / ASSET
         download(repo, tag, ASSET, path)
-        return verify_manifest(repo, path, source, workflow, 'refs/heads/main', events)
+        return verify_host_manifest(repo, path, source)
 
 
 def promotion_notes(body, previous, version, source, *, digest=None):

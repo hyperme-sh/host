@@ -5,47 +5,13 @@ from pathlib import Path
 import re
 import sys
 import tempfile
-import time
-from urllib.parse import quote, urlencode
+from urllib.parse import quote
 
 from release_record import (
     ASSET, api, create_prerelease, download, git_commit, promotion_notes, publish_asset,
-    publish_record, release, release_assets, run_attempt, run_context, sha256, verified_record,
-    verify_manifest,
-    version_tag, write_manifest,
+    publish_record, release, release_assets, run_attempt, sha256, verified_record,
+    verify_host_manifest, version_tag,
 )
-
-TEST_EVENTS = {'push', 'workflow_dispatch'}
-
-
-def wait_for_ci(repo, source):
-    query = urlencode({'head_sha': source, 'event': 'push', 'branch': 'main'})
-    deadline = time.monotonic() + 35 * 60
-    while time.monotonic() < deadline:
-        runs = api(repo, f'actions/workflows/ci.yml/runs?{query}')
-        exact = [item for item in runs['workflow_runs'] if item['head_sha'] == source
-                 and item['head_branch'] == 'main' and item['event'] == 'push']
-        if exact:
-            latest = max(exact, key=lambda item: item['id'])
-            if latest['status'] == 'completed':
-                if latest['conclusion'] != 'success':
-                    raise ValueError('Host CI did not pass for the TEST source')
-                return latest['id'], latest['run_attempt']
-        time.sleep(15)
-    raise TimeoutError('Host CI did not finish for the TEST source')
-
-
-def record(repo, index, output):
-    channel = json.loads(index.read_text())
-    if channel['channel'] != 'test':
-        raise ValueError('TEST record must come from a verified TEST publish')
-    source = channel['commit']
-    if not re.fullmatch(r'[0-9a-f]{40}', source):
-        raise ValueError('Invalid Host TEST source revision')
-    ci_run, ci_attempt = wait_for_ci(repo, source)
-    write_manifest(output, source_sha=source, workflow=run_context(), channel=channel,
-                   ci_run_id=ci_run, ci_run_attempt=ci_attempt)
-
 
 def publish(repo, path):
     tested = json.loads(path.read_text())
@@ -54,8 +20,7 @@ def publish(repo, path):
     details = release(repo, tag)
     if not details or details['draft'] or not details['prerelease'] or git_commit(repo, tag) != source:
         raise ValueError('Missing the exact published Host TEST build')
-    if ASSET not in release_assets(details):
-        publish_asset(repo, tag, path, details)
+    publish_asset(repo, tag, path, details)
     publish_record(repo, source, path)
 
 
@@ -98,7 +63,7 @@ def candidate(repo, tag, source):
     tag = version_tag(tag)
     if git_commit(repo, tag) != source:
         raise ValueError('Version tag does not point at this source')
-    tested = verified_record(repo, source, 'release.yml', TEST_EVENTS)
+    tested = verified_record(repo, source)
     verify_ci(repo, tested)
     details = release(repo, tag)
     if details and not details['prerelease']:
@@ -130,13 +95,13 @@ def admit(repo, version, ref, source):
     details = release(repo, tag)
     if not details or details['draft'] or not details['prerelease']:
         raise ValueError(f'{tag} has no TEST prerelease')
-    tested = verified_record(repo, source, 'release.yml', TEST_EVENTS)
+    tested = verified_record(repo, source)
     verify_ci(repo, tested)
     assets = release_assets(details)
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp) / ASSET
         download(repo, tag, ASSET, path)
-        copy = verify_manifest(repo, path, source, 'release.yml', 'refs/heads/main', TEST_EVENTS)
+        copy = verify_host_manifest(repo, path, source)
         if copy != tested or assets.get(ASSET) != 'sha256:' + sha256(path):
             raise ValueError('Versioned manifest does not match the durable TEST record')
     for name, digest in tested_assets(tested).items():
@@ -165,9 +130,7 @@ if __name__ == '__main__':
     action, *args = sys.argv[1:]
     repo = os.environ['GITHUB_REPOSITORY']
     source = os.environ['GITHUB_SHA']
-    if action == 'manifest':
-        record(repo, Path(args[0]), Path(args[1]))
-    elif action == 'publish':
+    if action == 'publish':
         publish(repo, Path(args[0]))
     elif action == 'candidate':
         candidate(repo, args[0], source)

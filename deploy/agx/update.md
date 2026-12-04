@@ -14,9 +14,12 @@ The test channel tracks `main` and the prod channel tracks tagged releases. Host
 The `release.yml` workflow moves TEST on a push to `main`. It also supports a
 main dispatch to replay an exact TEST source. Pushing a new `vX.Y.Z` tag from
 main history copies the verified TEST downloads to a versioned GitHub
-prerelease. The automatic publisher also attaches its signed
-`tested-release-manifest.json` to `test-<build>-<short-sha>` and publishes
-the durable record as `test-<full-sha>`.
+prerelease. A separate `release-record.yml` workflow runs when the publisher or
+main CI finishes. Once both are successful for the exact TEST source, it
+attests `tested-release-manifest.json`, attaches it to
+`test-<build>-<short-sha>`, and publishes the durable record as
+`test-<full-sha>`. The moving TEST channel advances as signed builds are
+published, including while CI for earlier builds waits for runners.
 
 The `promote.yml` workflow accepts a single `version` input. Dispatch it at the
 same `vX.Y.Z` tag so the existing tag-scoped Azure identity can publish. Infra's
@@ -35,16 +38,22 @@ because their package metadata and embedded build number are allocated at
 promotion.
 
 ```sh
+signer=release.yml
+if jq -e 'has("publication")' tested-release-manifest.json >/dev/null; then
+  signer=release-record.yml
+fi
 gh attestation verify tested-release-manifest.json --repo hyperme-sh/host \
-  --signer-workflow hyperme-sh/host/.github/workflows/release.yml \
+  --signer-workflow "hyperme-sh/host/.github/workflows/$signer" \
   --source-ref refs/heads/main \
   --source-digest "$(jq -r .workflow.sha tested-release-manifest.json)" \
   --deny-self-hosted-runners --format json
 ```
 
 Match the result's certificate `runInvocationURI` to the exact run and
-attempt in `.workflow`, and confirm that run and the recorded `.ci_run_id`
-and `.ci_run_attempt` succeeded in GitHub Actions. For the live prod pointer,
+attempt in `.workflow`. For a deferred record, confirm the run and attempt in
+`.publication` succeeded. For an older record, confirm the successful
+publication in `.workflow`. In both cases, confirm success for the recorded
+`.ci_run_id` and `.ci_run_attempt` on the exact TEST source. For the live prod pointer,
 use the plane response for the `prod` channel and compare the selected
 version, source commit, and binary digest against `release.json` and
 `checksums.txt` after verifying the signature with the established Host release
