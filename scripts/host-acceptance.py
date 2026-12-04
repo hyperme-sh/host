@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Collect live Linux acceptance evidence; never installs, enrolls, reboots or sells."""
 import argparse
+from contextlib import contextmanager
 import datetime
 import json
 import os
@@ -16,9 +17,28 @@ import time
 LIMIT = 2 << 20
 
 
-def run_json(argv, timeout=120):
+@contextmanager
+def verified_installer(path):
+    """Open the absolute installer and retain the verified file for execution."""
+    message = "use the absolute root-owned verified installer without writable permissions"
+    if not path.is_absolute():
+        raise ValueError(message)
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
+            raise ValueError(message)
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def run_json(argv, timeout=120, *, executable_fd=None):
     """Bound both output and the whole command; never print child diagnostics."""
-    process = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+    executable = f"/proc/self/fd/{executable_fd}" if executable_fd is not None else None
+    pass_fds = (executable_fd,) if executable_fd is not None else ()
+    process = subprocess.Popen(argv, executable=executable, pass_fds=pass_fds,
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                start_new_session=True, env={"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LANG": "C"})
     deadline = time.monotonic() + timeout
     result = bytearray()
@@ -99,29 +119,46 @@ def publish(path, report):
         os.close(fd)
 
 
-def main():
+def configured_path(parser, supplied, setting, *, default=None, required=True):
+    value = os.environ.get(setting, default)
+    if not value:
+        if required or supplied is not None:
+            parser.error(f"Set {setting} to the operator-selected path")
+        return None
+    path = Path(value)
+    if not path.is_absolute():
+        parser.error(f"Set {setting} to an absolute path")
+    if supplied is not None and supplied.absolute() != path:
+        parser.error(f"Path must match {setting}")
+    return path
+
+
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--installer", type=Path, required=True)
-    parser.add_argument("--certification-plan", type=Path, required=True)
+    parser.add_argument("--installer", type=Path, help="Confirm HOST_ACCEPTANCE_INSTALLER")
+    parser.add_argument("--certification-plan", type=Path, help="Confirm HOST_ACCEPTANCE_CERTIFICATION_PLAN")
     parser.add_argument("--phase", choices=("initial-ready", "after-maintenance", "after-repair"), required=True)
-    parser.add_argument("--maintenance-plan", type=Path)
-    parser.add_argument("--recovery-plan", type=Path)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args()
+    parser.add_argument("--maintenance-plan", type=Path, help="Confirm HOST_ACCEPTANCE_MAINTENANCE_PLAN")
+    parser.add_argument("--recovery-plan", type=Path, help="Confirm HOST_ACCEPTANCE_RECOVERY_PLAN")
+    parser.add_argument("--output", type=Path, help="Confirm HOST_ACCEPTANCE_OUTPUT")
+    args = parser.parse_args(argv)
+    installer = configured_path(parser, args.installer, "HOST_ACCEPTANCE_INSTALLER",
+                                default="/usr/local/bin/hypermesh-host")
+    certification = configured_path(parser, args.certification_plan, "HOST_ACCEPTANCE_CERTIFICATION_PLAN")
+    maintenance_path = configured_path(parser, args.maintenance_plan, "HOST_ACCEPTANCE_MAINTENANCE_PLAN",
+                                       required=args.phase != "initial-ready")
+    recovery_path = configured_path(parser, args.recovery_plan, "HOST_ACCEPTANCE_RECOVERY_PLAN",
+                                    required=args.phase == "after-repair")
+    output = configured_path(parser, args.output, "HOST_ACCEPTANCE_OUTPUT")
     try:
         if os.geteuid() != 0:
             raise ValueError("run as root to read existing private host state")
-        plan = read_private_json(args.certification_plan)
+        plan = read_private_json(certification)
         digest = plan.get("plan_sha256", "")
         if not isinstance(digest, str) or re.fullmatch("[0-9a-f]{64}", digest) is None:
             raise ValueError("invalid certification plan digest")
-        info = args.installer.lstat()
-        if not args.installer.is_absolute() or not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022:
-            raise ValueError("use the absolute root-owned verified installer without writable permissions")
         if args.phase != "initial-ready":
-            if args.maintenance_plan is None:
-                raise ValueError("maintenance plan required after maintenance/repair")
-            maintenance = read_private_json(args.maintenance_plan)
+            maintenance = read_private_json(maintenance_path)
             sha = maintenance.get("plan_sha256", "")
             if not isinstance(sha, str) or re.fullmatch("[0-9a-f]{64}", sha) is None:
                 raise ValueError("invalid maintenance digest")
@@ -131,9 +168,7 @@ def main():
             if journal.get("plan_sha256") != sha or journal.get("state") != "complete":
                 raise ValueError("maintenance resume has not completed")
         if args.phase == "after-repair":
-            if args.recovery_plan is None:
-                raise ValueError("repair plan required")
-            recovery = read_private_json(args.recovery_plan)
+            recovery = read_private_json(recovery_path)
             sha = recovery.get("plan_sha256", "")
             if not isinstance(sha, str) or re.fullmatch("[0-9a-f]{64}", sha) is None or recovery.get("operation") != "repair":
                 raise ValueError("invalid repair plan")
@@ -142,11 +177,15 @@ def main():
             journal = read_private_json(Path("/var/lib/hypermesh/installer") / ("recovery-" + sha) / "journal.json")
             if journal.get("plan_sha256") != sha or journal.get("state") != "complete":
                 raise ValueError("repair has not completed")
-        status = run_json([str(args.installer), "host-status", "--plan", str(args.certification_plan)])
+        with verified_installer(installer) as fd:
+            status = run_json(
+                ["hypermesh-host", "host-status", f"--plan={certification}"],
+                executable_fd=fd,
+            )
         summary = assess(status, digest)
         report = {"schema": 1, "phase": args.phase, "observed_at": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                   "readiness_passed": True, "physical_soak_completed": False, **summary}
-        publish(args.output, report)
+        publish(output, report)
     except (OSError, ValueError, TypeError, KeyError, subprocess.SubprocessError):
         parser.exit(1, "acceptance: evidence incomplete or unsafe; inspect host-status and the selected private plans locally. No host changes made.\n")
     print("Readiness evidence saved. Host remains paused. Physical soak and operator observations are separate.")

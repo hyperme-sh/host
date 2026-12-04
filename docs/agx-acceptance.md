@@ -22,11 +22,14 @@ Install the verified CLI at a root-owned absolute path, preserving its bytes:
 
 ```sh
 sudo install -m 0755 ./hypermesh-host /usr/local/bin/hypermesh-host
-sudo python3 scripts/host-acceptance.py \
-  --installer /usr/local/bin/hypermesh-host \
-  --certification-plan /root/host-plans/certification-plan.json \
-  --phase initial-ready --output /root/acceptance-initial.json
+sudo env HOST_ACCEPTANCE_CERTIFICATION_PLAN=/root/host-plans/certification-plan.json \
+  HOST_ACCEPTANCE_OUTPUT=/root/acceptance-initial.json \
+  python3 scripts/host-acceptance.py --phase initial-ready
 ```
+
+The installer defaults to `/usr/local/bin/hypermesh-host`. Set
+`HOST_ACCEPTANCE_INSTALLER` for a different verified root-owned path. Optional
+path flags confirm the paths set in the operator environment.
 
 The script is read-only apart from writing a NEW private report. It requires
 all live readiness gates, fresh heartbeat, active certification and paused
@@ -43,11 +46,10 @@ Never use a forced reboot as a substitute for a failed drain. Check the dashboar
 still shows the same host and no selling. Then collect:
 
 ```sh
-sudo python3 scripts/host-acceptance.py \
-  --installer /usr/local/bin/hypermesh-host \
-  --certification-plan /root/host-plans/certification-plan.json \
-  --maintenance-plan /root/host-plans/maintenance-plan.json \
-  --phase after-maintenance --output /root/acceptance-after-maintenance.json
+sudo env HOST_ACCEPTANCE_CERTIFICATION_PLAN=/root/host-plans/certification-plan.json \
+  HOST_ACCEPTANCE_MAINTENANCE_PLAN=/root/host-plans/maintenance-plan.json \
+  HOST_ACCEPTANCE_OUTPUT=/root/acceptance-after-maintenance.json \
+  python3 scripts/host-acceptance.py --phase after-maintenance
 ```
 
 This phase requires the matching maintenance journal to have completed resume.
@@ -64,7 +66,7 @@ changed file in the recovery plan; never remove keys or model data.
 
 Resume with the matching stop-maintenance plan, confirm the same dashboard host
 and model cache remain, then collect `--phase after-repair` with both
-`--maintenance-plan` and `--recovery-plan`. The collector requires matching
+`HOST_ACCEPTANCE_MAINTENANCE_PLAN` and `HOST_ACCEPTANCE_RECOVERY_PLAN` set. The collector requires matching
 completed repair and maintenance checkpoints plus live readiness.
 Uninstall removes managed binaries/config/units only; it is covered by CI and
 can be physically tested last if we intend to take the box offline. It does not
