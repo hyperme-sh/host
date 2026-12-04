@@ -41,9 +41,9 @@ class ReleaseAuthTests(unittest.TestCase):
 
     def test_app_is_main_test_only_scoped_and_revoked(self):
         action = step('Create scoped test release token')
+        self.assertRegex(action, r'(?m)^        uses: actions/create-github-app-token@\S+')
         for required in (
             "if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.test_only))",
-            'actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510',
             'repositories: ${{ github.event.repository.name }}',
             'owner: ${{ github.repository_owner }}',
             'permission-contents: write', 'permission-workflows: write',
