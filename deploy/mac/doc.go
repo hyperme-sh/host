@@ -13,3 +13,8 @@ var AgentPlist string
 
 //go:embed com.fyberlabs.hypermesh-wg.plist
 var WireGuardPlist string
+
+// CaffeinatePlist holds the AC-only assertion used by headless setup.
+//
+//go:embed com.fyberlabs.hypermesh-caffeinate.plist
+var CaffeinatePlist string

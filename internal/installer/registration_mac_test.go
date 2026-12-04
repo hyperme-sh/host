@@ -192,6 +192,18 @@ func (f *macFixture) journal(t *testing.T) registrationJournal {
 }
 func TestMacOwnerRegistrationApprovalIdentityAndLaunchOrder(t *testing.T) {
 	f := newMacFixture(t)
+	for _, daemon := range macHostDaemons {
+		if err := os.Remove(macPath(f.d.root, daemon.path())); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.r.beforeComplete = func() {
+		for _, daemon := range macHostDaemons {
+			if _, err := os.Lstat(macPath(f.d.root, daemon.path())); !os.IsNotExist(err) {
+				t.Fatalf("bootable service installed before approval completed: %s", daemon.label)
+			}
+		}
+	}
 	code, out, diag := f.run("--start-services")
 	if code != 0 {
 		t.Fatal(code, diag)
@@ -199,6 +211,11 @@ func TestMacOwnerRegistrationApprovalIdentityAndLaunchOrder(t *testing.T) {
 	j := f.journal(t)
 	if j.State != "registered-inactive" || j.Owner != "verified-owner" || f.r.completes != 1 || j.Request.ClassID != macLabClass {
 		t.Fatal("registration did not complete")
+	}
+	for _, daemon := range macHostDaemons {
+		if err := daemon.verify(f.d.root, false); err != nil {
+			t.Fatal(err)
+		}
 	}
 	h := j.Request.Hardware
 	if h.Profile != "apple-silicon" || h.Architecture != "arm64" || h.CPU != "Apple M1" || h.GPU != "metal accelerator" || h.ModelMemoryBytes > h.SystemMemoryBytes {
