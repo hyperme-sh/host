@@ -111,7 +111,7 @@ func New(config Config) (*Bridge, error) {
 			return nil, refused
 		}
 		args := []string{action, "--config", config.DispatchConfig}
-		if action == "machine-context" {
+		if action == "machine-context" || action == "worker-grant" {
 			args = []string{action, "--plane", config.Base}
 		}
 		if action == "coding-run" {
@@ -338,6 +338,10 @@ func (b *Bridge) Handler() http.Handler {
 		}
 		if r.URL.Path == "/continue-plan" && r.Method == "POST" {
 			b.continuePlan(w, r)
+			return
+		}
+		if r.URL.Path == "/browser-grant" && r.Method == "POST" {
+			b.browserGrant(w, r)
 			return
 		}
 		if r.URL.Path == "/coding-run" && r.Method == "POST" {
