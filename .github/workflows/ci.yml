@@ -8,8 +8,9 @@ on:
       - main
 
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # Release records wait for the push CI run for their exact main commit.
+  group: ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || format('{0}-{1}-{2}', github.event_name, github.ref, github.sha) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -317,6 +318,11 @@ jobs:
             arch: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    # Concurrent main runs share these moving tags within each architecture.
+    concurrency:
+      group: linux-crash-test-publish-${{ matrix.arch }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       packages: write
@@ -335,10 +341,16 @@ jobs:
           docker build --build-arg "SDK_IMAGE=$IMAGE" --build-arg "WORKER_IMAGE=$IMAGE" -f deploy/native-crash/Dockerfile.worker -t host-worker-overlay-contract .
       - name: Publish moving TEST runtime channel
         env:
+          HOST_REV: ${{ github.sha }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
           IMAGE: ghcr.io/hyperme-sh/host/crash-sdk:test-${{ matrix.arch }}
         run: |
+          current_main=$(git ls-remote --exit-code origin refs/heads/main)
+          if [[ ${current_main%%$'\t'*} != "$HOST_REV" ]]; then
+            echo "A newer main commit owns the moving TEST runtime channel."
+            exit 0
+          fi
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
           docker push "$IMAGE"
           docker push "${IMAGE/crash-sdk/crash-contract}"
