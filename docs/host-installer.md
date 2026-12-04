@@ -652,6 +652,19 @@ Automated coverage includes CUDA/HIP selection and errors, unknown/ambiguous
 hardware, context cleanup, reserve boundaries, CLI failure without runtime
 evidence, cancellation and output bounds. Physical AGX/N5 results are pending.
 
+## macOS prerequisite plans
+
+On Apple silicon, `hypermesh-host plan-setup` reports the protected
+`wireguard-go` and `wg` files or prepares to copy them from the default
+Homebrew prefix. It reports missing tools and whether applying the plan
+requires elevation. Use the macOS [install instructions](../deploy/mac/README.md#install)
+to prepare Homebrew and bootstrapping prerequisites.
+
+`apply-setup` verifies the reviewed plan and both tool digests before staging
+the missing files. Reapplying the same plan accepts files that already match
+and preserves existing tools. The command leaves enrollment and service start
+to the registration step.
+
 ## Versioned Linux prerequisite plans
 
 Implemented: `hypermesh-host plan-setup` runs the existing resource/hardware

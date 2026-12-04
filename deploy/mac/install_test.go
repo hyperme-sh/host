@@ -66,49 +66,42 @@ func TestCaffeinatePlistKeepsTheMacAwakeOnAC(t *testing.T) {
 	assertNoHomebrew(t, body)
 }
 
-func TestInstallCopiesRootOwnedBinaries(t *testing.T) {
+func TestInstallDocumentsProtectedBinaries(t *testing.T) {
 	body := string(mustRead(t, "README.md"))
 	const rootBin = "/usr/local/libexec/hypermesh"
 	firstInstall := strings.Index(body, "sudo install ")
 	if firstInstall < 0 {
-		t.Fatal("README missing binary installation")
+		t.Fatal("README missing agent binary installation")
 	}
-	// Accept combined or separate commands, but require both destinations to
-	// be prepared before the first binary copy on a fresh Mac.
-	for _, dir := range []string{"/usr/local/bin", rootBin} {
-		for _, command := range []string{"sudo mkdir -p", "sudo chown root:wheel", "sudo chmod 0755"} {
-			found := false
-			for _, line := range strings.Split(body[:firstInstall], "\n") {
-				if !strings.HasPrefix(line, command+" ") {
-					continue
-				}
-				for _, arg := range strings.Fields(strings.TrimPrefix(line, command)) {
-					if arg == dir {
-						found = true
-					}
+	for _, command := range []string{"sudo mkdir -p", "sudo chown root:wheel", "sudo chmod 0755"} {
+		found := false
+		for _, line := range strings.Split(body[:firstInstall], "\n") {
+			if !strings.HasPrefix(line, command+" ") {
+				continue
+			}
+			for _, arg := range strings.Fields(strings.TrimPrefix(line, command)) {
+				if arg == "/usr/local/bin" {
+					found = true
 				}
 			}
-			if !found {
-				t.Fatalf("README must prepare %s with %s before installing binaries", dir, command)
-			}
+		}
+		if !found {
+			t.Fatalf("README must prepare /usr/local/bin with %s before installing the agent", command)
 		}
 	}
-	for _, needle := range []string{
-		"sudo install -o root -g wheel -m 0755 \"$prefix/bin/wireguard-go\" " + rootBin + "/wireguard-go",
-		"sudo install -o root -g wheel -m 0755 \"$prefix/bin/wg\" " + rootBin + "/wg",
-		"sudo install -o root -g wheel -m 0755 llama.cpp-v0.5.0/build/bin/llama-server " + rootBin + "/llama-server",
-		"Do not point a plist or `PATH` at",
-		"/opt/homebrew",
-	} {
-		if !strings.Contains(body, needle) {
-			t.Fatalf("README missing %s", needle)
-		}
+
+	plan := strings.Index(body, "./hypermesh-host plan-setup > mac-setup-plan.json")
+	apply := strings.Index(body, "sudo ./hypermesh-host apply-setup --plan mac-setup-plan.json --approve-plan REVIEWED_PLAN_SHA256")
+	metal := strings.Index(body, "sudo install -o root -g wheel -m 0755 llama.cpp-v0.5.0/build/bin/llama-server "+rootBin+"/llama-server")
+	if plan < firstInstall || apply < plan || metal < apply {
+		t.Fatal("README must plan and apply protected WireGuard prerequisites before installing the optional Metal runner")
 	}
-	agent := string(mustRead(t, "com.fyberlabs.hypermesh-agent.plist"))
-	wg := string(mustRead(t, "com.fyberlabs.hypermesh-wg.plist"))
-	if strings.Contains(agent, "/opt/homebrew") || strings.Contains(wg, "/opt/homebrew") {
-		t.Fatal("launchd files still reference /opt/homebrew")
+	tools := body[apply:metal]
+	if !strings.Contains(tools, rootBin) || !strings.Contains(tools, "The LaunchDaemons execute the protected copies.") {
+		t.Fatal("README must describe the protected WireGuard files used by LaunchDaemons")
 	}
+	assertNoHomebrew(t, string(mustRead(t, "com.fyberlabs.hypermesh-agent.plist")))
+	assertNoHomebrew(t, string(mustRead(t, "com.fyberlabs.hypermesh-wg.plist")))
 }
 
 func assertNoHomebrew(t *testing.T, body string) {

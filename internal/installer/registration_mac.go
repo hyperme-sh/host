@@ -101,8 +101,8 @@ func macSnapshotWithAgent(ctx context.Context, d macRegistrationDeps, c macRegis
 		mode os.FileMode
 	}{
 		{macInstalledAgent, 0o755},
-		{"/usr/local/libexec/hypermesh/wireguard-go", 0o755},
-		{"/usr/local/libexec/hypermesh/wg", 0o755},
+		{macWireGuardGo, 0o755},
+		{macWG, 0o755},
 		{"/etc/hypermesh/agent.env", 0o600},
 	} {
 		raw, err := macRead(macPath(d.root, spec.path), spec.mode, 256<<20)

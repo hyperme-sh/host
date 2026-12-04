@@ -48,7 +48,7 @@ A Mac that already has Hypermesh installed still ships with the Terms unaccepted
 - An Apple silicon Mac. Darwin AMD64 is not a release target.
 - `sudo`. The agent uses the same paths as Linux: `/etc/hypermesh/agent.env`, `/var/lib/hypermesh`, and `/etc/wireguard`. macOS will create `/var/lib` when you do. There is no second config directory.
 - GnuPG (`gpg`), for bootstrap.
-- `wireguard-go` and `wireguard-tools` (`wg`) from Homebrew, then copied into `/usr/local/libexec/hypermesh`. macOS has no WireGuard kernel module. The agent does not start `wireguard-go`; [`com.fyberlabs.hypermesh-wg.plist`](com.fyberlabs.hypermesh-wg.plist) runs `/usr/local/libexec/hypermesh/wireguard-go` on `utun8`.
+- `wireguard-go` and `wireguard-tools` (`wg`) from Homebrew. The installer stages them in `/usr/local/libexec/hypermesh`. macOS has no WireGuard kernel module. The agent does not start `wireguard-go`; [`com.fyberlabs.hypermesh-wg.plist`](com.fyberlabs.hypermesh-wg.plist) runs `/usr/local/libexec/hypermesh/wireguard-go` on `utun8`.
 - For a Metal lease: install the [pinned llama-server build](#optional-metal-runner) below into that same directory. Enrollment and heartbeats work without it; Metal leases require it. The agent job's `PATH` lists the directory ahead of the system directories.
 - The LaunchDaemons run as root. `/opt/homebrew` is writable by the user who installed Homebrew, so these jobs do not execute or `PATH`-search that prefix. `ifconfig`, `route`, `netstat`, and `sysctl` come from `/sbin` and `/usr/sbin`.
 
@@ -116,19 +116,18 @@ optional and is not certification:
 ./hypermesh-host inspect
 ```
 
-Create the binary directories before either downloading or building the agent.
+Create the agent binary directory before either downloading or building the agent.
 A fresh Mac may have `/usr/local` without `/usr/local/bin`; `install` does not
 create its destination's parent directories.
 
 ```sh
-sudo mkdir -p /usr/local/bin /usr/local/libexec/hypermesh
-sudo chown root:wheel /usr/local/bin /usr/local/libexec/hypermesh
-sudo chmod 0755 /usr/local/bin /usr/local/libexec/hypermesh
+sudo mkdir -p /usr/local/bin
+sudo chown root:wheel /usr/local/bin
+sudo chmod 0755 /usr/local/bin
 ```
 
 If any directory command fails, stop and resolve the reported path or permission
-error before continuing. Both binary directories must exist and be root-owned
-before copying the agent or runtime tools into them.
+error before continuing. The agent binary directory must be root-owned before installing the agent.
 
 Download the matching agent and install it:
 
@@ -189,17 +188,26 @@ sudo install -m 0755 hypermesh-agent /usr/local/bin/hypermesh-agent
 That binary is not the signed release artifact. Return to the verified-download
 working directory for the service-file installation steps below.
 
-Copy `wireguard-go` and `wg` out of the Homebrew prefix into a directory
-root owns. Install the optional Metal runner separately below. `install` follows a
-symlink and writes a new file, mode `0755`, owner `root:wheel`. The
-plists call those copies. Do not point a plist or `PATH` at
-`/opt/homebrew`.
+Use the installer to stage the two WireGuard tools from the default Apple
+silicon Homebrew prefix. Run the planning command as the Homebrew user.
 
 ```sh
-prefix=$(brew --prefix)
-sudo install -o root -g wheel -m 0755 "$prefix/bin/wireguard-go" /usr/local/libexec/hypermesh/wireguard-go
-sudo install -o root -g wheel -m 0755 "$prefix/bin/wg" /usr/local/libexec/hypermesh/wg
+./hypermesh-host plan-setup > mac-setup-plan.json
 ```
+
+Review both tool entries and their SHA-256 values. If the plan reports a
+blocker, resolve it and regenerate the plan. Pass the reviewed
+`plan_sha256` when applying the plan.
+
+```sh
+sudo ./hypermesh-host apply-setup --plan mac-setup-plan.json --approve-plan REVIEWED_PLAN_SHA256
+```
+
+The installer checks the reviewed bytes again and creates the protected
+`/usr/local/libexec/hypermesh` directory as needed. It preserves tools
+already installed there. If Homebrew changes a planned tool before apply,
+generate a fresh plan. The LaunchDaemons execute the protected copies.
+Install the optional Metal runner separately below.
 
 ### Signed agent updates
 

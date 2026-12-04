@@ -1,4 +1,4 @@
-//go:build !linux
+//go:build !linux && !darwin
 
 package installer
 
@@ -8,11 +8,11 @@ import (
 	"io"
 )
 
-func RunApplySetup(_ context.Context,_ []string,_ io.Writer,diagnostic io.Writer)int {
-	fmt.Fprintln(diagnostic,"apply-setup currently requires Linux")
+func RunApplySetup(_ context.Context, _ []string, _ io.Writer, diagnostic io.Writer) int {
+	fmt.Fprintln(diagnostic, "apply-setup requires Linux or Apple silicon macOS")
 	return 1
 }
-func RunSetupStatus(_ context.Context,_ []string,_ io.Writer,diagnostic io.Writer)int {
-	fmt.Fprintln(diagnostic,"setup-status currently requires Linux")
+func RunSetupStatus(_ context.Context, _ []string, _ io.Writer, diagnostic io.Writer) int {
+	fmt.Fprintln(diagnostic, "setup-status currently requires Linux")
 	return 1
 }

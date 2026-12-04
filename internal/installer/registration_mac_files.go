@@ -31,6 +31,10 @@ func macPath(root, path string) string {
 	return path
 }
 func macDirectory(path string, create, private bool) error {
+	return macDirectoryMode(path, create, private, 0o700)
+}
+
+func macDirectoryMode(path string, create, private bool, createMode os.FileMode) error {
 	if !filepath.IsAbs(path) || filepath.Clean(path) != path || path == "/" {
 		return fmt.Errorf("invalid registration directory")
 	}
@@ -39,7 +43,7 @@ func macDirectory(path string, create, private bool) error {
 		current = filepath.Join(current, part)
 		info, err := os.Lstat(current)
 		if os.IsNotExist(err) && create {
-			err = os.Mkdir(current, 0o700)
+			err = os.Mkdir(current, createMode)
 			if err == nil {
 				info, err = os.Lstat(current)
 			}
@@ -62,6 +66,10 @@ func macDirectory(path string, create, private bool) error {
 	return nil
 }
 func macRead(path string, mode os.FileMode, limit int64) ([]byte, error) {
+	return macReadOwned(path, mode, limit, uint32(os.Geteuid()))
+}
+
+func macReadOwned(path string, mode os.FileMode, limit int64, owner uint32) ([]byte, error) {
 	if err := macDirectory(filepath.Dir(path), false, false); err != nil {
 		return nil, err
 	}
@@ -70,7 +78,7 @@ func macRead(path string, mode os.FileMode, limit int64) ([]byte, error) {
 		return nil, fmt.Errorf("registration input is missing or has unsafe permissions: %s", path)
 	}
 	st, ok := info.Sys().(*syscall.Stat_t)
-	if !ok || st.Uid != uint32(os.Geteuid()) || st.Nlink != 1 {
+	if !ok || st.Uid != owner || st.Nlink != 1 {
 		return nil, fmt.Errorf("registration input ownership or links are unsafe: %s", path)
 	}
 	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
@@ -93,10 +101,14 @@ func macWrite(path string, data []byte, replace bool) error {
 }
 
 func macWriteFile(path string, data []byte, mode os.FileMode, replace, privateDir bool) error {
+	return macWriteFileLimit(path, data, mode, replace, privateDir, 2<<20)
+}
+
+func macWriteFileLimit(path string, data []byte, mode os.FileMode, replace, privateDir bool, compareLimit int64) error {
 	if err := macDirectory(filepath.Dir(path), true, privateDir); err != nil {
 		return err
 	}
-	if old, err := macRead(path, mode, 2<<20); err == nil {
+	if old, err := macRead(path, mode, compareLimit); err == nil {
 		if bytes.Equal(old, data) {
 			return nil
 		}
