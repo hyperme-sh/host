@@ -169,6 +169,13 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('types: [completed]', recorder_workflow)
         self.assertNotIn('release-publish', recorder_workflow)
         self.assertNotIn('Azure login', recorder_workflow)
+        checkouts = recorder_workflow.split('uses: actions/checkout@')[1:]
+        self.assertEqual(len(checkouts), 2)
+        for checkout in checkouts:
+            inputs = checkout.split('      - name:', 1)[0]
+            self.assertNotIn('ref:', inputs)
+            self.assertNotIn('repository:', inputs)
+            self.assertIn('persist-credentials: false', inputs)
 
 
 if __name__ == '__main__':
