@@ -61,9 +61,10 @@ watchdog uses a signed copy of the release installer in
 `/usr/local/libexec/hypermesh-recovery`.
 
 On macOS, the owner registration command needs the verified bootstrap
-metadata and public key beside the installer. The recovery LaunchDaemon
-needs a root-managed GnuPG installation. Its search path accepts a
-root-managed MacGPG2 package or system GnuPG and excludes Homebrew.
+metadata and public key beside the installer. The installed recovery
+executable verifies the detached OpenPGP signature directly. Refresh a
+watchdog installed by an older Host release with the updated signed installer
+to use the in-process verifier for recovery as well.
 
 Terminal recovery notices appear in the local owner console and service
 logs. To read the notice while the agent is down, run

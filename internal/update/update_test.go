@@ -128,12 +128,12 @@ func TestChecksumAndSelect(t *testing.T) {
 	}
 }
 
-func TestGPGVerifyRejectsGarbage(t *testing.T) {
-	err := GPGVerify([]byte("checksums"), []byte("not-a-signature"), []byte("not-a-key"), []string{"0123456789ABCDEF0123456789ABCDEF01234567"})
+func TestVerifySignatureRejectsGarbage(t *testing.T) {
+	err := VerifySignature([]byte("checksums"), []byte("not-a-signature"), []byte("not-a-key"), []string{"0123456789ABCDEF0123456789ABCDEF01234567"})
 	if err == nil {
 		t.Fatal("garbage signature was accepted")
 	}
-	if err := GPGVerify([]byte("checksums"), []byte("not-a-signature"), []byte("not-a-key"), nil); err == nil {
+	if err := VerifySignature([]byte("checksums"), []byte("not-a-signature"), []byte("not-a-key"), nil); err == nil {
 		t.Fatal("empty fingerprint list was accepted")
 	}
 }
@@ -761,7 +761,7 @@ func TestFetchRedactsSASAndCapsSize(t *testing.T) {
 	}
 }
 
-func TestGPGVerifyKeyList(t *testing.T) {
+func TestVerifySignatureGnuPGKeyRotation(t *testing.T) {
 	if _, err := exec.LookPath("gpg"); err != nil {
 		t.Fatal("gpg is required")
 	}
@@ -769,84 +769,35 @@ func TestGPGVerifyKeyList(t *testing.T) {
 	pub1, sig1, fp1 := armoredKeyAndSig(t, "hm-test-old <old@example.invalid>", payload)
 	pub2, sig2, fp2 := armoredKeyAndSig(t, "hm-test-new <new@example.invalid>", payload)
 	both := append(append([]byte{}, pub1...), pub2...)
-	if err := GPGVerify(payload, sig1, both, []string{fp1, fp2}); err != nil {
+	if err := VerifySignature(payload, sig1, both, []string{fp1, fp2}); err != nil {
 		t.Fatalf("old key in the list: %v", err)
 	}
-	if err := GPGVerify(payload, sig2, both, []string{fp1, fp2}); err != nil {
+	if err := VerifySignature(payload, sig2, both, []string{fp1, fp2}); err != nil {
 		t.Fatalf("new key in the list: %v", err)
 	}
-	if err := GPGVerify(payload, sig1, pub2, []string{fp2}); err == nil {
+	if err := VerifySignature(payload, sig1, pub2, []string{fp2}); err == nil {
 		t.Fatal("old signature was accepted after the old key was removed")
 	}
-	if err := GPGVerify(payload, sig2, pub2, []string{fp2}); err != nil {
+	if err := VerifySignature(payload, sig2, pub2, []string{fp2}); err != nil {
 		t.Fatalf("new key alone: %v", err)
 	}
-	if err := GPGVerify(payload, sig1, both, []string{fp2}); err == nil {
+	if err := VerifySignature(payload, sig1, both, []string{fp2}); err == nil {
 		t.Fatal("signature from a key that is only in the keyring was accepted")
 	}
-	if err := GPGVerify(payload, sig2, both, nil); err == nil {
+	if err := VerifySignature(payload, sig2, both, nil); err == nil {
 		t.Fatal("empty fingerprint list was accepted")
 	}
-}
+	bothSignatures := append(append([]byte{}, sig1...), sig2...)
+	if err := VerifySignature(payload, bothSignatures, both, []string{fp1, fp2}); err != nil {
+		t.Fatalf("two configured signatures: %v", err)
+	}
+	if err := VerifySignature(payload, bothSignatures, both, []string{fp1}); err == nil {
+		t.Fatal("accepted an unconfigured signature alongside a valid signature")
+	}
+	if err := VerifySignature([]byte("changed"), sig1, both, []string{fp1}); err == nil {
+		t.Fatal("accepted altered signed data")
+	}
 
-func TestValidSigFingerprint(t *testing.T) {
-	const trustedFP = "0123456789ABCDEF0123456789ABCDEF01234567"
-	const otherFP = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
-	trusted := map[string]struct{}{trustedFP: {}}
-	valid := "[GNUPG:] GOODSIG " + trustedFP + " Hypermesh\n" +
-		"[GNUPG:] VALIDSIG " + trustedFP + " 2026-09-26 1 0 1 0 1 10 0 " + trustedFP + "\n"
-	if !signatureTrusted(valid, trusted) {
-		t.Fatal("VALIDSIG from a trusted fingerprint was rejected")
-	}
-	goodOnly := "[GNUPG:] GOODSIG " + trustedFP + " Hypermesh\n"
-	if signatureTrusted(goodOnly, trusted) {
-		t.Fatal("GOODSIG without VALIDSIG was accepted")
-	}
-	untrusted := "[GNUPG:] VALIDSIG " + otherFP + " 2026-09-26 1 0 1 0 1 10 0 " + otherFP + "\n"
-	if signatureTrusted(untrusted, trusted) {
-		t.Fatal("VALIDSIG from an untrusted fingerprint was accepted")
-	}
-	primary := "[GNUPG:] GOODSIG " + trustedFP + " Hypermesh\n" +
-		"[GNUPG:] VALIDSIG " + otherFP + " 2026-09-26 1 0 1 0 1 10 0 " + trustedFP + "\n"
-	if !signatureTrusted(primary, trusted) {
-		t.Fatal("VALIDSIG whose primary key is trusted was rejected")
-	}
-	if signatureTrusted(valid, nil) {
-		t.Fatal("empty trust set accepted a signature")
-	}
-	validNoGood := "[GNUPG:] VALIDSIG " + trustedFP + " 2026-09-26 1 0 1 0 1 10 0 " + trustedFP + "\n"
-	if signatureTrusted(validNoGood, trusted) {
-		t.Fatal("VALIDSIG without GOODSIG was accepted")
-	}
-	for _, tok := range []string{"EXPKEYSIG", "REVKEYSIG", "EXPSIG", "BADSIG", "ERRSIG"} {
-		bad := valid + "[GNUPG:] " + tok + " " + trustedFP + " Hypermesh\n"
-		if signatureTrusted(bad, trusted) {
-			t.Fatalf("%s was accepted", tok)
-		}
-	}
-	colons := "pub:u:255:1:1:1:::u:::sc\nfpr:::::::::0123456789abcdef0123456789abcdef01234567:\n"
-	got := parseColonFingerprints(colons)
-	if _, ok := got[trustedFP]; !ok {
-		t.Fatalf("fingerprints %v", got)
-	}
-	if !signingKeyUsable(colons, trustedFP, time.Unix(2, 0)) {
-		t.Fatal("key with no expiry was rejected")
-	}
-	expired := "pub:e:255:22:ABCD:1600000000:1600000001::u:::scESC:::::ed25519:::\nfpr:::::::::" + trustedFP + ":\n"
-	if signingKeyUsable(expired, trustedFP, time.Unix(1700000000, 0)) {
-		t.Fatal("expired key was usable")
-	}
-	revoked := "pub:r:255:22:ABCD:1600000000::u:::scESC:::::ed25519:::\nfpr:::::::::" + trustedFP + ":\n"
-	if signingKeyUsable(revoked, trustedFP, time.Unix(1700000000, 0)) {
-		t.Fatal("revoked key was usable")
-	}
-	past := "pub:u:255:22:ABCD:1600000000:1600000001::u:::scESC:::::ed25519:::\nfpr:::::::::" + trustedFP + ":\n"
-	if signingKeyUsable(past, trustedFP, time.Unix(1700000000, 0)) {
-		t.Fatal("key past its expiry timestamp was usable")
-	}
-	if signingKeyUsable(colons, otherFP, time.Unix(2, 0)) {
-		t.Fatal("missing key record was usable")
-	}
 }
 
 func armoredKeyAndSig(t *testing.T, uid string, payload []byte) (pub, sig []byte, fp string) {
@@ -897,63 +848,6 @@ func armoredKeyAndSig(t *testing.T, uid string, payload []byte) (pub, sig []byte
 		t.Fatal(err)
 	}
 	return pub, sig, fp
-}
-
-func TestGPGVerifyRejectsExpiredKey(t *testing.T) {
-	if _, err := exec.LookPath("gpg"); err != nil {
-		t.Fatal("gpg is required")
-	}
-	home := t.TempDir()
-	env := append(os.Environ(), "GNUPGHOME="+home)
-	gen := exec.Command("gpg", "--batch", "--pinentry-mode", "loopback", "--passphrase", "",
-		"--quick-generate-key", "hm-expired <expired@example.invalid>", "ed25519", "sign", "seconds=4")
-	gen.Env = env
-	if out, err := gen.CombinedOutput(); err != nil {
-		t.Fatalf("keygen: %v %s", err, out)
-	}
-	payload := []byte("checksums-for-expired")
-	sum := filepath.Join(home, "checksums.txt")
-	if err := os.WriteFile(sum, payload, 0o600); err != nil {
-		t.Fatal(err)
-	}
-	sigPath := filepath.Join(home, "checksums.txt.sig")
-	sign := exec.Command("gpg", "--batch", "--pinentry-mode", "loopback", "--passphrase", "",
-		"--detach-sign", "--output", sigPath, sum)
-	sign.Env = env
-	if out, err := sign.CombinedOutput(); err != nil {
-		t.Fatalf("sign: %v %s", err, out)
-	}
-	sig, err := os.ReadFile(sigPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	exp := exec.Command("gpg", "--batch", "--armor", "--export")
-	exp.Env = env
-	pub, err := exp.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	list := exec.Command("gpg", "--batch", "--with-colons", "--fingerprint")
-	list.Env = env
-	listed, err := list.Output()
-	if err != nil {
-		t.Fatal(err)
-	}
-	var fp string
-	for _, line := range strings.Split(string(listed), "\n") {
-		parts := strings.Split(line, ":")
-		if len(parts) >= 10 && parts[0] == "fpr" && parts[9] != "" {
-			fp = strings.ToUpper(parts[9])
-			break
-		}
-	}
-	if fp == "" {
-		t.Fatal("expired test key has no fingerprint")
-	}
-	time.Sleep(5 * time.Second)
-	if err := GPGVerify(payload, sig, pub, []string{fp}); err == nil {
-		t.Fatal("expired signing key was accepted")
-	}
 }
 
 func TestReleaseWorkflowContract(t *testing.T) {

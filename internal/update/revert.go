@@ -83,7 +83,7 @@ func Revert(ctx context.Context, cfg Config, target string, h Hooks) (Plan, erro
 	if json.Unmarshal(raw, &proof) != nil || proof.SHA256 != target {
 		return Plan{}, ErrRejected
 	}
-	verify := func(sums, sig, key []byte, fps []string) error { return GPGVerify(sums, sig, key, fps) }
+	verify := VerifySignature
 	if h.Verify != nil {
 		verify = func(sums, sig, key []byte, _ []string) error { return h.Verify(sums, sig, key) }
 	}
