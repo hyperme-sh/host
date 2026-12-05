@@ -126,7 +126,13 @@ sudo systemctl enable --now hypermesh-agent
 sudo systemctl status hypermesh-wg hypermesh-agent
 ```
 
-Optional safety-screening witness sidecar (loopback only, hydrate, cannot fulfill requests): [aiuditor-witness.service](aiuditor-witness.service). Enable it only after the parent token and tenant exist. Not this Go agent.
+The optional [AIuditor witness](aiuditor-witness.service) hydrates from its
+parent, listens on loopback, and cannot fulfill requests. Copy the
+[environment example](aiuditor-witness.env.example) to
+`/etc/hypermesh/aiuditor-witness.env` with mode `0600` and set the parent token
+and tenant before enabling the unit. It pulls
+`ghcr.io/hyperme-sh/aiuditor/runtime:test` at startup. To select another
+published channel, set `AIUDITOR_IMAGE_TAG` in the environment file.
 
 ### Control plane
 
