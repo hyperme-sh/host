@@ -53,7 +53,7 @@ func TestNvidiaRuntimeResolvesConfiguredExecutable(t *testing.T) {
 				}
 				return "", os.ErrNotExist
 			}}
-			_, got := source.dockerState(context.Background())
+			_, got := source.DockerRuntime(context.Background(), "nvidia")
 			if got != tc.want {
 				t.Fatalf("got %v want %v", got, tc.want)
 			}
@@ -82,7 +82,7 @@ func TestDockerStateRequiresLiveDaemon(t *testing.T) {
 				}
 				return []byte(tc.output), tc.err
 			}}
-			docker, runtime := source.dockerState(context.Background())
+			docker, runtime := source.DockerRuntime(context.Background(), "nvidia")
 			if docker != tc.docker || runtime != tc.runtime {
 				t.Fatalf("got %v/%v want %v/%v", docker, runtime, tc.docker, tc.runtime)
 			}

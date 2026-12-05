@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -20,6 +21,13 @@ func setupFixture() (Plan, setupSource) {
 		Resources: ResourceReport{Resources:r, Admission:CheckResources(r)},
 		Hardware: hardware.Recommend(hardware.Facts{Arch:"arm64", Tegra:true, CUDA:true})}
 	source := setupSource{
+		LookPath: func(name string) (string, error) {
+			if name == "nvidia-container-runtime" || name == "/usr/bin/nvidia-container-runtime" {
+				return "/usr/bin/nvidia-container-runtime", nil
+			}
+			return "", fmt.Errorf("unexpected executable %s", name)
+		},
+		Lstat: func(string) (os.FileInfo, error) { return nil, os.ErrNotExist },
 		ReadFile: func(path string) ([]byte,error) {
 			switch path {
 			case "/etc/os-release": return []byte("ID=ubuntu\nVERSION_ID=\"24.04\"\n"), nil
@@ -34,6 +42,8 @@ func setupFixture() (Plan, setupSource) {
 				return []byte("graphical.target\n"), nil
 			case "dpkg-query":
 				return []byte("iproute2\t6.0\tii \niputils-ping\t1.0\tii \nca-certificates\t1.0\tii \ngnupg\t2.0\tii \npython3\t3.12\tii \nwireguard-go\t1.0\tii \nwireguard-tools\t1.0\tii \ndocker.io\t26.0\tii \nnvidia-l4t-core\t36.4.0\tii \n"), nil
+			case "/usr/bin/docker":
+				return []byte(`{"nvidia":{"path":"nvidia-container-runtime"}}`), nil
 			}
 			return nil, fmt.Errorf("unexpected command %s",name)
 		},

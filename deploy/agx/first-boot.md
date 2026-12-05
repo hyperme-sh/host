@@ -91,6 +91,12 @@ Leave `gdm3` and `nvidia-l4t-3d-core` installed. Leave `/etc/nv_boot_control.con
 
 On the device, after the NVIDIA image boots. Go 1.22+. Workloads start as `docker --runtime=nvidia`.
 
+The [reviewed prerequisite installer](../../docs/host-installer.md#versioned-linux-prerequisite-plans)
+can stage the distro Docker package and WireGuard tools on a fresh Jetson with
+the vendor runtime executable installed. Setup completion requires Docker to
+expose `nvidia` on its local socket. Use the installed JetPack toolkit to
+manage that registration during a maintenance window.
+
 ```bash
 curl -fsSL https://get.docker.com | sudo sh
 sudo nvidia-ctk runtime configure --runtime=docker

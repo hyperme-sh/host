@@ -136,6 +136,7 @@ func TestHaloSetupPlansDockerAndWireGuard(t *testing.T) {
 	existing := "mesa-vulkan-drivers:amd64\t26.0\tii \n" +
 		"iproute2\t1\tii \niputils-ping\t1\tii \nca-certificates\t1\tii \ngnupg\t1\tii \npython3\t1\tii \n"
 	serviceState := "not-found"
+	protectedDependency := false
 	var simulations int
 	source.Output = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		switch name {
@@ -150,9 +151,13 @@ func TestHaloSetupPlansDockerAndWireGuard(t *testing.T) {
 			return []byte("Candidate: 1\n"), nil
 		case "apt-get":
 			simulations++
-			return []byte("Inst containerd (1 Ubuntu [amd64])\nInst docker.io (1 Ubuntu [amd64])\n" +
+			transaction := "Inst containerd (1 Ubuntu [amd64])\nInst docker.io (1 Ubuntu [amd64])\n" +
 				"Inst wireguard-tools (1 Ubuntu [amd64])\nConf containerd (1 Ubuntu [amd64])\n" +
-				"Conf docker.io (1 Ubuntu [amd64])\nConf wireguard-tools (1 Ubuntu [amd64])\n"), nil
+				"Conf docker.io (1 Ubuntu [amd64])\nConf wireguard-tools (1 Ubuntu [amd64])\n"
+			if protectedDependency {
+				transaction += "Inst mesa-utils (1 Ubuntu [amd64])\nConf mesa-utils (1 Ubuntu [amd64])\n"
+			}
+			return []byte(transaction), nil
 		default:
 			t.Fatalf("unexpected setup command %s", name)
 			return nil, nil
@@ -167,6 +172,12 @@ func TestHaloSetupPlansDockerAndWireGuard(t *testing.T) {
 			t.Fatalf("setup did not pin %s", value)
 		}
 	}
+	protectedDependency = true
+	plan = buildSetupPlan(context.Background(), p, "auto", "kernel", false, source)
+	if plan.Reviewable || !strings.Contains(strings.Join(plan.Blockers, "\n"), "protected package mesa-utils") || len(plan.Packages) != 0 {
+		t.Fatalf("protected Halo dependency was offered for review: %+v", plan)
+	}
+	protectedDependency = false
 	serviceState = "loaded"
 	if buildSetupPlan(context.Background(), p, "auto", "kernel", false, source).Reviewable {
 		t.Fatal("setup accepted an unmanaged Docker service")

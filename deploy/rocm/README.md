@@ -51,8 +51,11 @@ See [the platform matrix](../../docs/platform-releases.md).
 
 ## Managed Vulkan leases
 
-The Plane job selects `backend=llama-cpp-vulkan` and `runtime=runc`. Install Docker
-and the AMDGPU kernel driver on the host. The agent selects one AMDGPU render node
+The Plane job selects `backend=llama-cpp-vulkan` and `runtime=runc`. Prepare the
+AMDGPU driver and Mesa on the host, then use the
+[Halo installer](../../docs/host-installer.md#native-halo-test-profile) to
+plan Docker and WireGuard prerequisites and check the local `runc` runtime.
+The agent selects one AMDGPU render node
 and refuses missing or ambiguous nodes. It gives the approved Vulkan image access
 to that node and the read-only GGUF through the managed workload network. The
 runtime image must provide RADV and a Vulkan-enabled llama-server. The upstream

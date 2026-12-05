@@ -203,8 +203,11 @@ func validateSetupHostPackages(ctx context.Context,p SetupPlan,deps setupApplyDe
 	if len(remaining)>0 {
 		args:=[]string{"--simulate","--no-install-recommends","--no-remove","install"}
 		for _,pkg:=range remaining {
-			if haloSetup(p.Preflight) && packageBase(pkg.Name)=="docker.io" {
+			if runtime := setupDockerRuntime(p.Profile.ID); runtime != "" && packageBase(pkg.Name) == "docker.io" {
 				if err=dockerServiceAbsent(ctx,deps.Source);err!=nil{return nil,"",err}
+				if runtime == "nvidia" && !hasNVIDIAContainerRuntime(deps.Source) {
+					return nil, "", fmt.Errorf("Jetson vendor nvidia-container-runtime is unavailable. Restore it before applying the reviewed Docker install")
+				}
 			}
 			args=append(args,pkg.Name+"="+pkg.To)
 		}
@@ -235,6 +238,16 @@ func applySetup(ctx context.Context,p SetupPlan,approved string,j *setupJournal,
 	if err:=save("revalidate","running","");err!=nil {return err}
 	remaining,target,err:=validateSetupHost(ctx,p,deps)
 	if err!=nil {return fail(err)}
+	runtime := setupDockerRuntime(p.Profile.ID)
+	installingDocker := false
+	for _, pkg := range remaining {
+		installingDocker = installingDocker || packageBase(pkg.Name) == "docker.io"
+	}
+	if !installingDocker {
+		if err := requireSetupDockerRuntime(ctx, deps.Source, runtime); err != nil {
+			return fail(err)
+		}
+	}
 	if len(remaining)>0 {
 		if err:=save("packages","running","");err!=nil {return err}
 		if err:=deps.Run(ctx,setupInstallArgv(remaining));err!=nil {
@@ -245,6 +258,9 @@ func applySetup(ctx context.Context,p SetupPlan,approved string,j *setupJournal,
 		left,err:=remainingSetupPackages(p,installed)
 		if err!=nil {return fail(err)}
 		if len(left)!=0 {return fail(fmt.Errorf("package command returned without all approved packages installed"))}
+		if err := requireSetupDockerRuntime(ctx, deps.Source, runtime); err != nil {
+			return fail(err)
+		}
 	}
 	if err:=save("packages","complete","");err!=nil {return err}
 	if p.HeadlessRequested && target!="multi-user.target" {

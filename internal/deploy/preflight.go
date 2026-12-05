@@ -232,7 +232,7 @@ func Collect(ctx context.Context, s Source) Facts {
 	}
 	f.JetsonClocks = s.clocks(ctx)
 	f.Tegrastats = s.look("tegrastats")
-	f.Docker, f.NvidiaRuntime = s.dockerState(ctx)
+	f.Docker, f.NvidiaRuntime = s.DockerRuntime(ctx, "nvidia")
 	f.WG = s.look("wg")
 	return f
 }
@@ -256,16 +256,19 @@ func (s Source) cuda(ctx context.Context) string {
 	return ""
 }
 
-func (s Source) dockerState(ctx context.Context) (bool, bool) {
+// DockerRuntime reports whether the local daemon answered and whether it can
+// select the requested runtime. NVIDIA additionally requires the vendor wrapper.
+func (s Source) DockerRuntime(ctx context.Context, name string) (reachable, configured bool) {
 	b, err := s.output(ctx, "docker", "--host=unix:///var/run/docker.sock", "info", "--format", "{{json .Runtimes}}")
 	if err != nil {
 		return false, false
 	}
-	var runtimes map[string]struct{ Path string }
+	var runtimes map[string]*struct{ Path string }
 	if json.Unmarshal(b, &runtimes) != nil || runtimes == nil {
 		return false, false
 	}
-	return true, s.runtimeMatches(runtimes["nvidia"].Path)
+	runtime := runtimes[name]
+	return true, runtime != nil && (name != "nvidia" || s.runtimeMatches(runtime.Path))
 }
 
 func (s Source) runtimeMatches(configured string) bool {

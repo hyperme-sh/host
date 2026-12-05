@@ -697,11 +697,21 @@ evidence, proposed changes and blockers. It is an integrity identifier for
 future approval handling, not a signature or authorization. Regeneration can
 change it when resource measurements or system state change.
 
-The first policy preserves the package-managed vendor stack: Jetson requires
-an installed nvidia-l4t-core package, AMD requires hip-runtime-amd, and discrete
-CUDA requires a nvidia-driver package. Docker must already be supplied by
-docker.io or docker-ce. Manual/vendor installations outside those packages
-need an explicit future policy; the planner does not replace them.
+The setup policy preserves the package-managed vendor stack. Jetson requires
+`nvidia-l4t-core`, AMD Halo requires `mesa-vulkan-drivers`, AMD HIP requires
+`hip-runtime-amd`, and discrete CUDA requires an NVIDIA driver package.
+Jetson and AMD Halo can add the distro's `docker.io` through the reviewed APT
+transaction when the engine, Docker service and local socket are absent.
+An existing `docker.io` or `docker-ce` package stays installed. Other profiles
+require a compatible Docker package before planning.
+
+Jetson requires the local daemon to register the vendor
+`nvidia-container-runtime` executable as `nvidia`. AMD Halo requires `runc`.
+Run the plan with an operator who can read `/var/run/docker.sock` when Docker
+is installed. For a fresh Jetson Docker install, complete NVIDIA runtime
+registration through the installed JetPack's toolkit and rerun `apply-setup`
+with the same reviewed plan. It resumes from the installed package state.
+Runtime registration and any Docker restart are operator-managed.
 No OS, kernel, driver, power-mode or GPU-clock upgrade is proposed. The old
 AGX command's fixed version pins are not reused as certification evidence.
 
@@ -2174,8 +2184,9 @@ Its stages are available separately for diagnostics.
 
 1. Run `plan-setup --memory-mode uma-vulkan --wireguard-mode kernel --model-dir /var/lib/hypermesh-halo-test/models --aiuditor-check-url https://api.test.hyperme.sh/api/v1/hypermesh/public/host-installation`.
    The plan includes missing native packages and exact versions for the full APT
-   dependency closure. It can install Ubuntu's Docker package and WireGuard
+   dependency closure. It can install the distro's `docker.io` package and WireGuard
    tools when missing. It preserves existing package-managed Docker installations.
+   The local Docker daemon must expose `runc` before setup can complete.
 2. Run `apply-setup --state-dir /var/lib/hypermesh-halo-test/installer --plan FILE --approve-plan SHA256`
    with the plan's `plan_sha256`. On retry, use the existing installer journal.
 3. Run `plan-agent` with that prerequisite plan, the signed TEST bundle and
