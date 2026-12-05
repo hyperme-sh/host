@@ -3,8 +3,10 @@
 package installer
 
 import (
+	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -85,10 +87,67 @@ func TestMacSetupRevalidatesAllSourcesBeforeCopying(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "Homebrew wg changed") {
 		t.Fatalf("changed source result: %v", err)
 	}
-	for _, dest := range macSetupDestinations {
-		if _, err := os.Lstat(macPath(root, dest)); !os.IsNotExist(err) {
-			t.Fatalf("copied %s even though source validation failed: %v", dest, err)
+	for _, tool := range macSetupTools {
+		if _, err := os.Lstat(macPath(root, tool.destination)); !os.IsNotExist(err) {
+			t.Fatalf("copied %s even though source validation failed: %v", tool.destination, err)
 		}
+	}
+}
+
+func TestMacSetupInstallsOnlyMissingHomebrewFormula(t *testing.T) {
+	root := prepareMacSetupFixture(t)
+	owner := uint32(os.Geteuid())
+	path := macPath(root, macSetupSource("wg"))
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	var operations []string
+	brew := func(_ context.Context, args ...string) ([]byte, error) {
+		operations = append(operations, strings.Join(args, " "))
+		switch args[0] {
+		case "list":
+			return []byte("wireguard-go\n"), nil
+		case "install":
+			return nil, os.WriteFile(path, []byte("Homebrew wg"), 0o755)
+		default:
+			t.Fatalf("unexpected Homebrew arguments: %v", args)
+			return nil, nil
+		}
+	}
+	for range 2 {
+		if err := installMacPackages(ctx, root, owner, brew); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := []string{"list --formula --full-name", "install --formula homebrew/core/wireguard-tools"}
+	if !slices.Equal(operations, want) {
+		t.Fatalf("Homebrew operations %v, want %v", operations, want)
+	}
+	plan := inspectMacSetup(root, owner)
+	if !plan.Reviewable || !plan.RequiresElevation || plan.Tools[1].Status != "install" {
+		t.Fatalf("package acquisition did not produce a reviewable staging plan: %+v", plan)
+	}
+	for _, tool := range macSetupTools {
+		if _, err := os.Lstat(macPath(root, tool.destination)); !os.IsNotExist(err) {
+			t.Fatalf("unprivileged package acquisition changed %s: %v", tool.destination, err)
+		}
+	}
+}
+
+func TestMacSetupDoesNotInstallOverExistingUnlinkedFormula(t *testing.T) {
+	root := prepareMacSetupFixture(t)
+	if err := os.Remove(macPath(root, macSetupSource("wg"))); err != nil {
+		t.Fatal(err)
+	}
+	err := installMacPackages(context.Background(), root, uint32(os.Geteuid()), func(_ context.Context, args ...string) ([]byte, error) {
+		if args[0] != "list" {
+			t.Fatalf("attempted to change an existing formula: %v", args)
+		}
+		return []byte("homebrew/core/wireguard-tools\n"), nil
+	})
+	if err == nil || !strings.Contains(err.Error(), "is installed but its tool is missing") {
+		t.Fatalf("expected an actionable missing link error, got %v", err)
 	}
 }
 

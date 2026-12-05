@@ -90,11 +90,12 @@ func TestInstallDocumentsProtectedBinaries(t *testing.T) {
 		}
 	}
 
+	packages := strings.Index(body, "\n./hypermesh-host apply-setup --install-packages > mac-setup-plan.json\n")
 	plan := strings.Index(body, "./hypermesh-host plan-setup > mac-setup-plan.json")
 	apply := strings.Index(body, "sudo ./hypermesh-host apply-setup --plan mac-setup-plan.json --approve-plan REVIEWED_PLAN_SHA256")
 	metal := strings.Index(body, "sudo install -o root -g wheel -m 0755 llama.cpp-v0.5.0/build/bin/llama-server "+rootBin+"/llama-server")
-	if plan < firstInstall || apply < plan || metal < apply {
-		t.Fatal("README must plan and apply protected WireGuard prerequisites before installing the optional Metal runner")
+	if packages < firstInstall || plan < packages || apply < plan || metal < apply {
+		t.Fatal("README must document unprivileged Homebrew setup and reviewed WireGuard staging before installing the optional Metal runner")
 	}
 	tools := body[apply:metal]
 	if !strings.Contains(tools, rootBin) || !strings.Contains(tools, "The LaunchDaemons execute the protected copies.") {

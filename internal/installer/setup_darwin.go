@@ -9,8 +9,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"runtime"
 	"syscall"
+	"time"
 )
 
 func runOtherSetupPlan(args []string, out, diagnostic io.Writer) int {
@@ -44,16 +46,42 @@ func runOtherSetupPlan(args []string, out, diagnostic io.Writer) int {
 	return 0
 }
 
-func RunApplySetup(_ context.Context, args []string, out, diagnostic io.Writer) int {
+func RunApplySetup(ctx context.Context, args []string, out, diagnostic io.Writer) int {
 	flags := flag.NewFlagSet("apply-setup", flag.ContinueOnError)
 	flags.SetOutput(diagnostic)
 	planFile := flags.String("plan", "", "reviewed macOS prerequisite plan JSON")
 	approved := flags.String("approve-plan", "", "reviewed plan_sha256")
+	packages := flags.Bool("install-packages", false, "install missing Homebrew WireGuard formulas as the Homebrew user and print a staging plan")
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0
 		}
 		return 2
+	}
+	if *packages {
+		if flags.NArg() != 0 || *planFile != "" || *approved != "" {
+			fmt.Fprintln(diagnostic, "use --install-packages by itself to install Homebrew formulas")
+			return 2
+		}
+		if os.Getuid() == 0 || os.Geteuid() == 0 || runtime.GOARCH != "arm64" {
+			fmt.Fprintln(diagnostic, "--install-packages requires the unprivileged Homebrew user on Apple silicon")
+			return 1
+		}
+		if err := installMacPackages(ctx, "", 0, func(ctx context.Context, args ...string) ([]byte, error) {
+			return runMacHomebrew(ctx, diagnostic, args...)
+		}); err != nil {
+			fmt.Fprintln(diagnostic, err)
+			return 1
+		}
+		plan := inspectMacSetup("", 0)
+		if err := writeMacSetupPlan(out, plan); err != nil {
+			fmt.Fprintln(diagnostic, err)
+			return 1
+		}
+		if !plan.Reviewable {
+			return 1
+		}
+		return 0
 	}
 	if flags.NArg() != 0 || *planFile == "" || !macSHA.MatchString(*approved) {
 		fmt.Fprintln(diagnostic, "require --plan FILE and --approve-plan SHA256")
@@ -75,6 +103,30 @@ func RunApplySetup(_ context.Context, args []string, out, diagnostic io.Writer) 
 		return 1
 	}
 	return 0
+}
+
+func runMacHomebrew(ctx context.Context, diagnostic io.Writer, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, 20*time.Minute)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, macHomebrewPrefix+"/bin/brew", args...)
+	cmd.Env = append(os.Environ(),
+		"HOMEBREW_NO_AUTO_UPDATE=1",
+		"HOMEBREW_NO_INSTALL_UPGRADE=1",
+		"HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK=1",
+		"HOMEBREW_NO_INSTALL_CLEANUP=1",
+		"HOMEBREW_NO_SUDO=1",
+	)
+	cmd.Stderr = diagnostic
+	cmd.WaitDelay = 5 * time.Second
+	if args[0] == "install" {
+		cmd.Stdin = os.Stdin
+		cmd.Stdout = diagnostic
+		return nil, cmd.Run()
+	}
+	var output setupOutput
+	cmd.Stdout = &output
+	err := cmd.Run()
+	return output.Bytes(), err
 }
 
 func readMacSetupPlan(path string) (macSetupPlan, error) {

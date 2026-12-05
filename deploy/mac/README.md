@@ -104,7 +104,7 @@ is not required for this installation path. Use a release built with these
 resources and the matching CLI; earlier releases do not contain them.
 
 ```sh
-brew install gnupg wireguard-go wireguard-tools
+brew install gnupg
 python3 bootstrap.py --channel test
 ```
 
@@ -188,8 +188,15 @@ sudo install -m 0755 hypermesh-agent /usr/local/bin/hypermesh-agent
 That binary is not the signed release artifact. Return to the verified-download
 working directory for the service-file installation steps below.
 
-Use the installer to stage the two WireGuard tools from the default Apple
-silicon Homebrew prefix. Run the planning command as the Homebrew user.
+As the Homebrew user, install any missing WireGuard formulas and generate a
+staging plan. The installer uses the default Apple silicon Homebrew prefix.
+
+```sh
+./hypermesh-host apply-setup --install-packages > mac-setup-plan.json
+```
+
+If the tools are already available and you only want to generate a plan, use
+the read-only command.
 
 ```sh
 ./hypermesh-host plan-setup > mac-setup-plan.json
