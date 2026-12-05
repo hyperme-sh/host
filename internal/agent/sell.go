@@ -319,7 +319,6 @@ func (a *Agent) persistSellPause(job api.Job) jobOutcome {
 	if jobDev == "" || jobDev != localID {
 		a.sellLog().Info("sell_pause refused",
 			"reason", "device_id mismatch",
-			"job_device_id", job.DeviceID,
 			"device_id", localID,
 			"sell_state", current.SellState,
 		)
@@ -336,7 +335,7 @@ func (a *Agent) persistSellPause(job api.Job) jobOutcome {
 	if untilRaw != "" {
 		t, ok := parseUntil(untilRaw)
 		if !ok {
-			a.sellLog().Info("sell_pause refused", "reason", "invalid until", "until", job.Until, "sell_state", current.SellState)
+			a.sellLog().Info("sell_pause refused", "reason", "invalid until", "sell_state", current.SellState)
 			return jobOutcome{
 				Result:    pathb.Result{Passed: false, Reason: "invalid until"},
 				SellState: current.SellState,
@@ -399,7 +398,7 @@ func (a *Agent) sellResume(deviceID string) jobOutcome {
 	localID := strings.TrimSpace(a.state.DeviceID)
 	dev := strings.TrimSpace(deviceID)
 	if dev == "" || dev != localID {
-		a.sellLog().Info("sell_resume refused", "reason", "device_id mismatch", "job_device_id", deviceID, "device_id", localID)
+		a.sellLog().Info("sell_resume refused", "reason", "device_id mismatch", "device_id", localID)
 		return jobOutcome{
 			Result:    pathb.Result{Passed: false, Reason: "device_id mismatch"},
 			SellState: current.SellState,

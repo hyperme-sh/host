@@ -1572,7 +1572,7 @@ func (a *Agent) leaseStop(ctx context.Context, job api.Job) pathb.Result {
 		// /etc/nv_tegra_release or /etc/os-release; never make one up. A pin
 		// for a lease that never started is still released.
 		a.clearPendingForLease(job, nil)
-		a.log.Info("lease_stop", "lease_id", job.LeaseID, "reason", "no local handle")
+		a.log.Info("lease_stop", "reason", "no local handle")
 		snap, _ := a.telem.Collect(ctx)
 		return pathb.Result{Passed: true, ImageHash: a.preferredImageHash(nil, snap), Reason: "lease_stop"}
 	}
@@ -1582,7 +1582,7 @@ func (a *Agent) leaseStop(ctx context.Context, job api.Job) pathb.Result {
 	jobLease := strings.TrimSpace(job.LeaseID)
 	localLease := strings.TrimSpace(h.LeaseID)
 	if jobLease == "" || jobLease != localLease {
-		a.log.Info("lease_stop refused", "lease_id", job.LeaseID, "local_lease_id", h.LeaseID, "reason", "lease_id mismatch")
+		a.log.Info("lease_stop refused", "local_lease_id", h.LeaseID, "reason", "lease_id mismatch")
 		return pathb.Result{Passed: false, Reason: "lease_id mismatch"}
 	}
 
@@ -1593,7 +1593,7 @@ func (a *Agent) leaseStop(ctx context.Context, job api.Job) pathb.Result {
 	a.dropCurrentLease()
 	_ = a.saveLease(nil)
 	// Host WireGuard peer stays up. Teardown only on GET revoked or 204.
-	a.log.Info("lease_stop", "lease_id", job.LeaseID)
+	a.log.Info("lease_stop", "lease_id", localLease)
 	snap, _ := a.telem.Collect(ctx)
 	return pathb.Result{Passed: true, ImageHash: a.preferredImageHash(h, snap), Reason: "lease_stop"}
 }
