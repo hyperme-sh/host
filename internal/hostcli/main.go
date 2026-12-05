@@ -275,6 +275,7 @@ Commands:
                --plan FILE --approve-plan SHA256
   apply-setup  apply reviewed prerequisites on Linux or Apple silicon macOS; requires root.
                --plan FILE --approve-plan SHA256; Linux also accepts --state-dir DIR.
+               On Apple silicon, --install-packages is a separate unprivileged Homebrew step.
   setup-status show the persistent stage/error for a Linux prerequisite application.
                --plan-sha SHA256 [--state-dir DIR]
   platforms  list platform and accelerator release targets and qualification gaps.

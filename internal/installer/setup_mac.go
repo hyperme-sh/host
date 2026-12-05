@@ -3,12 +3,15 @@
 package installer
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 	"syscall"
 )
 
@@ -20,7 +23,10 @@ const (
 	macToolLimit      = 32 << 20
 )
 
-var macSetupDestinations = [...]string{macWireGuardGo, macWG}
+var macSetupTools = [...]struct{ destination, formula string }{
+	{macWireGuardGo, "wireguard-go"},
+	{macWG, "wireguard-tools"},
+}
 
 type macSetupTool struct {
 	Name        string `json:"name"`
@@ -90,7 +96,8 @@ func readMacHomebrewTool(root, name string) ([]byte, error) {
 
 func inspectMacSetup(root string, owner uint32) macSetupPlan {
 	plan := macSetupPlan{SchemaVersion: 1, OS: "darwin", Architecture: "arm64", Reviewable: true}
-	for _, dest := range macSetupDestinations {
+	for _, spec := range macSetupTools {
+		dest := spec.destination
 		tool := macSetupTool{Name: filepath.Base(dest), Destination: dest}
 		raw, err := readInstalledMacTool(root, dest, owner)
 		switch {
@@ -117,14 +124,53 @@ func inspectMacSetup(root string, owner uint32) macSetupPlan {
 	return plan
 }
 
+func installMacPackages(ctx context.Context, root string, owner uint32, brew func(context.Context, ...string) ([]byte, error)) error {
+	var missing []string
+	for _, tool := range macSetupTools {
+		name := filepath.Base(tool.destination)
+		if _, err := readInstalledMacTool(root, tool.destination, owner); err == nil {
+			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("repair the protected tool or directory at %s", tool.destination)
+		}
+		if _, err := readMacHomebrewTool(root, name); err == nil {
+			continue
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("repair the Homebrew tool at %s", macSetupSource(name))
+		}
+		missing = append(missing, tool.formula)
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	installed, err := brew(ctx, "list", "--formula", "--full-name")
+	if err != nil {
+		return fmt.Errorf("cannot list Apple silicon Homebrew formulas: %w", err)
+	}
+	known := strings.Fields(string(installed))
+	args := []string{"install", "--formula"}
+	for _, formula := range missing {
+		qualified := "homebrew/core/" + formula
+		if slices.Contains(known, formula) || slices.Contains(known, qualified) {
+			return fmt.Errorf("Homebrew formula %s is installed but its tool is missing; repair the formula before continuing", formula)
+		}
+		args = append(args, qualified)
+	}
+	if _, err := brew(ctx, args...); err != nil {
+		return fmt.Errorf("install missing WireGuard formulas with Homebrew: %w", err)
+	}
+	return nil
+}
+
 func applyMacSetup(root string, owner uint32, plan macSetupPlan, approved string) error {
 	if plan.SchemaVersion != 1 || plan.OS != "darwin" || plan.Architecture != "arm64" ||
-		!plan.Reviewable || len(plan.Tools) != len(macSetupDestinations) ||
+		!plan.Reviewable || len(plan.Tools) != len(macSetupTools) ||
 		!macSHA.MatchString(approved) || plan.PlanSHA256 != approved || macSetupDigest(plan) != approved {
 		return fmt.Errorf("macOS prerequisites require a reviewed plan for Apple silicon")
 	}
-	var install [len(macSetupDestinations)][]byte
-	for i, dest := range macSetupDestinations {
+	var install [len(macSetupTools)][]byte
+	for i, spec := range macSetupTools {
+		dest := spec.destination
 		tool := plan.Tools[i]
 		name := filepath.Base(dest)
 		if tool.Name != name || tool.Destination != dest || !macSHA.MatchString(tool.SHA256) ||
@@ -154,7 +200,7 @@ func applyMacSetup(root string, owner uint32, plan macSetupPlan, approved string
 		if raw == nil {
 			continue
 		}
-		path := macPath(root, macSetupDestinations[i])
+		path := macPath(root, macSetupTools[i].destination)
 		if err := macDirectoryMode(filepath.Dir(path), true, false, 0o755); err != nil {
 			return err
 		}

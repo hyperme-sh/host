@@ -657,7 +657,9 @@ evidence, cancellation and output bounds. Physical AGX/N5 results are pending.
 On Apple silicon, `hypermesh-host plan-setup` reports the protected
 `wireguard-go` and `wg` files or prepares to copy them from the default
 Homebrew prefix. It reports missing tools and whether applying the plan
-requires elevation. Use the macOS [install instructions](../deploy/mac/README.md#install)
+requires elevation. Run `hypermesh-host apply-setup --install-packages` as
+the Homebrew user to install missing WireGuard formulas and generate the
+same staging plan. Use the macOS [install instructions](../deploy/mac/README.md#install)
 to prepare Homebrew and bootstrapping prerequisites.
 
 `apply-setup` verifies the reviewed plan and both tool digests before staging
