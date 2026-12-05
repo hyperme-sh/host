@@ -272,6 +272,6 @@ Unknown output fields, trailing data, a different token count, impossible timing
 This protocol is for trusted lab integration, not automatic qualification.
 
 The control-plane approval registry and durable lease-policy contract are
-specified in [protection registry v1](https://github.com/FyberLabs/panopticon/blob/main/products/hypermesh/docs/protection-registry-v1.md).
+specified in [protection registry v1](https://github.com/hyperme-sh/plane/blob/main/products/hypermesh/docs/protection-registry-v1.md).
 Review authority remains separate from collection. Registry decisions do not
 open protected checkout until live delivery/load enforcement is implemented.
