@@ -34,10 +34,10 @@ Choose [owner registration](#owner-device-code-registration) or
 [secondary token setup](#secondary-token-setup) after installing the files below.
 SSH itself does not require token setup.
 
-The [control-plane enrollment contract](https://github.com/FyberLabs/panopticon/blob/main/products/hypermesh/docs/host-registration.md#choose-an-enrollment-mode)
-is the shared source of truth for both paths. Neither path certifies a Mac,
-qualifies its performance, or enables marketplace selling. This remains
-experimental, paused lab setup.
+Plane documents [owner device-code registration](https://github.com/hyperme-sh/plane/blob/main/products/hypermesh/docs/host-registration.md)
+and [operator enrollment](https://github.com/hyperme-sh/plane/blob/main/products/hypermesh/README.md#agent-contract-http).
+Neither path certifies a Mac, qualifies its performance, or enables marketplace
+selling. This remains experimental, paused lab setup.
 
 ## Terms
 
@@ -410,7 +410,7 @@ not as a replacement for an available owner device-code approval flow.
 2. For operator/API minting, an authorized device writer calls
    `POST /api/v1/hypermesh/devices` with the matching `X-Tenant-ID`, authorized
    bearer session or scoped API key, and the class/serial/Path A request from the
-   [agent HTTP contract](https://github.com/FyberLabs/panopticon/blob/main/products/hypermesh/README.md#agent-contract-http).
+   [agent HTTP contract](https://github.com/hyperme-sh/plane/blob/main/products/hypermesh/README.md#agent-contract-http).
    Use truthful Apple hardware fields and the test-only Darwin class. Omit
    `host_org_id` to use the caller's verified host organization; an internal
    service token alone is not token-mint authority. The new-device response's
@@ -428,7 +428,7 @@ not as a replacement for an available owner device-code approval flow.
    then the agent; the agent exchanges the enroll token for its saved device
    identity on first startup.
 
-See the [host identity and token ownership rules](https://github.com/FyberLabs/panopticon/blob/main/products/hypermesh/docs/host-identity-lifecycle.md)
+See the [host identity and token ownership rules](https://github.com/hyperme-sh/plane/blob/main/products/hypermesh/docs/host-identity-lifecycle.md)
 for host-organization authority and explicit recovery boundaries.
 
 Confirm `utun8` is free (`ifconfig utun8` should fail). If it is in use,

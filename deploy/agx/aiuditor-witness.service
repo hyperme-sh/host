@@ -1,16 +1,16 @@
 [Unit]
 Description=Safety-screening witness sidecar (hydrate only)
-Documentation=https://github.com/FyberLabs/hypermesh-host
+Documentation=https://github.com/hyperme-sh/host/blob/main/deploy/agx/first-boot.md
 After=network-online.target docker.service
 Wants=network-online.target
 
 [Service]
 Type=simple
-Environment=PANOPTICON_IMAGE_TAG=test
+Environment=AIUDITOR_IMAGE_TAG=test
 EnvironmentFile=-/etc/hypermesh/aiuditor-witness.env
-# Same image as Azure global. HOST=127.0.0.1. Do not publish 0.0.0.0:8015.
+# Keep witness HTTP on loopback with HOST=127.0.0.1.
 # This unit is not hypermesh-agent and does not fulfill a market grant.
-ExecStart=/usr/bin/docker run --rm --name aiuditor-witness --network host --env-file /etc/hypermesh/aiuditor-witness.env ghcr.io/fyberlabs/aiuditor-service:${PANOPTICON_IMAGE_TAG}
+ExecStart=/usr/bin/docker run --rm --pull=always --name aiuditor-witness --network host --env-file /etc/hypermesh/aiuditor-witness.env ghcr.io/hyperme-sh/aiuditor/runtime:${AIUDITOR_IMAGE_TAG}
 Restart=on-failure
 RestartSec=5
 
