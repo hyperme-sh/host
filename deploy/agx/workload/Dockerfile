@@ -34,7 +34,7 @@
 # llama.cpp CUDA decode usually does not need TRT. Only add packages
 # from repo.download.nvidia.com/jetson r39.2 if a workload needs them.
 
-FROM nvcr.io/nvidia/cuda:13.2.1-devel-ubuntu24.04
+FROM nvcr.io/nvidia/cuda:13.5.0-devel-ubuntu24.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
