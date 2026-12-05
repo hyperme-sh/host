@@ -43,6 +43,7 @@ func newApplyFixture(t *testing.T, packages, headless bool)*applyFixture {
 			return []byte(strings.Join(lines,"")),nil
 		case "apt-cache":return []byte("Candidate: 1.0"),nil
 		case "apt-get":return []byte(simulation()),nil
+		case "/usr/bin/docker":return []byte(`{"nvidia":{"path":"nvidia-container-runtime"}}`),nil
 		}
 		return nil,fmt.Errorf("unexpected probe")
 	}

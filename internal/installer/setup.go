@@ -86,6 +86,8 @@ type SetupPlan struct {
 type setupSource struct {
 	ReadFile func(string) ([]byte, error)
 	Output func(context.Context, string, ...string) ([]byte, error)
+	LookPath func(string) (string, error)
+	Lstat func(string) (os.FileInfo, error)
 }
 
 type setupOutput struct { bytes.Buffer }
@@ -294,21 +296,36 @@ func buildSetupPlan(ctx context.Context, p Plan, requested, wireguardMode string
 		arch := normalizedSetupArch(p.Hardware.Facts.Arch)
 		required := result.Profile.RequiredPackages
 		hasDocker := hasNativePackage(installed, "docker.io", arch) || hasNativePackage(installed, "docker-ce", arch)
-		if haloSetup(p) {
-			if headless || wireguardMode != "kernel" {
-				fail("Halo TEST setup requires kernel WireGuard and preserves the current boot target")
-			}
+		if haloSetup(p) && (headless || wireguardMode != "kernel") {
+			fail("Halo TEST setup requires kernel WireGuard and preserves the current boot target")
+		}
+		if runtime := setupDockerRuntime(result.Profile.ID); runtime != "" {
 			if !hasDocker {
 				if err := dockerServiceAbsent(ctx, source); err != nil {
 					fail(err.Error())
+				} else if runtime == "nvidia" && !hasNVIDIAContainerRuntime(source) {
+					fail("Jetson requires the vendor nvidia-container-runtime executable before installing Docker. Restore it from the installed JetPack's supported packages.")
 				} else {
 					required = append(append([]string{}, required...), "docker.io")
+					if runtime == "nvidia" {
+						result.Pending = append(result.Pending, "Register the installed NVIDIA container runtime with the local Docker daemon before setup can complete")
+					}
 				}
+			} else if err := requireSetupDockerRuntime(ctx, source, runtime); err != nil {
+				fail(err.Error())
 			}
 		} else if !hasDocker {
 			fail("Docker engine is not installed through a recognized package; install the profile-compatible engine and rerun planning")
 		}
 		result.Packages, err = resolveSetupPackages(ctx, source, installed, required, arch)
+		if err == nil {
+			for _, pkg := range result.Packages {
+				if protectedProfilePackage(result.Profile.ID, pkg.Name) {
+					err = fmt.Errorf("APT proposes protected package %s for %s. The setup must preserve the installed vendor stack", pkg.Name, result.Profile.ID)
+					break
+				}
+			}
+		}
 		if err != nil { fail(err.Error()); result.Packages = []PackageChange{} }
 		if len(result.Packages) > 0 {
 			argv := setupInstallArgv(result.Packages)
