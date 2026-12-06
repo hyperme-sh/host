@@ -122,6 +122,39 @@ func (s Source) imageHash() string {
 	return hashFile(s.OSRelease)
 }
 
+var (
+	l4tRelease  = regexp.MustCompile(`R(\d+)`)
+	l4tRevision = regexp.MustCompile(`REVISION:\s*([0-9.]+)`)
+	l4tVersion  = regexp.MustCompile(`^R[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$`)
+)
+
+// JetsonL4TRelease reports the installed Jetson Linux release for certification.
+func (s Source) JetsonL4TRelease() string {
+	if s.TegraRelease == "" {
+		return ""
+	}
+	data, err := os.ReadFile(s.TegraRelease)
+	if err != nil {
+		return ""
+	}
+	release := ParseL4TRelease(string(data))
+	if !l4tVersion.MatchString(release) {
+		return ""
+	}
+	return release
+}
+
+// ParseL4TRelease extracts the release from the first line of nv_tegra_release.
+func ParseL4TRelease(text string) string {
+	first, _, _ := strings.Cut(text, "\n")
+	release := l4tRelease.FindStringSubmatch(first)
+	revision := l4tRevision.FindStringSubmatch(first)
+	if release == nil || revision == nil {
+		return ""
+	}
+	return "R" + release[1] + "." + revision[1]
+}
+
 func hashFile(path string) string {
 	if path == "" {
 		return ""

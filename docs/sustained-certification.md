@@ -1,6 +1,11 @@
 # Automatic sustained certification
 
-For a tagged runtime, Host records the running container's Docker image ID in the local result journal and logs it with the job ID when Plane acknowledges the result. Plane's sustained result carries the assigned runtime tag.
+For a tagged runtime, Host records the running container's Docker image ID in the
+local result journal. When the assignment advertises runtime identity reporting,
+Host also sends that image config digest, the selected platform manifest digest
+when Docker exposes it, and the installed Jetson Linux release when present.
+The assigned runtime tag still selects the image. Compare the reported config
+and manifest digests with the signed TEST workload to identify what ran.
 
 The host advertises `certification_protocols: ["sustained-decode-v2"]` alongside its software inventory and build information. Plane queues certification after inventory changes or expiry. This work uses the existing authenticated job channel and lease exclusion; it does not require an operator to run a benchmark.
 

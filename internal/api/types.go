@@ -221,6 +221,7 @@ type ModelConfiguration struct {
 
 type Job struct {
 	MeasurementProtocol        string                `json:"measurement_protocol,omitempty"`
+	ReportRuntimeIdentity      bool                  `json:"report_runtime_identity,omitempty"`
 	TrustedMeter               *trustedmeter.Binding `json:"trusted_meter,omitempty"`
 	CertificationContextTokens int                   `json:"certification_context_tokens,omitempty"`
 	EnvironmentHash            string                `json:"environment_hash,omitempty"`
