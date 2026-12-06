@@ -1,0 +1,38 @@
+name: AGX CUDA 13.5 candidate build
+
+on:
+  push:
+    branches: [codex/agx64-cuda-build]
+    paths: [.github/workflows/agx64-cuda-build-check.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Host 345 workload on ARM64
+    if: github.repository == 'hyperme-sh/host' && github.actor == 'cchamilt'
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps:
+      - name: Checkout the exact draft head
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: d65e6221f22e71f8e3e06ccf2c44556b34c866af
+          persist-credentials: false
+          path: candidate
+      - name: Build the CUDA 13.5 workload without publishing
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C candidate rev-parse HEAD)" = d65e6221f22e71f8e3e06ccf2c44556b34c866af
+          docker build --platform linux/arm64 --tag host-agx-cuda-check:local             candidate/deploy/agx/workload
+      - name: Check the built image and CUDA userspace without a GPU
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker image inspect --format '{{.Architecture}} {{.Id}}' host-agx-cuda-check:local
+          docker run --rm --network none --entrypoint /bin/bash host-agx-cuda-check:local             -ec 'test -x /usr/local/bin/llama-server
+              nvcc --version | grep -F "release 13.5"
+              dpkg-query -W cuda-compat-orin-13-5
+              test -d /usr/local/cuda-13.5/compat_orin'
