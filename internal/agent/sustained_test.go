@@ -17,6 +17,14 @@ import (
 )
 
 func TestSustainedReportPersistsExactSampleUntilAcknowledged(t *testing.T) {
+	t.Run("legacy Plane", func(t *testing.T) { testSustainedReport(t, false) })
+	t.Run("Plane accepts runtime identity", func(t *testing.T) { testSustainedReport(t, true) })
+}
+
+func testSustainedReport(t *testing.T, reportRuntimeIdentity bool) {
+	t.Helper()
+	imageID := "sha256:" + strings.Repeat("d", 64)
+	manifestDigest := "sha256:" + strings.Repeat("e", 64)
 	var first []byte
 	posts := 0
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -24,8 +32,15 @@ func TestSustainedReportPersistsExactSampleUntilAcknowledged(t *testing.T) {
 			t.Errorf("wrong endpoint %s", r.URL.Path)
 		}
 		raw, _ := io.ReadAll(r.Body)
-		if bytes.Contains(raw, []byte("runtime_image_id")) {
-			t.Error("sent local image identity to the strict Plane result endpoint")
+		var report api.SustainedResult
+		if err := json.Unmarshal(raw, &report); err != nil {
+			t.Errorf("decode result: %v", err)
+		} else if reportRuntimeIdentity {
+			if report.RuntimeImageID != imageID || report.RuntimeManifestDigest != manifestDigest || report.JetsonL4TRelease != "R39.2.1" {
+				t.Errorf("result lost runtime identity: %s", raw)
+			}
+		} else if report.RuntimeImageID != "" || report.RuntimeManifestDigest != "" || report.JetsonL4TRelease != "" {
+			t.Error("sent runtime identity to a Plane that did not advertise support")
 		}
 		posts++
 		if posts == 1 {
@@ -41,10 +56,11 @@ func TestSustainedReportPersistsExactSampleUntilAcknowledged(t *testing.T) {
 	defer server.Close()
 	a := &Agent{cfg: Config{StateDir: t.TempDir()}, state: State{DeviceID: testDevice}, client: api.NewClient(server.URL, testTenant)}
 	a.client.DeviceSecret = testSecret
-	job := api.Job{JobID: testJob, EnvironmentHash: "sha256:" + strings.Repeat("a", 64), MeasurementProtocol: pathb.SustainedDecodeProtocol}
-	imageID := "sha256:" + strings.Repeat("d", 64)
+	job := api.Job{JobID: testJob, EnvironmentHash: "sha256:" + strings.Repeat("a", 64),
+		MeasurementProtocol: pathb.SustainedDecodeProtocol, ReportRuntimeIdentity: reportRuntimeIdentity}
 	result := pathb.Result{Passed: true, EnvironmentHash: job.EnvironmentHash, MeasuredGGUFHash: "sha256:" + strings.Repeat("b", 64),
-		Measurement: &pathb.DecodeMeasurement{DecodeTokens: 64, DecodeElapsedMS: 6400, RuntimeImageID: imageID}}
+		Measurement: &pathb.DecodeMeasurement{DecodeTokens: 64, DecodeElapsedMS: 6400,
+			RuntimeImageID: imageID, RuntimeManifestDigest: manifestDigest, JetsonL4TRelease: "R39.2.1"}}
 	if err := a.postSustained(context.Background(), job, result); err == nil {
 		t.Fatal("lost upload failure")
 	}
@@ -62,6 +78,7 @@ func TestSustainedReportPersistsExactSampleUntilAcknowledged(t *testing.T) {
 	if found, err := a.retrySustained(context.Background(), changed); !found || err == nil || posts != 1 {
 		t.Fatal("cross-environment replay accepted")
 	}
+	job.ReportRuntimeIdentity = !job.ReportRuntimeIdentity
 	if found, err := a.retrySustained(context.Background(), job); !found || err != nil {
 		t.Fatal(found, err)
 	}

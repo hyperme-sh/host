@@ -33,6 +33,8 @@ type DecodeMeasurement struct {
 	Samples                []DecodeSample `json:"samples,omitempty"`
 	ImageRef               string         `json:"image_ref"`
 	RuntimeImageID         string         `json:"-"`
+	RuntimeManifestDigest  string         `json:"-"`
+	JetsonL4TRelease       string         `json:"-"`
 	DecodeTokens           int            `json:"decode_tokens,omitempty"`
 	DecodeElapsedMS        int64          `json:"decode_elapsed_ms,omitempty"`
 	ContextPromptTokens    int            `json:"context_prompt_tokens"`

@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/FyberLabs/hypermesh-host/internal/telem"
 )
 
 // Supported AGX configuration. CUDA maintenance patches are eligible for
@@ -206,7 +208,7 @@ func Collect(ctx context.Context, s Source) Facts {
 		f.Arch = strings.TrimSpace(string(out))
 	}
 	if b, err := s.read(s.path(s.Tegra, "/etc/nv_tegra_release")); err == nil {
-		f.L4T = parseL4T(string(b))
+		f.L4T = telem.ParseL4TRelease(string(b))
 	}
 	if b, err := s.read(s.path(s.Kernel, "/proc/sys/kernel/osrelease")); err == nil {
 		f.Kernel = strings.TrimSpace(string(b))
@@ -360,26 +362,11 @@ func (s Source) clocks(ctx context.Context) string {
 }
 
 var (
-	l4tRelease  = regexp.MustCompile(`R(\d+)`)
-	l4tRevision = regexp.MustCompile(`REVISION:\s*([0-9.]+)`)
 	cudaRelease = regexp.MustCompile(`(?i)release\s+([0-9]+\.[0-9]+\.[0-9]+)`)
 	cudaVersion = regexp.MustCompile(`(?i)cuda version\s+([0-9]+\.[0-9]+\.[0-9]+)`)
 	wattsRE     = regexp.MustCompile(`(?i)(\d+)\s*W`)
 	intLine     = regexp.MustCompile(`^-?\d+$`)
 )
-
-func parseL4T(text string) string {
-	first := text
-	if i := strings.IndexByte(text, '\n'); i >= 0 {
-		first = text[:i]
-	}
-	rel := l4tRelease.FindStringSubmatch(first)
-	rev := l4tRevision.FindStringSubmatch(first)
-	if rel == nil || rev == nil {
-		return ""
-	}
-	return "R" + rel[1] + "." + rev[1]
-}
 
 func ubuntuPoint(text string) string {
 	for _, line := range strings.Split(text, "\n") {

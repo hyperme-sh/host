@@ -73,6 +73,9 @@ func TestImageHashFromTegraRelease(t *testing.T) {
 	if snap.ImageHash == "" || snap.ImageHash[:7] != "sha256:" {
 		t.Fatalf("expected sha256 image hash, got %q", snap.ImageHash)
 	}
+	if got := s.JetsonL4TRelease(); got != "R39.2.1" {
+		t.Fatalf("L4T release = %q, want R39.2.1", got)
+	}
 }
 
 func TestBootIDFromProcFile(t *testing.T) {
