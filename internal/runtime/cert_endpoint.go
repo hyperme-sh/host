@@ -31,6 +31,28 @@ func (h *HIP) CertificationImageID(ctx context.Context, handle *Handle) (string,
 	return certificationImageID(ctx, h.run, handle)
 }
 
+// CertificationManifestDigest reports Docker's selected platform manifest.
+// Older Docker daemons and classic image stores can omit the descriptor.
+func (n *NVIDIA) CertificationManifestDigest(ctx context.Context, handle *Handle) string {
+	return certificationManifestDigest(ctx, n.run, handle)
+}
+
+func (h *HIP) CertificationManifestDigest(ctx context.Context, handle *Handle) string {
+	return certificationManifestDigest(ctx, h.run, handle)
+}
+
+func certificationManifestDigest(ctx context.Context, run DockerRunner, handle *Handle) string {
+	if handle == nil || strings.TrimSpace(handle.ContainerID) == "" {
+		return ""
+	}
+	out, err := run(ctx, "container", "inspect", "--format", "{{json .ImageManifestDescriptor}}", handle.ContainerID)
+	var descriptor struct{ Digest string }
+	if err != nil || json.Unmarshal(out, &descriptor) != nil || !containerImageID.MatchString(descriptor.Digest) {
+		return ""
+	}
+	return descriptor.Digest
+}
+
 func certificationImageID(ctx context.Context, run DockerRunner, handle *Handle) (string, error) {
 	if handle == nil || strings.TrimSpace(handle.ContainerID) == "" {
 		return "", fmt.Errorf("missing certification container identity")

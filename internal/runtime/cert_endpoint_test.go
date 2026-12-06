@@ -7,6 +7,25 @@ import (
 	"testing"
 )
 
+func TestCertificationManifestDigestUsesStartedContainer(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("a", 64)
+	for _, tc := range []struct{ body, want string }{
+		{`{"digest":"` + digest + `"}`, digest},
+		{`null`, ""},
+		{`{"digest":"not-a-digest"}`, ""},
+	} {
+		n := &NVIDIA{Run: func(_ context.Context, _ string, args ...string) ([]byte, error) {
+			if strings.Join(args, " ") != "container inspect --format {{json .ImageManifestDescriptor}} exact-container" {
+				t.Fatalf("wrong lookup: %v", args)
+			}
+			return []byte(tc.body), nil
+		}}
+		if got := n.CertificationManifestDigest(context.Background(), &Handle{ContainerID: "exact-container"}); got != tc.want {
+			t.Fatalf("descriptor %s returned %q, want %q", tc.body, got, tc.want)
+		}
+	}
+}
+
 func TestCertificationEndpointUsesContainerBridgeWithoutPublishedPorts(t *testing.T) {
 	n := &NVIDIA{Run: func(_ context.Context, _ string, args ...string) ([]byte, error) {
 		if strings.Join(args, " ") != "inspect --format {{json .}} exact-container" {

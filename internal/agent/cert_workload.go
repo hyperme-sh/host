@@ -210,6 +210,14 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 		}
 		measurement.ImageRef = job.ImageRef
 		measurement.RuntimeImageID = imageID
+		if job.ReportRuntimeIdentity && imageID != "" {
+			measurement.JetsonL4TRelease = a.telem.JetsonL4TRelease()
+			if inspector, ok := starter.(interface {
+				CertificationManifestDigest(context.Context, *runtime.Handle) string
+			}); ok {
+				measurement.RuntimeManifestDigest = inspector.CertificationManifestDigest(ctx, handle)
+			}
+		}
 		result = pathb.Result{Passed: true, Measured: true, ImageHash: snap.ImageHash, ThermalC: snap.ThermalC,
 			MeasurementProtocol: job.MeasurementProtocol, Measurement: measurement}
 		if measurement.DecodeElapsedMS > 0 {

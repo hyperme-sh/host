@@ -12,10 +12,11 @@ import (
 	"github.com/FyberLabs/hypermesh-host/internal/pathb"
 )
 
-// Plane binds a sustained result to its assigned tag and rejects additional fields.
+// Persist the negotiated wire shape with the measurement so a retry sends
+// the same result even if Plane changes before acknowledging the upload.
 type savedSustainedResult struct {
 	api.SustainedResult
-	RuntimeImageID string `json:"runtime_image_id,omitempty"`
+	ReportRuntimeIdentity bool `json:"report_runtime_identity,omitempty"`
 }
 
 func (a *Agent) sustainedPath(job api.Job) string {
@@ -34,7 +35,13 @@ func (a *Agent) retrySustained(ctx context.Context, job api.Job) (bool, error) {
 	if len(raw) > 65536 || json.Unmarshal(raw, &body) != nil || body.JobID != job.JobID || body.DeviceID != a.state.DeviceID || body.EnvironmentHash != job.EnvironmentHash || body.MeasurementProtocol != job.MeasurementProtocol {
 		return true, fmt.Errorf("saved certification result does not match assignment")
 	}
-	if err := a.client.PostSustainedResult(ctx, body.SustainedResult); err != nil {
+	report := body.SustainedResult
+	if !body.ReportRuntimeIdentity {
+		report.RuntimeImageID = ""
+		report.RuntimeManifestDigest = ""
+		report.JetsonL4TRelease = ""
+	}
+	if err := a.client.PostSustainedResult(ctx, report); err != nil {
 		return true, err
 	}
 	if body.RuntimeImageID != "" && a.log != nil {
@@ -46,9 +53,12 @@ func (a *Agent) postSustained(ctx context.Context, job api.Job, result pathb.Res
 	if !result.Passed && result.EnvironmentHash == "" {
 		result.EnvironmentHash = job.EnvironmentHash
 	}
-	body := savedSustainedResult{SustainedResult: api.SustainedResult{DeviceID: a.state.DeviceID, JobID: job.JobID,
-		EnvironmentHash: result.EnvironmentHash, MeasurementProtocol: job.MeasurementProtocol,
-		Passed: result.Passed, FileHash: result.MeasuredGGUFHash, ThermalC: result.ThermalC}}
+	body := savedSustainedResult{
+		ReportRuntimeIdentity: job.ReportRuntimeIdentity,
+		SustainedResult: api.SustainedResult{DeviceID: a.state.DeviceID, JobID: job.JobID,
+			EnvironmentHash: result.EnvironmentHash, MeasurementProtocol: job.MeasurementProtocol,
+			Passed: result.Passed, FileHash: result.MeasuredGGUFHash, ThermalC: result.ThermalC},
+	}
 	if result.Measurement != nil {
 		raw, err := json.Marshal(result.Measurement)
 		if err != nil {
@@ -56,6 +66,8 @@ func (a *Agent) postSustained(ctx context.Context, job api.Job, result pathb.Res
 		}
 		body.Measurement = raw
 		body.RuntimeImageID = result.Measurement.RuntimeImageID
+		body.RuntimeManifestDigest = result.Measurement.RuntimeManifestDigest
+		body.JetsonL4TRelease = result.Measurement.JetsonL4TRelease
 	}
 	if err := writeJSON0600(a.sustainedPath(job), body); err != nil {
 		return err
