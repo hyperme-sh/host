@@ -132,7 +132,8 @@ func configure(_ context.Context, opt Options) error {
 	return ensureDefaultModelDir(opt.Root)
 }
 
-// ensureDefaultModelDir creates /var/lib/hypermesh/models at 0755.
+// ensureDefaultModelDir creates new model and cache directories with mode
+// 0755 before umask and preserves existing directory modes.
 // The state directory stays 0700 (device.json). Weight files written later
 // are 0600 root. The 0700 parent keeps them unreadable to other users.
 // Rootful Docker bind-mounts them as root. Root owns the directory when
@@ -142,14 +143,8 @@ func ensureDefaultModelDir(root string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	if err := os.Chmod(dir, 0o755); err != nil {
-		return err
-	}
 	cache := filepath.Join(dir, "cache")
 	if err := os.MkdirAll(cache, 0o755); err != nil {
-		return err
-	}
-	if err := os.Chmod(cache, 0o755); err != nil {
 		return err
 	}
 	if os.Geteuid() == 0 {
