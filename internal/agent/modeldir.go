@@ -8,7 +8,9 @@ import (
 )
 
 // ensureModelDir creates the parent of the weights file.
-// The models directory is mode 0755, root:root when this process is root.
+// New models directories are created with mode 0755 before umask. Existing
+// directory modes are preserved. The default models directory is owned by
+// root when this process is root.
 // Ancestors that do not exist yet (usually /var/lib/hypermesh, which also
 // holds device.json) are created mode 0700 so a fresh box does not leave
 // the state directory world-accessible. An existing state directory is
@@ -41,13 +43,7 @@ func ensureModelDir(ggufPath string) error {
 	if err := os.MkdirAll(filepath.Join(dir, cacheDirName), 0o755); err != nil {
 		return err
 	}
-	if filepath.Base(dir) != "models" {
-		return nil
-	}
-	if err := os.Chmod(dir, 0o755); err != nil {
-		return err
-	}
-	if os.Geteuid() == 0 {
+	if dir == DefaultModelDir && os.Geteuid() == 0 {
 		if err := os.Chown(dir, 0, 0); err != nil {
 			return err
 		}

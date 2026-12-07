@@ -46,6 +46,25 @@ func TestEnsureModelDirPermissions(t *testing.T) {
 	}
 }
 
+func TestEnsureModelDirPreservesExistingPermissions(t *testing.T) {
+	models := filepath.Join(t.TempDir(), "models")
+	if err := os.Mkdir(models, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ensureModelDir(filepath.Join(models, "model.gguf")); err != nil {
+		t.Fatal(err)
+	}
+
+	info, err := os.Stat(models)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mode := info.Mode().Perm(); mode != 0o700 {
+		t.Fatalf("existing models mode %o, want 0700", mode)
+	}
+}
+
 func TestDiskFloorExplicitZero(t *testing.T) {
 	cfg := FromEnv()
 	cfg.TenantID = testTenant

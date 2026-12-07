@@ -611,6 +611,29 @@ func TestConfigureDefaultsModelPathAndDirectory(t *testing.T) {
 	}
 }
 
+func TestEnsureDefaultModelDirPreservesExistingPermissions(t *testing.T) {
+	root := t.TempDir()
+	models := underRoot(root, agent.DefaultModelDir)
+	cache := filepath.Join(models, "cache")
+	if err := os.MkdirAll(cache, 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := ensureDefaultModelDir(root); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, dir := range []string{models, cache} {
+		info, err := os.Stat(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if mode := info.Mode().Perm(); mode != 0o700 {
+			t.Fatalf("existing %s mode %o, want 0700", filepath.Base(dir), mode)
+		}
+	}
+}
+
 func TestRenderAgentEnvKeepsExplicitGGUFPath(t *testing.T) {
 	const homeModel = "/home/operator/hypermesh/workload/model.gguf"
 	body, err := RenderAgentEnv("https://api.test.hyperme.sh", testTenant, "tok", "/var/lib/hypermesh", homeModel, "", false)
