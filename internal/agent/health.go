@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net"
-	"os/exec"
 	"strings"
 	"time"
 
@@ -191,7 +190,7 @@ func (a *Agent) leaseCount(ctx context.Context) (int, bool) {
 func countRunningLeaseContainers(ctx context.Context) (int, bool) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "docker", "ps", "--filter", "status=running", "--format", "{{.Names}}")
+	cmd := runtime.SystemDockerCommand(ctx, "ps", "--filter", "status=running", "--format", "{{.Names}}")
 	out, err := cmd.Output()
 	if err != nil {
 		return 0, false
