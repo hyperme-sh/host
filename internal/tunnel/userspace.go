@@ -66,7 +66,7 @@ func KernelAvailable() bool {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	if err := exec.CommandContext(ctx, "modprobe", "-n", "-q", "wireguard").Run(); err == nil {
+	if err := exec.CommandContext(ctx, "/usr/sbin/modprobe", "-n", "-q", "wireguard").Run(); err == nil {
 		return true
 	}
 	return false
@@ -555,7 +555,7 @@ func (r *Runner) getentHosts(ctx context.Context, host string) ([]string, error)
 	} else {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()
-		out, err = exec.CommandContext(ctx, "getent", args...).Output()
+		out, err = exec.CommandContext(ctx, "/usr/bin/getent", args...).Output()
 	}
 	if err != nil {
 		return nil, err

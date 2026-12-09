@@ -326,10 +326,10 @@ func (r *Runner) quick(ctx context.Context, args ...string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "wg-quick", args...)
-	// A userspace implementation set in the environment would fork
-	// wireguard-go inside this cgroup. The kernel path must not do that.
-	cmd.Env = withoutUserspaceWG(os.Environ())
+	cmd := exec.CommandContext(ctx, "/usr/bin/wg-quick", args...)
+	// wg-quick invokes other system tools. Keep their lookup on the
+	// system directories and prevent it from starting wireguard-go.
+	cmd.Env = append(withoutUserspaceWG(os.Environ()), "PATH=/usr/sbin:/usr/bin:/sbin:/bin")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		// Combined output may include keys if wg-quick dumps the conf.
