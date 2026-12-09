@@ -628,6 +628,9 @@ func TestDockerfileIsOneImage(t *testing.T) {
 	if !strings.Contains(text, "alpine:") {
 		t.Fatal("runtime image is not Alpine")
 	}
+	if !strings.Contains(text, "USER 10001:10001\nENTRYPOINT") {
+		t.Fatal("runtime must launch the supervisor as the state directory owner")
+	}
 	if strings.Contains(text, "ubuntu:") {
 		t.Fatal("runtime image is still Ubuntu")
 	}

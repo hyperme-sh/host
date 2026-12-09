@@ -109,7 +109,7 @@ esac
 : "${HYPERMESH_RELEASE_KV_NAME:=kv-fyber-hmhost}"
 : "${HYPERMESH_RELEASE_GPG_KEY_SECRET:=hypermesh-host-release-gpg-private-key}"
 : "${HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET:=hypermesh-host-release-gpg-passphrase}"
-if [ -z "${AZURE_STORAGE_ACCOUNT:-}" ] || [ -z "${AZURE_STORAGE_CONTAINER:-}" ]; then
+if [[ -z "${AZURE_STORAGE_ACCOUNT:-}" ]] || [[ -z "${AZURE_STORAGE_CONTAINER:-}" ]]; then
   echo "hypermesh release: AZURE_STORAGE_ACCOUNT and AZURE_STORAGE_CONTAINER are required" >&2
   echo "Set them as repository variables." >&2
   exit 1
@@ -156,17 +156,17 @@ renew_pid=""
 dist=$(mktemp -d)
 gnupg=""
 cleanup() {
-  if [ -n "${renew_pid}" ]; then
+  if [[ -n "${renew_pid}" ]]; then
     kill "$renew_pid" 2>/dev/null || true
     wait "$renew_pid" 2>/dev/null || true
     renew_pid=""
   fi
-  if [ -n "${lease_id}" ]; then
+  if [[ -n "${lease_id}" ]]; then
     release_publish_lease "$lease_id"
     lease_id=""
   fi
   local home="${gnupg:-${GNUPGHOME:-}}"
-  if [ -n "$home" ]; then
+  if [[ -n "$home" ]]; then
     wipe_gnupg_home "$home"
     gnupg=""
   fi
@@ -192,7 +192,7 @@ test_build=$(read_index_build test) || exit 1
 prod_build=$(read_index_build prod) || exit 1
 
 reuse=0
-if [ "$channel" = prod ]; then
+if [[ "$channel" == prod ]]; then
   tag=${GITHUB_REF_NAME:?}
   version=${tag#v}
   prerelease=false
@@ -205,7 +205,7 @@ if [ "$channel" = prod ]; then
     reuse=1
   else
     rc=$?
-    if [ "$rc" -ne 1 ]; then
+    if [[ "$rc" -ne 1 ]]; then
       exit 1
     fi
   fi
@@ -222,7 +222,7 @@ esac
 
 root=$(cd "${script_dir}/../.." && pwd)
 
-if [ "$reuse" = 1 ]; then
+if [[ "$reuse" == 1 ]]; then
   stored=$(mktemp)
   if ! az_blob download --name "prod/${release_id}/release.json" --file "$stored" --overwrite true --only-show-errors; then
     echo "hypermesh release: download prod/${release_id}/release.json failed" >&2
@@ -237,13 +237,13 @@ if isinstance(b, bool) or not isinstance(b, int):
 print(b, d.get("commit") or "", d.get("version") or "", d.get("channel") or "", d.get("release_id") or "")
 ' "$stored")
   rm -f "$stored"
-  if [ "$stored_channel" != prod ] || [ "$stored_version" != "$version" ] || [ "$stored_id" != "$release_id" ] || [ "$stored_commit" != "$GITHUB_SHA" ]; then
+  if [[ "$stored_channel" != prod ]] || [[ "$stored_version" != "$version" ]] || [[ "$stored_id" != "$release_id" ]] || [[ "$stored_commit" != "$GITHUB_SHA" ]]; then
     echo "hypermesh release: bump the version" >&2
     exit 1
   fi
 fi
 
-if [ "$channel" = prod ] && [ "$reuse" != 1 ]; then
+if [[ "$channel" == prod ]] && [[ "$reuse" != 1 ]]; then
   build=$(next_build "$test_build" "$prod_build" "$run_number")
 fi
 
@@ -258,7 +258,7 @@ load_signing_material \
 gnupg=${GNUPGHOME:?}
 fpr=$signing_fpr
 
-if [ "$reuse" = 1 ]; then
+if [[ "$reuse" == 1 ]]; then
   # The stored checksums stay signed by the original signature.
   # classify_prod_reuse verifies that signature and does not sign.
   if ! classify_prod_reuse "$release_id" "$dist" > "${dist}/reuse-plan.txt"; then
@@ -273,7 +273,7 @@ if [ "$reuse" = 1 ]; then
         exit 1
         ;;
     esac
-    [ -z "${name:-}" ] && continue
+    [[ -z "${name:-}" ]] && continue
     artifact_names+=("$name")
   done < "${dist}/reuse-plan.txt"
   if blob_exists "prod/${release_id}/checksums.txt.asc"; then
@@ -281,7 +281,7 @@ if [ "$reuse" = 1 ]; then
     artifact_names+=(checksums.txt.asc)
   else
     rc=$?
-    if [ "$rc" -ne 1 ]; then
+    if [[ "$rc" -ne 1 ]]; then
       exit 1
     fi
   fi
@@ -289,7 +289,7 @@ if [ "$reuse" = 1 ]; then
     az_blob download --name "prod/${release_id}/hypermesh-release.pub" --file "${dist}/hypermesh-release.pub" --overwrite true --only-show-errors
   else
     rc=$?
-    if [ "$rc" -ne 1 ]; then
+    if [[ "$rc" -ne 1 ]]; then
       exit 1
     fi
     gpg --batch --export --armor --output "${dist}/hypermesh-release.pub" "$fpr"
@@ -321,7 +321,7 @@ PY
     --output "${dist}/checksums.txt.asc" \
     --detach-sign "${dist}/checksums.txt"
   verify_detached "${dist}/checksums.txt" "${dist}/checksums.txt.sig"
-  if [ "$channel" = test ]; then
+  if [[ "$channel" == test ]]; then
     reuse_test_signatures "$release_id" "$dist"
   fi
   gpg --batch --export --armor --output "${dist}/hypermesh-release.pub" "$fpr"
@@ -341,7 +341,7 @@ upload_new() {
     return 0
   else
     local rc=$?
-    if [ "$rc" -ne 1 ]; then
+    if [[ "$rc" -ne 1 ]]; then
       echo "hypermesh release: checking artifact existence failed" >&2
       return "$rc"
     fi
@@ -357,7 +357,7 @@ verify_uploaded() {
   got=$(sha256sum "$tmp" | awk '{print $1}')
   want=$(sha256sum "$file" | awk '{print $1}')
   rm -f "$tmp"
-  if [ "$got" != "$want" ]; then
+  if [[ "$got" != "$want" ]]; then
     echo "hypermesh release: ${name} bytes do not match the signed build" >&2
     exit 1
   fi
@@ -409,7 +409,7 @@ upload_channel_manifest() {
 # A re-run whose pointer already names this release_id, build, and
 # commit does not write the pointer again.
 skip_pointer=0
-if [ "$channel" = prod ]; then
+if [[ "$channel" == prod ]]; then
   # publish-order: prod-pointer
   cur_ver=""
   cur_build=""
@@ -436,7 +436,7 @@ if [ "$channel" = prod ]; then
     rm -f "$cur_file"
   else
     rc=$?
-    if [ "$rc" -ne 1 ]; then
+    if [[ "$rc" -ne 1 ]]; then
       exit 1
     fi
   fi
@@ -444,7 +444,7 @@ fi
 
 # publish-order: artifacts
 for name in "${artifact_names[@]}"; do
-  if [ "$reuse" = 1 ] && [ -f "${dist}/reuse-plan.txt" ] && grep -Fqx "keep ${name}" "${dist}/reuse-plan.txt"; then
+  if [[ "$reuse" == 1 ]] && [[ -f "${dist}/reuse-plan.txt" ]] && grep -Fqx "keep ${name}" "${dist}/reuse-plan.txt"; then
     continue
   fi
   upload_new "${channel}/${release_id}/${name}" "${dist}/${name}"
@@ -456,7 +456,7 @@ done
 write_channel_manifest
 # Tag older test releases before the pointer moves. The release the
 # pointer still names stays untagged. An unresolved tag failure does not publish.
-if [ "$channel" = test ]; then
+if [[ "$channel" == test ]]; then
   # publish-order: superseded-tag
   pointer_rid=""
   if blob_exists "channels/test.json"; then
@@ -466,13 +466,13 @@ if [ "$channel" = test ]; then
     rm -f "$pointer_file"
   else
     rc=$?
-    if [ "$rc" -ne 1 ]; then
+    if [[ "$rc" -ne 1 ]]; then
       exit 1
     fi
   fi
   tag_superseded_test "$release_id" "$pointer_rid"
 fi
-if [ "$skip_pointer" != 1 ]; then
+if [[ "$skip_pointer" != 1 ]]; then
   # A reused build that test has caught up to cannot move the pointer.
   # A pointer that already names this release skips this check so a
   # partial GitHub upload can be repaired.
@@ -501,53 +501,53 @@ api="https://api.github.com/repos/${GITHUB_REPOSITORY}"
 
 # Archive each test build before touching the rolling alias.
 tags=("$tag")
-if [ "$channel" = test ]; then
+if [[ "$channel" == test ]]; then
   tags=("test-${release_id}" test)
 fi
 for tag in "${tags[@]}"; do
-if [ "$tag" != test ] && [ "$channel" = test ]; then
+if [[ "$tag" != test ]] && [[ "$channel" == test ]]; then
   code=$(curl --connect-timeout 30 --max-time 600 -sS -o "${dist}/ref.json" -w '%{http_code}' "${auth[@]}" "${api}/git/ref/tags/${tag}")
-  if [ "$code" = 200 ]; then
+  if [[ "$code" == 200 ]]; then
     python3 - "${dist}/ref.json" "$GITHUB_SHA" <<'PY'
 import json, sys
 ref = json.load(open(sys.argv[1]))["object"]
 if ref.get("type") != "commit" or ref.get("sha") != sys.argv[2]:
     sys.exit("hypermesh release: permanent test tag belongs to a different commit")
 PY
-  elif [ "$code" != 404 ]; then
+  elif [[ "$code" != 404 ]]; then
     echo "hypermesh release: look up ${tag} ref failed with HTTP ${code}" >&2
     exit 1
   fi
 fi
-if [ "$tag" = test ]; then
+if [[ "$tag" == test ]]; then
   code=$(curl --connect-timeout 30 --max-time 600 -sS -o "${dist}/existing.json" -w '%{http_code}' "${auth[@]}" "${api}/releases/tags/test")
-  if [ "$code" = 200 ]; then
+  if [[ "$code" == 200 ]]; then
     gh_rel=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "${dist}/existing.json")
     code=$(curl --connect-timeout 30 --max-time 600 -sS -o /dev/null -w '%{http_code}' -X DELETE "${auth[@]}" "${api}/releases/${gh_rel}")
-    if [ "$code" != 204 ]; then
+    if [[ "$code" != 204 ]]; then
       echo "hypermesh release: delete rolling release failed with HTTP ${code}" >&2
       exit 1
     fi
-  elif [ "$code" != 404 ]; then
+  elif [[ "$code" != 404 ]]; then
     echo "hypermesh release: look up rolling release failed with HTTP ${code}" >&2
     exit 1
   fi
   # A previous interrupted publish can leave the tag without a release.
   code=$(curl --connect-timeout 30 --max-time 600 -sS -o "${dist}/rolling-ref.json" -w '%{http_code}' "${auth[@]}" "${api}/git/ref/tags/test")
-  if [ "$code" = 200 ]; then
+  if [[ "$code" == 200 ]]; then
     code=$(curl --connect-timeout 30 --max-time 600 -sS -o /dev/null -w '%{http_code}' -X DELETE "${auth[@]}" "${api}/git/refs/tags/test")
-    if [ "$code" != 204 ]; then
+    if [[ "$code" != 204 ]]; then
       echo "hypermesh release: delete rolling tag failed with HTTP ${code}" >&2
       exit 1
     fi
-  elif [ "$code" != 404 ]; then
+  elif [[ "$code" != 404 ]]; then
     echo "hypermesh release: look up rolling tag failed with HTTP ${code}" >&2
     exit 1
   fi
 fi
 
 notes="Signed hypermesh-agent ${release_id} (${GITHUB_SHA}). Hosts install from the control plane."
-if [ "$channel" = test ]; then
+if [[ "$channel" == test ]]; then
   notes="Test build ${release_id} of ${GITHUB_SHA}. Not a prod release. Hosts install from the control plane."
 fi
 
@@ -562,7 +562,7 @@ upload_github() {
       -H "Accept: application/vnd.github+json" \
       -X POST --data-binary @"${file}" \
       "https://uploads.github.com/repos/${GITHUB_REPOSITORY}/releases/${gh_rel}/assets?name=${name}") || status=$?
-    if [ "$status" = 0 ] && [ "$code" = 201 ]; then
+    if [[ "$status" == 0 ]] && [[ "$code" == 201 ]]; then
       return 0
     fi
     case "${status}:${code}" in
@@ -574,7 +574,7 @@ upload_github() {
     # POST, establish whether the asset exists and whether its bytes match.
     if ! listed=$(curl --retry 2 --retry-max-time 60 --connect-timeout 10 --max-time 20 \
         -sS -o "${dist}/upload-assets.json" -w '%{http_code}' "${auth[@]}" \
-        "${api}/releases/${gh_rel}/assets?per_page=100") || [ "$listed" != 200 ]; then
+        "${api}/releases/${gh_rel}/assets?per_page=100") || [[ "$listed" != 200 ]]; then
       echo "hypermesh release: cannot reconcile upload of ${name}" >&2
       return 1
     fi
@@ -584,7 +584,7 @@ upload_github() {
       absent) ;;
       *) echo "hypermesh release: existing upload of ${name} does not match signed bytes" >&2; return 1 ;;
     esac
-    if [ "$code" = 422 ] || [ "$attempt" = 3 ]; then
+    if [[ "$code" == 422 ]] || [[ "$attempt" == 3 ]]; then
       break
     fi
     sleep "$((attempt * 2))"
@@ -597,30 +597,30 @@ upload_github() {
 # Only the rolling test alias is replaced.
 gh_rel=""
 assets_json=""
-if [ "$tag" != test ]; then
+if [[ "$tag" != test ]]; then
   code=$(curl --connect-timeout 30 --max-time 600 -sS -o "${dist}/existing.json" -w '%{http_code}' "${auth[@]}" \
     "${api}/releases/tags/${tag}" || true)
-  if [ "$code" = 200 ]; then
+  if [[ "$code" == 200 ]]; then
     gh_rel=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "${dist}/existing.json")
     code=$(curl --connect-timeout 30 --max-time 600 -sS -o "${dist}/assets.json" -w '%{http_code}' "${auth[@]}" \
       "${api}/releases/${gh_rel}/assets?per_page=100" || true)
-    if [ "$code" != 200 ]; then
+    if [[ "$code" != 200 ]]; then
       echo "hypermesh release: list ${tag} assets failed with HTTP ${code}" >&2
       exit 1
     fi
     assets_json="${dist}/assets.json"
-  elif [ "$code" != 404 ]; then
+  elif [[ "$code" != 404 ]]; then
     echo "hypermesh release: look up ${tag} failed with HTTP ${code}" >&2
     exit 1
   fi
 fi
-if [ -z "$gh_rel" ]; then
+if [[ -z "$gh_rel" ]]; then
   payload=$(python3 -c 'import json,sys; print(json.dumps({"tag_name":sys.argv[1],"name":sys.argv[2],"body":sys.argv[3],"target_commitish":sys.argv[4],"draft":False,"prerelease":sys.argv[5]=="true"}))' \
     "$tag" "$release_id" "$notes" "$GITHUB_SHA" "$prerelease")
   code=$(curl --connect-timeout 30 --max-time 600 -sS -o "${dist}/created.json" -w '%{http_code}' "${auth[@]}" \
     -H "Content-Type: application/json" \
     -X POST --data "$payload" "${api}/releases")
-  if [ "$code" != 201 ]; then
+  if [[ "$code" != 201 ]]; then
     echo "hypermesh release: create ${tag} failed with HTTP ${code}" >&2
     exit 1
   fi
@@ -629,15 +629,15 @@ fi
 
 # Reused production releases keep their original signed artifact set.
 for name in "${artifact_names[@]}"; do
-  if [ ! -f "${dist}/${name}" ]; then
-    if [ "$reuse" = 1 ] && [ "$name" = checksums.txt.asc ]; then
+  if [[ ! -f "${dist}/${name}" ]]; then
+    if [[ "$reuse" == 1 ]] && [[ "$name" == checksums.txt.asc ]]; then
       continue
     fi
     echo "hypermesh release: ${name} was not produced" >&2
     exit 1
   fi
   existing_sha=""
-  if [ -n "$assets_json" ]; then
+  if [[ -n "$assets_json" ]]; then
     digest_line=$(github_asset_digest "$assets_json" "$name")
     case "$digest_line" in
       "sha "*)
@@ -645,7 +645,7 @@ for name in "${artifact_names[@]}"; do
         ;;
       "id "*)
         asset_id=${digest_line#id }
-        if [ -z "$asset_id" ]; then
+        if [[ -z "$asset_id" ]]; then
           echo "hypermesh release: ${name} on ${tag} has no sha256" >&2
           exit 1
         fi
@@ -653,7 +653,7 @@ for name in "${artifact_names[@]}"; do
         code=$(curl --connect-timeout 30 --max-time 600 -sS -o "$asset_file" -w '%{http_code}' "${auth[@]}" \
           -H "Accept: application/octet-stream" \
           "${api}/releases/assets/${asset_id}" || true)
-        if [ "$code" != 200 ]; then
+        if [[ "$code" != 200 ]]; then
           rm -f "$asset_file"
           echo "hypermesh release: download ${name} from ${tag} failed with HTTP ${code}" >&2
           exit 1
@@ -669,7 +669,7 @@ for name in "${artifact_names[@]}"; do
     esac
     local_sha=$(sha256sum "${dist}/${name}" | awk '{print $1}')
     action=$(classify_github_asset "$local_sha" "$existing_sha")
-    if [ "$action" = skip ]; then
+    if [[ "$action" == skip ]]; then
       continue
     fi
   fi
