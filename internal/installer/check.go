@@ -104,7 +104,7 @@ func discreteMemory(ctx context.Context) (int64, error) {
 	// that a runtime can distribute a model across all these devices.
 	probeCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	data, err := exec.CommandContext(probeCtx, "nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits").Output()
+	data, err := exec.CommandContext(probeCtx, "/usr/bin/nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits").Output()
 	if err == nil { return sumMemory(string(data), 1<<20) }
 	paths, err := filepath.Glob("/sys/class/drm/card[0-9]*/device/mem_info_vram_total")
 	if err != nil { return 0, err }

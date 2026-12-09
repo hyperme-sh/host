@@ -37,7 +37,7 @@ func (b *boundedProbeOutput) Write(p []byte) (int, error) {
 func probeUMARuntime(ctx context.Context) (*UMARuntime, error) {
 	probeCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(probeCtx, "python3", "-I", "-c", umaProbeScript)
+	cmd := exec.CommandContext(probeCtx, "/usr/bin/python3", "-I", "-c", umaProbeScript)
 	var out boundedProbeOutput
 	cmd.Stdout = &out
 	cmd.Stderr = io.Discard
