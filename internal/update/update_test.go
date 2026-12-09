@@ -1062,7 +1062,7 @@ func TestReleaseWorkflowContract(t *testing.T) {
 		"classify_github_asset",
 		"github_asset_digest",
 		"skip_pointer",
-		`if [ "$skip_pointer" != 1 ]`,
+		`if [[ "$skip_pointer" != 1 ]]`,
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("publish script missing %s", want)
@@ -1080,7 +1080,7 @@ func TestReleaseWorkflowContract(t *testing.T) {
 	if strings.Contains(text, "keyvault secret show --auth-mode") {
 		t.Fatal("publish script passes --auth-mode to keyvault secret show")
 	}
-	skipAt := strings.Index(text, `if [ "$skip_pointer" != 1 ]`)
+	skipAt := strings.Index(text, `if [[ "$skip_pointer" != 1 ]]`)
 	gateAt := strings.Index(text, "prod_publish_gate")
 	manifestCall := strings.Index(text, `upload_channel_manifest "channels/${channel}.json"`)
 	leaseAt := strings.LastIndex(text[:manifestCall], "confirm_publish_lease")
