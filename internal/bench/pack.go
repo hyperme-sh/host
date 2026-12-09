@@ -6,12 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"regexp"
 	"strings"
 	"time"
 
 	"github.com/FyberLabs/hypermesh-host/internal/catalog"
+	"github.com/FyberLabs/hypermesh-host/internal/runtime"
 )
 
 // PackIDs are the catalog rows this box can try during certification.
@@ -63,7 +63,7 @@ func Pull(ctx context.Context, ref string) error {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Minute)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "docker", "pull", ref).CombinedOutput()
+	out, err := runtime.SystemDockerCommand(ctx, "pull", ref).CombinedOutput()
 	if err != nil {
 		detail := strings.TrimSpace(string(out))
 		if detail == "" {
@@ -100,7 +100,7 @@ func Inspect(ctx context.Context, ref string) string {
 	}
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "docker", "image", "inspect", "--format", "{{json .RepoDigests}}", ref).Output()
+	out, err := runtime.SystemDockerCommand(ctx, "image", "inspect", "--format", "{{json .RepoDigests}}", ref).Output()
 	if err != nil {
 		return ""
 	}
