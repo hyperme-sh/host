@@ -1,5 +1,5 @@
 # Runtime-only SDK delivery. Build sources remain in this discarded stage.
-FROM ubuntu:25.10 AS build
+FROM ubuntu:26.04 AS build
 ENV DEBIAN_FRONTEND=noninteractive
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential cmake ninja-build git ca-certificates curl python3 pkg-config libssl-dev zlib1g-dev libcurl4-openssl-dev \
@@ -38,7 +38,7 @@ RUN mkdir -p /runtime/bin /runtime/lib /runtime/licenses \
     && cp -a /sdk/lib/*.so* /runtime/lib/ \
     && cp -a /sdk/licenses/. /runtime/licenses/ \
     && cp /host/LICENSE /runtime/licenses/HOST-LICENSE
-FROM ubuntu:25.10 AS runtime
+FROM ubuntu:26.04 AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends libstdc++6 libssl3 zlib1g libcurl4 ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 COPY --from=build /runtime/ /usr/local/libexec/hypermesh/crash-sdk/
