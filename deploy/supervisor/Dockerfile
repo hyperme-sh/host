@@ -9,7 +9,7 @@ WORKDIR /src
 COPY . .
 RUN CGO_ENABLED=0 go build -o /out/hypermesh-supervisor ./cmd/hypermesh-supervisor
 
-FROM alpine:3.24
+FROM alpine:3.25
 RUN apk add --no-cache ca-certificates \
     && addgroup -S -g 10001 supervisor \
     && adduser -S -D -H -u 10001 -G supervisor supervisor \
