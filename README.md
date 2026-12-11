@@ -12,44 +12,45 @@ Maintained by Fyber Labs TN LLC (Tennessee).
 
 ## Status
 
-- Only **test** builds are published. Production builds are not released yet. On the test network, hosts and prices are for testing and host payouts are not paid; see [hyperme.sh/hosts](https://hyperme.sh/hosts).
-- Guided owner installation is **Linux only** today: device-code sign-in, then portal approval. Experimental Apple silicon Darwin dogfood currently uses the supported secondary tenant-ID/enroll-token path while native registration is pending. It is uncertified and does not activate selling. See [Mac enrollment modes](deploy/mac/README.md#enrollment-modes).
+- Host software runs on NVIDIA Jetson AGX Orin 64GB, NVIDIA Jetson Orin NX 16GB, Apple silicon (Mac mini) and AMD Ryzen AI Max (Strix Halo) with ROCm. See [Supported hardware](#supported-hardware).
+- Hosts earn USD payouts through Stripe Connect for rented time the box delivers while it passes host checks. Download signed builds and enrollment steps at [hyperme.sh/hosts](https://hyperme.sh/hosts).
+- Guided owner installation runs on Linux: device-code sign-in, then portal approval. macOS hosts install from the [Mac host guide](deploy/mac/README.md), and the same signed build covers both. See [Mac enrollment modes](deploy/mac/README.md#enrollment-modes).
+- Benchmarking on the Mac mini and Strix Halo classes is still being tested, so published benchmark scorecards for those classes come later.
 - The code is under active development. Interfaces and file formats can change between builds.
 
 ## Supported hardware
-
-Guided setup completes enrollment and certification only for these Jetson classes:
 
 | Hardware | Memory | Notes |
 |---|---|---|
 | NVIDIA Jetson AGX Orin 64GB | 56 to 66 GiB | JetPack 7.2.1 / L4T R39.2.1. See [deploy/agx/first-boot.md](deploy/agx/first-boot.md). |
 | NVIDIA Jetson Orin NX 16GB (documented for the Seeed reComputer Super J4012) | 14 to 17 GiB | JetPack 6.2 / L4T 36.4.3 or JetPack 7.2.0 / L4T 39.2.0. See [deploy/seeed-j4012/README.md](deploy/seeed-j4012/README.md). |
+| Apple silicon Mac mini | 16 GiB and up | Darwin ARM64. See [deploy/mac/README.md](deploy/mac/README.md). |
+| AMD Ryzen AI Max (Strix Halo) with ROCm | 16 GiB and up | Linux AMD64, `rocm` build tag. See [deploy/rocm/README.md](deploy/rocm/README.md). |
 
-Other machines are not supported for hosting yet:
+Other machines are welcome to test, and are not yet supported for hosting:
 
 - `hypermesh-host inspect` detects other hardware (AMD ROCm, NVIDIA discrete GPUs, DGX-branded systems, Apple silicon, CPU-only) and prints a hardware fingerprint, backend suggestions and a conservative model memory budget. It does not enroll or certify anything.
-- The guided setup has Ubuntu profiles for Jetson, AMD HIP and discrete CUDA hosts. Each is marked "candidate; physical acceptance pending" in the code.
-- ROCm and macOS (Metal) runtime paths exist as build-tagged scaffolds. See [deploy/rocm/README.md](deploy/rocm/README.md) and [deploy/mac/README.md](deploy/mac/README.md).
+- The guided setup also has an Ubuntu profile for discrete CUDA hosts, which stays a candidate until physical acceptance.
 
 ## Community hardware testing
 
-Volunteer systems can enter the same signed test channel as lab hardware.
+Volunteer systems can enter the same signed channel as supported hardware.
 [Request support or report a test result](docs/community-testing.md), including
 NVIDIA, AMD, Intel and AI accelerator/M.2 configurations we do not own.
 
 ## Expanded release candidates
 
-The signed test-channel release payload covers Linux ARM64 (ROCK 5, Orion O6N, RZ/V2H and
+The signed release payload covers Linux ARM64 (ROCK 5, Orion O6N, RZ/V2H and
 Jetson), Linux AMD64 with ROCm (Ryzen AI Max+ 395/PRO 495), and Darwin ARM64
 (Apple silicon Mac mini/Studio). The target range starts at 16 GiB with no
 software upper RAM ceiling. Run `hypermesh-host platforms` for the matrix and
 see [platform release candidates](docs/platform-releases.md) for implemented
 paths, vendor OS policies, add-on adapters and physical acceptance still needed.
-This target list does not extend the sales-qualified host table above.
+Hardware outside the supported table above can download, inspect and report results.
 
 ## Requirements
 
-- A supported host from the table above, running Ubuntu with systemd. The manual `hypermesh-host agx` path requires Ubuntu 24.04.5, kernel 6.8, CUDA 13.2.1 and L4T R39.2.1, and refuses to run otherwise.
+- A supported host from the table above, running Ubuntu with systemd (Linux) or macOS (Apple silicon). The manual `hypermesh-host agx` path requires Ubuntu 24.04.5, kernel 6.8, CUDA 13.2.1 and L4T R39.2.1, and refuses to run otherwise.
 - At least 16 GiB of system memory, with a nominal 12 GiB free-memory minimum and up to 15% variation allowed in both current OS-available and GPU-runtime-free memory (at least 10,952,166,605 bytes each). The model filesystem needs at least 26.4 GiB free (2.2 times 12 GiB) for the minimum install; larger models are checked again when they are used (see [docs/host-installer.md](docs/host-installer.md) for how the checks work).
 - Docker Engine (`docker.io` or `docker-ce`) with the NVIDIA container runtime, installed before you start. Guided setup stops if Docker is missing. It proposes other missing packages (WireGuard tools, `wireguard-go` on hosts without the kernel module, and similar) and asks before installing them.
 - Python 3 and GnuPG, to run the release verifier.
