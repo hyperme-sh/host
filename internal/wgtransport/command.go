@@ -22,6 +22,9 @@ func Run(ctx context.Context, args []string) error {
 	if *iface == "" || *peer == "" || *origin == "" {
 		return errors.New("interface, peer, and gateway-url are required")
 	}
+	if _, err := gatewayURL(*origin); err != nil {
+		return err
+	}
 	if _, _, err := net.SplitHostPort(*udp); err != nil {
 		return fmt.Errorf("udp-endpoint: %w", err)
 	}
@@ -30,7 +33,7 @@ func Run(ctx context.Context, args []string) error {
 	defer func() {
 		restore, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
-		if err := SetEndpoint(restore, *iface, *peer, *udp); err != nil {
+		if err := s.Restore(restore); err != nil {
 			log.Printf("restore WireGuard endpoint: %v", err)
 		}
 	}()

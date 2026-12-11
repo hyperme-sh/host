@@ -226,7 +226,15 @@ func (r *Runner) Apply(ctx context.Context, sess Session) error {
 	return r.applyKernel(ctx, sess)
 }
 
-func (r *Runner) CloseTransport() { r.transport.Close(); r.lastKernelEndpoint = "" }
+func (r *Runner) CloseTransport() {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := r.transport.Restore(ctx); err != nil && r.Log != nil {
+		r.Log.Warn("WireGuard UDP endpoint restore failed", "error", err)
+	}
+	r.transport.Close()
+	r.lastKernelEndpoint = ""
+}
 
 func (r *Runner) applyKernel(ctx context.Context, sess Session) error {
 	if r.alreadyApplied(sess) {
@@ -281,7 +289,8 @@ func (r *Runner) ApplyOutcome() string {
 // Call only when GET is 204 (no host session) or status=revoked (host peer revoked).
 // Do not call because lease_id or tunnel_id changed.
 func (r *Runner) Teardown(ctx context.Context) error {
-	r.CloseTransport()
+	r.transport.Close()
+	r.lastKernelEndpoint = ""
 	if err := ctx.Err(); err != nil {
 		return err
 	}

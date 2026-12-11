@@ -98,6 +98,18 @@ func Origin(udp string) string {
 // SetEndpoint updates an existing peer on a provisioned interface. The caller
 // owns the interface configuration while the helper is running.
 func SetEndpoint(ctx context.Context, iface, peer, endpoint string) error {
+	return changeEndpoint(ctx, iface, peer, "", endpoint)
+}
+
+// Restore only touches the assigned peer if it still uses this bridge's socket.
+func (s *Selector) Restore(ctx context.Context) error {
+	if s.b == nil {
+		return nil
+	}
+	return changeEndpoint(ctx, s.iface, s.peer, s.b.local.LocalAddr().String(), s.udp)
+}
+
+func changeEndpoint(ctx context.Context, iface, peer, expected, endpoint string) error {
 	rows, err := wgCommand(ctx, "show", iface, "endpoints").Output()
 	if err != nil {
 		return err
@@ -107,7 +119,7 @@ func SetEndpoint(ctx context.Context, iface, peer, endpoint string) error {
 		if len(f) != 2 || f[0] != peer {
 			continue
 		}
-		if f[1] == endpoint {
+		if f[1] == endpoint || (expected != "" && f[1] != expected) {
 			return nil
 		}
 		return wgCommand(ctx, "set", iface, "peer", peer, "endpoint", endpoint).Run()
