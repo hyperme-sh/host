@@ -137,9 +137,9 @@ func recentHandshake(raw string, now time.Time) (bool, error) {
 }
 
 func wgCommand(ctx context.Context, args ...string) *exec.Cmd {
-	binary := "wg"
-	if runtime.GOOS == "linux" {
-		binary = "/usr/bin/wg"
+	binary := "/usr/bin/wg"
+	if runtime.GOOS == "darwin" {
+		binary = "/usr/local/libexec/hypermesh/wg"
 	}
 	return exec.CommandContext(ctx, binary, args...)
 }
