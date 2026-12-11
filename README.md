@@ -13,7 +13,7 @@ Maintained by Fyber Labs TN LLC (Tennessee).
 ## Status
 
 - Host software runs on NVIDIA Jetson AGX Orin 64GB, NVIDIA Jetson Orin NX 16GB, Apple silicon (Mac mini) and AMD Ryzen AI Max (Strix Halo) with ROCm. See [Supported hardware](#supported-hardware).
-- Hosts earn USD payouts through Stripe Connect for rented time the box delivers while it passes host checks. Download signed builds and enrollment steps at [hyperme.sh/hosts](https://hyperme.sh/hosts).
+- Hosts that sell earn USD payouts through Stripe Connect for rented time the box delivers while it passes host checks. Download signed builds and enrollment steps at [hyperme.sh/hosts](https://hyperme.sh/hosts).
 - Guided owner installation runs on Linux: device-code sign-in, then portal approval. macOS hosts install from the [Mac host guide](deploy/mac/README.md), and the same signed build covers both. See [Mac enrollment modes](deploy/mac/README.md#enrollment-modes).
 - Benchmarking on the Mac mini and Strix Halo classes is still being tested, so published benchmark scorecards for those classes come later.
 - The code is under active development. Interfaces and file formats can change between builds.
@@ -24,8 +24,8 @@ Maintained by Fyber Labs TN LLC (Tennessee).
 |---|---|---|
 | NVIDIA Jetson AGX Orin 64GB | 56 to 66 GiB | JetPack 7.2.1 / L4T R39.2.1. See [deploy/agx/first-boot.md](deploy/agx/first-boot.md). |
 | NVIDIA Jetson Orin NX 16GB (documented for the Seeed reComputer Super J4012) | 14 to 17 GiB | JetPack 6.2 / L4T 36.4.3 or JetPack 7.2.0 / L4T 39.2.0. See [deploy/seeed-j4012/README.md](deploy/seeed-j4012/README.md). |
-| Apple silicon Mac mini | 16 GiB and up | Darwin ARM64. See [deploy/mac/README.md](deploy/mac/README.md). |
-| AMD Ryzen AI Max (Strix Halo) with ROCm | 16 GiB and up | Linux AMD64, `rocm` build tag. See [deploy/rocm/README.md](deploy/rocm/README.md). |
+| Apple silicon Mac mini | 16 GiB and up | Darwin ARM64. Runs the host software; not a certified class. See [deploy/mac/README.md](deploy/mac/README.md). |
+| AMD Ryzen AI Max (Strix Halo) with ROCm | 16 GiB and up | Linux AMD64, `rocm` build tag. Runs the host software; not a certified class. See [deploy/rocm/README.md](deploy/rocm/README.md). |
 
 Other machines are welcome to test, and are not yet supported for hosting:
 
