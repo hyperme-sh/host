@@ -4,10 +4,12 @@ package tunnel
 
 import (
 	"context"
+
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"github.com/FyberLabs/hypermesh-host/internal/wgtransport"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -104,9 +106,13 @@ type Runner struct {
 	// speaks the command language the stub implements.
 	LinkOS string
 
-	logTunnel   string
-	logLease    string
-	applyAction applyAction
+	GatewayFallback    bool
+	GatewayOrigin      string
+	transport          wgtransport.Selector
+	lastKernelEndpoint string
+	logTunnel          string
+	logLease           string
+	applyAction        applyAction
 }
 
 // applyAction is what the last Apply did to the host peer.
@@ -187,9 +193,42 @@ func (r *Runner) Apply(ctx context.Context, sess Session) error {
 	if strings.TrimSpace(sess.PeerPrivateKey) == "" {
 		return ErrMissingPrivateKey
 	}
+	if r.GatewayFallback {
+		origin := r.GatewayOrigin
+		if origin == "" {
+			origin = wgtransport.Origin(sess.Endpoint)
+		}
+		endpoint, err := r.transport.Endpoint(ctx, origin, r.iface(), sess.ServerPublicKey, sess.Endpoint)
+		if err != nil && r.Log != nil {
+			r.Log.Warn("WireGuard Gateway fallback unavailable", "error", err)
+		}
+		if endpoint == "" {
+			endpoint = sess.Endpoint
+		}
+		if r.Userspace {
+			sess.Endpoint = endpoint
+			return r.applyUserspace(ctx, sess)
+		}
+		if err := r.applyKernel(ctx, sess); err != nil {
+			return err
+		}
+		if endpoint != r.lastKernelEndpoint || r.applyAction == applyQuick {
+			if err := wgtransport.SetEndpoint(ctx, r.iface(), sess.ServerPublicKey, endpoint); err != nil {
+				return err
+			}
+			r.lastKernelEndpoint = endpoint
+		}
+		return nil
+	}
 	if r.Userspace {
 		return r.applyUserspace(ctx, sess)
 	}
+	return r.applyKernel(ctx, sess)
+}
+
+func (r *Runner) CloseTransport() { r.transport.Close(); r.lastKernelEndpoint = "" }
+
+func (r *Runner) applyKernel(ctx context.Context, sess Session) error {
 	if r.alreadyApplied(sess) {
 		r.noteApply(applySkipped)
 		return nil
@@ -242,6 +281,7 @@ func (r *Runner) ApplyOutcome() string {
 // Call only when GET is 204 (no host session) or status=revoked (host peer revoked).
 // Do not call because lease_id or tunnel_id changed.
 func (r *Runner) Teardown(ctx context.Context) error {
+	r.CloseTransport()
 	if err := ctx.Err(); err != nil {
 		return err
 	}

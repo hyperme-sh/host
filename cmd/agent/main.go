@@ -15,9 +15,21 @@ import (
 	"github.com/FyberLabs/hypermesh-host/internal/agent"
 	"github.com/FyberLabs/hypermesh-host/internal/hostcrash"
 	"github.com/FyberLabs/hypermesh-host/internal/logsafe"
+	"github.com/FyberLabs/hypermesh-host/internal/wgtransport"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "wg-transport" {
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		err := wgtransport.Run(ctx, os.Args[2:])
+		stop()
+		if err != nil {
+			logsafe.New().Error("WireGuard transport stopped", "error", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	crashChild, crashErr := hostcrash.BindChild()
 	if crashErr != nil {
 		os.Exit(2)

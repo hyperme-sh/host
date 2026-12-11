@@ -29,14 +29,14 @@ import (
 
 // Agent is the host process.
 type Agent struct {
-	nativeHeartbeat atomic.Pointer[api.HeartbeatResponse]
+	nativeHeartbeat  atomic.Pointer[api.HeartbeatResponse]
 	nativeRetryAfter time.Time
-	shapeMu sync.Mutex
-	shapeCheckedAt time.Time
-	shape *hardware.Shape
+	shapeMu          sync.Mutex
+	shapeCheckedAt   time.Time
+	shape            *hardware.Shape
 	// Captured before an update can rename the running executable.
 	installBinary string
-	trusted runtime.Starter
+	trusted       runtime.Starter
 	// certEndpoint is a test seam; production certification always uses loopback.
 	certContextTokens int // nonzero only for an explicitly approved full-context check
 	certEndpoint      string
@@ -235,6 +235,8 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 	src := telem.Default()
 	wg := tunnel.NewRunnerMode(cfg.WGMode)
 	wg.Log = log
+	wg.GatewayFallback = true
+	wg.GatewayOrigin = os.Getenv("HYPERMESH_WG_GATEWAY_URL")
 	var ingressIface string
 	if wg.Userspace {
 		wg.Iface = tunnel.UserspaceIface(cfg.WGIface)
@@ -277,6 +279,9 @@ func New(cfg Config, log *slog.Logger) (*Agent, error) {
 
 // Run enrolls if needed, then heartbeats, syncs tunnel, and pulls jobs.
 func (a *Agent) Run(ctx context.Context) error {
+	if transport, ok := a.tunnels.(interface{ CloseTransport() }); ok {
+		defer transport.CloseTransport()
+	}
 	if a.cfg.ManagedDeviceID != "" {
 		if err := a.cfg.validateManagedRuntime(); err != nil {
 			return err
@@ -1393,7 +1398,7 @@ func (a *Agent) leaseStartAttempt(ctx context.Context, job api.Job) (pathb.Resul
 	h, err := a.starterFor(path).Start(ctx, runtime.Spec{
 		LeaseID:      job.LeaseID,
 		CatalogID:    job.CatalogID,
-		ImageRef:  job.ImageRef,
+		ImageRef:     job.ImageRef,
 		Runtime:      job.Runtime,
 		HostPort:     a.cfg.PublishPort(),
 		BindAddress:  a.currentBindIP(),
