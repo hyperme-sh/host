@@ -5,10 +5,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-
 	"log"
 	"net"
-
 	"time"
 )
 

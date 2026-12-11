@@ -15,6 +15,7 @@ import (
 
  "github.com/FyberLabs/hypermesh-host/internal/hostregistration"
  "github.com/FyberLabs/hypermesh-host/internal/tunnel"
+ "github.com/FyberLabs/hypermesh-host/internal/wgtransport"
 )
 
 // All command output stays private; wg may return key material.
@@ -121,13 +122,23 @@ func(p wireguardProbe) check(ctx context.Context,allocation hostregistration.Onb
  if err=command("ip","address","add",allocation.ClientAddress,"dev",iface);err!=nil{return}
  if err=command("ip","link","set","dev",iface,"up");err!=nil{return}
  if err=command("ip","route","add",allocation.ProbeAddress+"/32","dev",iface);err!=nil{return}
+ origin:=os.Getenv("HYPERMESH_WG_GATEWAY_URL")
+ if origin==""{origin=wgtransport.Origin(allocation.Endpoint)}
+ var transport wgtransport.Selector
+ defer transport.Close()
+ currentEndpoint:=allocation.Endpoint
  for {
-  // ICMP payload/reply matching is performed by ping. No HTTPS fallback.
+  endpoint,_:=transport.Endpoint(ctx,origin,iface,allocation.ServerPublicKey,allocation.Endpoint)
+  if endpoint!="" && endpoint!=currentEndpoint {
+   if err=command("wg","set",iface,"peer",allocation.ServerPublicKey,"endpoint",endpoint);err!=nil{return}
+   currentEndpoint=endpoint
+  }
+  // Require a new authenticated handshake and successful interface-bound traffic over either transport.
   _,pingErr:=p.run(ctx,"ping","-n","-I",iface,"-c","1","-W","1",allocation.ProbeAddress)
   raw,wgErr:=p.run(ctx,"wg","show",iface,"latest-handshakes")
   if pingErr==nil&&wgErr==nil&&peerHandshake(raw,allocation.ServerPublicKey,started,p.now()){
    return p.now().UTC(),nil
   }
-  if p.wait(ctx,time.Second)!=nil{return observed,fmt.Errorf("WireGuard handshake/data path timed out; check gateway peer sync, UDP endpoint/firewall, and overlay ICMP reachability")}
+  if p.wait(ctx,time.Second)!=nil{return observed,fmt.Errorf("WireGuard handshake/data path timed out; check gateway peer sync, Gateway transport and overlay ICMP reachability")}
  }
 }

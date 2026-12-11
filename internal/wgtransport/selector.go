@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net"
 	"os/exec"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -37,7 +38,7 @@ func (s *Selector) Endpoint(ctx context.Context, origin, iface, peer, udp string
 	if time.Since(s.since) < 20*time.Second {
 		return udp, nil
 	}
-	portRaw, err := exec.CommandContext(ctx, "wg", "show", iface, "listen-port").Output()
+	portRaw, err := wgCommand(ctx, "show", iface, "listen-port").Output()
 	if err != nil {
 		s.Close()
 		return udp, nil
@@ -60,7 +61,7 @@ func (s *Selector) Endpoint(ctx context.Context, origin, iface, peer, udp string
 		s.Close()
 		return udp, nil
 	}
-	rows, err := exec.CommandContext(ctx, "wg", "show", iface, "latest-handshakes").Output()
+	rows, err := wgCommand(ctx, "show", iface, "latest-handshakes").Output()
 	if err != nil {
 		return "", err
 	}
@@ -97,7 +98,7 @@ func Origin(udp string) string {
 // SetEndpoint updates an existing peer on a provisioned interface. The caller
 // owns the interface configuration while the helper is running.
 func SetEndpoint(ctx context.Context, iface, peer, endpoint string) error {
-	rows, err := exec.CommandContext(ctx, "wg", "show", iface, "endpoints").Output()
+	rows, err := wgCommand(ctx, "show", iface, "endpoints").Output()
 	if err != nil {
 		return err
 	}
@@ -109,7 +110,7 @@ func SetEndpoint(ctx context.Context, iface, peer, endpoint string) error {
 		if f[1] == endpoint {
 			return nil
 		}
-		return exec.CommandContext(ctx, "wg", "set", iface, "peer", peer, "endpoint", endpoint).Run()
+		return wgCommand(ctx, "set", iface, "peer", peer, "endpoint", endpoint).Run()
 	}
 	return errors.New("assigned WireGuard peer is missing")
 }
@@ -121,4 +122,12 @@ func recentHandshake(raw string, now time.Time) (bool, error) {
 	}
 	age := now.Sub(time.Unix(last, 0))
 	return last > 0 && age >= 0 && age < 3*time.Minute, nil
+}
+
+func wgCommand(ctx context.Context, args ...string) *exec.Cmd {
+	binary := "wg"
+	if runtime.GOOS == "linux" {
+		binary = "/usr/bin/wg"
+	}
+	return exec.CommandContext(ctx, binary, args...)
 }
