@@ -15,6 +15,7 @@ import (
 type Selector struct {
 	origin, iface, peer, udp string
 	since                    time.Time
+	bridgeLost               time.Time
 	b                        *bridge
 	port                     int
 }
@@ -35,7 +36,11 @@ func (s *Selector) Endpoint(ctx context.Context, origin, iface, peer, udp string
 	if _, err := gatewayURL(origin); err != nil {
 		return "", err
 	}
-	if time.Since(s.since) < 20*time.Second {
+	grace := 20 * time.Second
+	if !s.bridgeLost.IsZero() {
+		grace = 5 * time.Second
+	}
+	if time.Since(s.since) < grace {
 		return udp, nil
 	}
 	portRaw, err := wgCommand(ctx, "show", iface, "listen-port").Output()
@@ -51,14 +56,19 @@ func (s *Selector) Endpoint(ctx context.Context, origin, iface, peer, udp string
 		select {
 		case <-s.b.done:
 			s.b = nil
-			s.since = time.Now()
+			s.bridgeLost = time.Now()
+			s.since = s.bridgeLost
 			return udp, nil
 		default:
 		}
 		if s.port == port {
 			return s.b.local.LocalAddr().String(), nil
 		}
-		s.Close()
+		s.b.close()
+		<-s.b.done
+		s.b = nil
+		s.bridgeLost = time.Now()
+		s.since = s.bridgeLost
 		return udp, nil
 	}
 	rows, err := wgCommand(ctx, "show", iface, "latest-handshakes").Output()
@@ -70,7 +80,7 @@ func (s *Selector) Endpoint(ctx context.Context, origin, iface, peer, udp string
 		if len(fields) != 2 || fields[0] != peer {
 			continue
 		}
-		fresh, err := recentHandshake(fields[1], time.Now())
+		fresh, err := recentHandshake(fields[1], time.Now(), s.bridgeLost)
 		if err != nil {
 			return "", err
 		}
@@ -127,13 +137,13 @@ func changeEndpoint(ctx context.Context, iface, peer, expected, endpoint string)
 	return errors.New("assigned WireGuard peer is missing")
 }
 
-func recentHandshake(raw string, now time.Time) (bool, error) {
+func recentHandshake(raw string, now, after time.Time) (bool, error) {
 	last, err := strconv.ParseInt(raw, 10, 64)
 	if err != nil {
 		return false, err
 	}
 	age := now.Sub(time.Unix(last, 0))
-	return last > 0 && age >= 0 && age < 3*time.Minute, nil
+	return last > 0 && last > after.Unix() && age >= 0 && age < 3*time.Minute, nil
 }
 
 func wgCommand(ctx context.Context, args ...string) *exec.Cmd {
