@@ -58,6 +58,6 @@ jobs:
           echo "::add-mask::$token"
           printf '%s\n' "$token" | docker login "$ACR_LOGIN_SERVER" -u 00000000-0000-0000-0000-000000000000 --password-stdin
           docker buildx imagetools create --prefer-index=false \
-            -t "$ACR_IMAGE:prod" -t "$ACR_IMAGE:latest" -t "$ACR_IMAGE:$IMAGE_VERSION" "$GHCR_IMAGE@$IMAGE_DIGEST"
-          verify_same_digest "$IMAGE_DIGEST" "$ACR_IMAGE:prod" "$ACR_IMAGE:latest" "$ACR_IMAGE:$IMAGE_VERSION"
+            -t "$ACR_IMAGE:prod" -t "$ACR_IMAGE:$IMAGE_VERSION" "$GHCR_IMAGE@$IMAGE_DIGEST"
+          verify_same_digest "$IMAGE_DIGEST" "$ACR_IMAGE:prod" "$ACR_IMAGE:$IMAGE_VERSION"
           echo "mirrored $IMAGE_VERSION to ACR production at $IMAGE_DIGEST"

@@ -25,6 +25,10 @@ version_for_ref() {
       basename "$ref"
       ;;
     refs/heads/main)
+      if [[ -n "${VERSION_TAG:-}" ]]; then
+        semver_tag "$VERSION_TAG"
+        return
+      fi
       if [ ! -f "$version_file" ]; then
         echo "llama-runtime: missing $version_file" >&2
         return 1
@@ -79,7 +83,7 @@ verify_same_digest() {
   done
 }
 
-# Keep this list aligned with the push path filters for the publisher.
+# Inputs used by the installed-host compatibility channel.
 runtime_paths=(
   deploy/agx/workload
   deploy/seeed-j4012/workload
