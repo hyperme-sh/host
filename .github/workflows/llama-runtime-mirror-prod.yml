@@ -57,7 +57,7 @@ jobs:
           token=$(az acr login --name "${ACR_NAME:?}" --expose-token --output tsv --query accessToken)
           echo "::add-mask::$token"
           printf '%s\n' "$token" | docker login "$ACR_LOGIN_SERVER" -u 00000000-0000-0000-0000-000000000000 --password-stdin
-          verify_same_digest "$IMAGE_DIGEST" "$ACR_IMAGE:$IMAGE_VERSION"
+          ensure_version_image "$ACR_IMAGE:$IMAGE_VERSION" "$GHCR_IMAGE@$IMAGE_DIGEST" "$IMAGE_DIGEST"
           docker buildx imagetools create --prefer-index=false \
             -t "$ACR_IMAGE:prod" "$GHCR_IMAGE@$IMAGE_DIGEST"
           verify_same_digest "$IMAGE_DIGEST" "$ACR_IMAGE:prod" "$ACR_IMAGE:$IMAGE_VERSION"

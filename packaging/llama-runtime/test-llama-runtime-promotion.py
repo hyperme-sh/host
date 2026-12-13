@@ -102,7 +102,7 @@ class PromotionContract(unittest.TestCase):
         checks, writes = script.split('docker buildx imagetools create', 1)
         self.assertNotIn("ACR_", script)
         self.assertIn(
-            'verify_same_digest "$digest" "$GHCR_IMAGE:$record" "$GHCR_IMAGE:$to_tag"',
+            'verify_same_digest "$digest" "$GHCR_IMAGE:$record"',
             checks,
         )
         self.assertIn('merge-base --is-ancestor "$SOURCE_SHA" HEAD', checks)
@@ -120,7 +120,9 @@ class PromotionContract(unittest.TestCase):
         self.assertIn('runtime_inputs_current "$root" "$SOURCE_SHA"', checks)
         self.assertIn('verify_same_digest "$digest" "$GHCR_IMAGE:test"', checks)
         self.assertIn('sign-image.sh" prod "$to_tag" "$SOURCE_SHA" "$digest"', checks)
+        self.assertIn('ensure_version_image "$GHCR_IMAGE:$to_tag" "$GHCR_IMAGE@$digest" "$digest"', checks)
         self.assertIn('"$GHCR_IMAGE@$digest"', writes)
+        self.assertNotIn(':latest', writes)
         self.assertLess(writes.index('verify_same_digest "$digest"'), writes.index('publish_runtime_pointer prod "$pointer"'))
 
     def test_production_mirror_has_its_own_credential_and_verifies_ghcr_first(self):
@@ -141,7 +143,9 @@ class PromotionContract(unittest.TestCase):
         check_source = mirror.index('verify_same_digest "$IMAGE_DIGEST" "$GHCR_IMAGE:prod"')
         copy = mirror.index('docker buildx imagetools create')
         check_target = mirror.index('verify_same_digest "$IMAGE_DIGEST" "$ACR_IMAGE:prod"')
-        self.assertLess(check_source, copy)
+        ensure_version = mirror.index('ensure_version_image "$ACR_IMAGE:$IMAGE_VERSION"')
+        self.assertLess(check_source, ensure_version)
+        self.assertLess(ensure_version, copy)
         self.assertIn('"$GHCR_IMAGE@$IMAGE_DIGEST"', mirror[copy:check_target])
         self.assertIn('-t "$ACR_IMAGE:prod"', mirror[copy:check_target])
         self.assertNotIn('-t "$ACR_IMAGE:$IMAGE_VERSION"', mirror[copy:check_target])

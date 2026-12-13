@@ -83,6 +83,28 @@ verify_same_digest() {
   done
 }
 
+# Historical TEST builds can have an authorized version with no registry tag yet.
+ensure_version_image() {
+  local target=$1 source=$2 digest=$3 observed
+  if observed=$(docker buildx imagetools inspect "$target" --format '{{.Manifest.Digest}}' 2>&1); then
+    if [[ "$observed" != "$digest" ]]; then
+      echo "llama-runtime: $target already identifies different bytes" >&2
+      return 1
+    fi
+  else
+    case "$observed" in
+      "ERROR: $target: not found"|"$target: not found"|"no such manifest: $target"|"manifest unknown")
+        docker buildx imagetools create --prefer-index=false -t "$target" "$source" || return 1
+        ;;
+      *)
+        printf '%s\n' "$observed" >&2
+        return 1
+        ;;
+    esac
+  fi
+  verify_same_digest "$digest" "$target"
+}
+
 # Inputs used by the installed-host compatibility channel.
 runtime_paths=(
   deploy/agx/workload

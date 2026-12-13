@@ -40,7 +40,7 @@ if [[ -n "$tag_commit" && "$tag_commit" != "$SOURCE_SHA" ]]; then
   exit 1
 fi
 
-verify_same_digest "$digest" "$GHCR_IMAGE:$record" "$GHCR_IMAGE:$to_tag"
+verify_same_digest "$digest" "$GHCR_IMAGE:$record"
 repo=${GITHUB_REPOSITORY:-hyperme-sh/host}
 verify_provenance() {
   gh attestation verify "oci://$GHCR_IMAGE@$digest" \
@@ -86,6 +86,7 @@ pointer=$(mktemp)
 trap 'rm -f -- "$pointer"' EXIT
 bash "$root/packaging/llama-runtime/sign-image.sh" prod "$to_tag" "$SOURCE_SHA" "$digest" "$pointer"
 check_runtime_pointer prod "$pointer" >/dev/null
+ensure_version_image "$GHCR_IMAGE:$to_tag" "$GHCR_IMAGE@$digest" "$digest"
 
 docker buildx imagetools create --prefer-index=false \
   -t "$GHCR_IMAGE:prod" "$GHCR_IMAGE@$digest"
