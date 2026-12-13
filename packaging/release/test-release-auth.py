@@ -59,7 +59,7 @@ class ReleaseAuthTests(unittest.TestCase):
         self.assertNotIn('schedule:', promotion)
         self.assertNotIn('push:', promotion)
         self.assertIn('workflow_dispatch:', promotion)
-        self.assertLess(promotion.index('Verify the selected version on main'), promotion.index('Azure login (prod)'))
+        self.assertLess(promotion.index('publish_record.py admit'), promotion.index('Azure login (prod)'))
 
     def publish(self, enabled, token, *, channel='test'):
         with tempfile.TemporaryDirectory() as directory:

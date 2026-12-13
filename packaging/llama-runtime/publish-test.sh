@@ -58,6 +58,12 @@ report() {
     "$llama_cpp_ref" "$llama_cpp_commit" "$cuda_base_image" "$cuda_base_digest" >> "$GITHUB_OUTPUT"
 }
 
+if [[ -n "${RECOVERED_DIGEST:-}" ]]; then
+  verify_source "$RECOVERED_DIGEST"
+  report "$RECOVERED_DIGEST"
+  exit 0
+fi
+
 docker buildx build --platform "$platform" \
   -f "$dockerfile" \
   --build-arg "LLAMA_CPP_COMMIT=${llama_cpp_commit}" \

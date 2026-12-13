@@ -285,7 +285,7 @@ class PublishChannelContract(unittest.TestCase):
         self.assertNotIn("workflow_dispatch:", trigger)
         self.assertNotIn("tags:", trigger)
         self.assertIn("queue: max", trigger)
-        self.assertIn("needs: [tag, test-publish, installed-host-proof]", jobs)
+        self.assertIn("needs: [tag, test-publish, evidence, installed-host-proof]", jobs)
         self.assertIn("needs: [tag, test-mirror]", jobs)
         self.assertIn("if: needs.test-mirror.outputs.advanced == 'true'", jobs)
         self.assertIn("event_type=service-tag-published", jobs)

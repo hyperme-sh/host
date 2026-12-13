@@ -33,6 +33,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      actions: read
     outputs:
       digest: ${{ steps.publish.outputs.digest }}
       llama_cpp_ref: ${{ steps.publish.outputs.llama_cpp_ref }}
@@ -44,6 +45,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Recover the image published earlier in this run
+        id: recover
+        if: github.run_attempt > 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GHCR_IMAGE: ghcr.io/hyperme-sh/llama-runtime
+          VERSION_TAG: ${{ needs.tag.outputs.version }}
+          PUBLICATION_JOB_NAME: Published Host Llama runtime
+        run: bash packaging/llama-runtime/recover-version-image.sh
       - name: Set up Docker Buildx
         # docker/setup-buildx-action v3.11.0
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
@@ -59,12 +69,23 @@ jobs:
       - name: Publish the GHCR semver image
         id: publish
         env:
+          RECOVERED_DIGEST: ${{ steps.recover.outputs.digest }}
           VERSION_TAG: ${{ needs.tag.outputs.version }}
         run: bash packaging/llama-runtime/publish-test.sh
 
+  evidence:
+    needs: test-publish
+    name: Published Host Llama runtime ${{ needs.test-publish.outputs.digest }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - env:
+          DIGEST: ${{ needs.test-publish.outputs.digest }}
+        run: '[[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]'
   test-mirror:
     name: mirror ACR TEST
-    needs: [tag, test-publish, installed-host-proof]
+    needs: [tag, test-publish, evidence, installed-host-proof]
+    if: ${{ !cancelled() && needs.evidence.result == 'success' }}
     outputs:
       advanced: ${{ steps.mirror.outputs.advanced }}
     runs-on: ubuntu-24.04
