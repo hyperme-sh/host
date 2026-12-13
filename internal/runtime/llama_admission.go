@@ -74,12 +74,8 @@ func NewLlamaImageVerifier(keyPath string, fingerprints []string, stateDir strin
 			}
 			return verifyLlamaProof(ctx, client, key, fingerprints, release.proof(llamaProdManifestAsset), "prod", tag, imageID)
 		}
-		channel, asset := "test", llamaManifestAsset
-		switch tag {
-		case "test":
-		case "prod", "latest":
-			channel, asset = "prod", llamaProdManifestAsset
-		default:
+		channel, asset := llamaMovingProof(tag)
+		if channel == "" {
 			return errors.New("llama runtime tag is not an official channel or version")
 		}
 		current, err := currentLlamaProof(ctx, client, llamaPointerAPI, llamaActionsAPI, channel, asset, func(payload, signature []byte) error {
@@ -241,6 +237,17 @@ func llamaChannelTag(ref string) (string, bool) {
 	registry := strings.TrimSuffix(repository, "/llama-runtime")
 	return tag, repository == llamaRepository ||
 		(registry != repository && strings.HasSuffix(registry, ".azurecr.io"))
+}
+
+func llamaMovingProof(tag string) (channel, asset string) {
+	switch tag {
+	case "test", "latest":
+		return "test", llamaManifestAsset
+	case "prod":
+		return "prod", llamaProdManifestAsset
+	default:
+		return "", ""
+	}
 }
 
 func verifyLlamaProof(ctx context.Context, client *http.Client, key []byte, fingerprints []string,

@@ -102,7 +102,7 @@ class PromotionContract(unittest.TestCase):
         checks, writes = script.split('docker buildx imagetools create', 1)
         self.assertNotIn("ACR_", script)
         self.assertIn(
-            'verify_same_digest "$digest" "$GHCR_IMAGE:$record"',
+            'verify_same_digest "$digest" "$GHCR_IMAGE:$record" "$GHCR_IMAGE:$to_tag"',
             checks,
         )
         self.assertIn('merge-base --is-ancestor "$SOURCE_SHA" HEAD', checks)
@@ -143,7 +143,9 @@ class PromotionContract(unittest.TestCase):
         check_target = mirror.index('verify_same_digest "$IMAGE_DIGEST" "$ACR_IMAGE:prod"')
         self.assertLess(check_source, copy)
         self.assertIn('"$GHCR_IMAGE@$IMAGE_DIGEST"', mirror[copy:check_target])
-        self.assertIn('-t "$ACR_IMAGE:prod" -t "$ACR_IMAGE:$IMAGE_VERSION"', mirror[copy:check_target])
+        self.assertIn('-t "$ACR_IMAGE:prod"', mirror[copy:check_target])
+        self.assertNotIn('-t "$ACR_IMAGE:$IMAGE_VERSION"', mirror[copy:check_target])
+        self.assertNotIn(':latest', mirror)
 
     def test_test_publish_attests_the_reported_digest(self):
         root = Path(__file__).resolve().parents[2]

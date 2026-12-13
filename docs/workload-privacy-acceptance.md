@@ -90,6 +90,8 @@ cannot pass. No model request is made by the I/O collector or by omitting `--run
 
 The recorded real AGX run used the pinned public Q4_K_M artifact (4,920,739,232
 bytes, SHA-256 `7b064f5842bf9532c91456deda288a1b672397a54fa729aa665952863033557c`).
+The original image observation is available in the
+[historical evidence record](https://github.com/hyperme-sh/host/blob/d3ae1e8640fa98af78760e17a437332cfb7f0c81/docs/host-issues-40-133-evidence.json#L63).
 The model bytes were read and verified against the public pin after the probe.
 The response consumed 97 prompt tokens and generated 25 completion tokens in
 3,631 ms, including the requested marker. Docker logs were empty; input and

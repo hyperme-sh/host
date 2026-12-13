@@ -53,11 +53,12 @@ jobs:
           source packaging/llama-runtime/layout.sh
           [[ "$IMAGE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
           image_refs "$IMAGE_VERSION"
-          verify_same_digest "$IMAGE_DIGEST" "$GHCR_IMAGE:prod" "$GHCR_IMAGE:latest" "$GHCR_IMAGE:$IMAGE_VERSION"
+          verify_same_digest "$IMAGE_DIGEST" "$GHCR_IMAGE:prod" "$GHCR_IMAGE:$IMAGE_VERSION"
           token=$(az acr login --name "${ACR_NAME:?}" --expose-token --output tsv --query accessToken)
           echo "::add-mask::$token"
           printf '%s\n' "$token" | docker login "$ACR_LOGIN_SERVER" -u 00000000-0000-0000-0000-000000000000 --password-stdin
+          verify_same_digest "$IMAGE_DIGEST" "$ACR_IMAGE:$IMAGE_VERSION"
           docker buildx imagetools create --prefer-index=false \
-            -t "$ACR_IMAGE:prod" -t "$ACR_IMAGE:$IMAGE_VERSION" "$GHCR_IMAGE@$IMAGE_DIGEST"
+            -t "$ACR_IMAGE:prod" "$GHCR_IMAGE@$IMAGE_DIGEST"
           verify_same_digest "$IMAGE_DIGEST" "$ACR_IMAGE:prod" "$ACR_IMAGE:$IMAGE_VERSION"
           echo "mirrored $IMAGE_VERSION to ACR production at $IMAGE_DIGEST"

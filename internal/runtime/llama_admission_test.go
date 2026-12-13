@@ -110,6 +110,18 @@ type llamaProofTransport func(*http.Request) (*http.Response, error)
 
 func (f llamaProofTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestLlamaLatestUsesTheSignedTestProof(t *testing.T) {
+	for _, alias := range []string{"test", "latest"} {
+		channel, asset := llamaMovingProof(alias)
+		if channel != "test" || asset != llamaManifestAsset {
+			t.Fatalf("alias %s resolved to %s/%s", alias, channel, asset)
+		}
+	}
+	if channel, asset := llamaMovingProof("prod"); channel != "prod" || asset != llamaProdManifestAsset {
+		t.Fatalf("prod resolved to %s/%s", channel, asset)
+	}
+}
+
 func TestCurrentLlamaProofUsesOnlyTheDirectChannelPointer(t *testing.T) {
 	source := strings.Repeat("b", 40)
 	payload := []byte(`{"channel":"prod","source_sha":"` + source + `","asset_id":20,"run_number":10}` + "\n")

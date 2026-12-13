@@ -1588,7 +1588,7 @@ agent or requiring enrollment. This is an operator-facing stage for a **local,
 reviewed model**; authenticated acquisition now has its own reviewed flow in
 [authenticated certification](authenticated-certification.md). It does not replace the public website's eventual guided flow.
 
-Runtime images use registry tags: version tags for releases, `ghcr.io/hyperme-sh/llama-runtime:test` on the TEST channel, and `:prod` or `:latest` after promotion. You may supply `repo@sha256:…` for verification only; the host accepts either shape.
+Runtime images use registry tags: version tags for releases, `ghcr.io/hyperme-sh/llama-runtime:test` on the TEST channel, and `:prod` after promotion. You may supply `repo@sha256:…` for verification only; the host accepts either shape.
 
 1. Finish the prerequisite plan and place the reviewed GGUF in that plan's
    models directory. Obtain the model SHA-256 from reviewed catalog metadata and
