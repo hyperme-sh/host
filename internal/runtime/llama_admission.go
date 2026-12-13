@@ -57,6 +57,9 @@ func NewLlamaImageVerifier(keyPath string, fingerprints []string, stateDir strin
 		if !ok || !fullSourceRevision.MatchString(source) || !containerImageID.MatchString(imageID) {
 			return errors.New("invalid llama runtime identity")
 		}
+		if tag == "latest" {
+			return errors.New("llama runtime latest is a TEST discovery alias; select a version tag")
+		}
 		key, err := os.ReadFile(keyPath)
 		if err != nil || len(fingerprints) == 0 {
 			return errors.New("llama runtime signing trust is unavailable")
@@ -74,12 +77,8 @@ func NewLlamaImageVerifier(keyPath string, fingerprints []string, stateDir strin
 			}
 			return verifyLlamaProof(ctx, client, key, fingerprints, release.proof(llamaProdManifestAsset), "prod", tag, imageID)
 		}
-		channel, asset := "test", llamaManifestAsset
-		switch tag {
-		case "test":
-		case "prod", "latest":
-			channel, asset = "prod", llamaProdManifestAsset
-		default:
+		channel, asset := llamaMovingProof(tag)
+		if channel == "" {
 			return errors.New("llama runtime tag is not an official channel or version")
 		}
 		current, err := currentLlamaProof(ctx, client, llamaPointerAPI, llamaActionsAPI, channel, asset, func(payload, signature []byte) error {
@@ -243,6 +242,17 @@ func llamaChannelTag(ref string) (string, bool) {
 		(registry != repository && strings.HasSuffix(registry, ".azurecr.io"))
 }
 
+func llamaMovingProof(tag string) (channel, asset string) {
+	switch tag {
+	case "test":
+		return "test", llamaManifestAsset
+	case "prod":
+		return "prod", llamaProdManifestAsset
+	default:
+		return "", ""
+	}
+}
+
 func verifyLlamaProof(ctx context.Context, client *http.Client, key []byte, fingerprints []string,
 	proof llamaProof, channel, tag, imageID string) error {
 	if proof.id == 0 {
@@ -304,12 +314,16 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 // llamaWorkloadRunner creates the tagged container without executing it, then
 // verifies the exact image Docker selected before starting that container by ID.
 func llamaWorkloadRunner(ref string, run DockerRunner, verify WorkloadImageVerifier) DockerRunner {
-	if _, ok := llamaChannelTag(ref); !ok {
+	tag, ok := llamaChannelTag(ref)
+	if !ok {
 		return run
 	}
 	return func(ctx context.Context, args ...string) ([]byte, error) {
 		if len(args) == 0 || args[0] != "run" {
 			return run(ctx, args...)
+		}
+		if tag == "latest" {
+			return nil, errors.New("llama runtime latest is a TEST discovery alias; select a version tag")
 		}
 		if verify == nil {
 			return nil, errors.New("llama runtime verifier unavailable")

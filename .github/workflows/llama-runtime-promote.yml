@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
     inputs:
       promote_version:
-        description: vX.Y.Z already on TEST (retag to prod/latest only; no rebuild)
+        description: vX.Y.Z already on TEST (advance the prod alias only; no rebuild)
         type: string
         default: ""
       current_prod_version:

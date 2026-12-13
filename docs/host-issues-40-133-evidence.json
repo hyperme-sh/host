@@ -60,7 +60,6 @@
     "scope": "approved disposable lab lease, direct local container inference",
     "inference_executed": true,
     "public_renter_or_payment_journey_executed": false,
-    "image_id": "sha256:2d55427abb5fa0c5013985a7ef27a8821ae9046df165603219187c81923b2674",
     "model_alias_sha256": "9069fc112a2af8f0d87de357df1f8247c529235ddf87af5143cfacc2a7184bae",
     "prompt_sha256": "a5deead8011ab1ddaa7d3331a4f280641de4e3bf4d841986332f347f7ea17dbb",
     "completion_sha256": "357c6267bf434ea2f5de52710b5da8df901aa07a6a18badc668e898ba4a5c127",

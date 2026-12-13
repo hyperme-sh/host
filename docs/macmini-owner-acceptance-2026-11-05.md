@@ -79,7 +79,7 @@ protection. AGX and its separate expiry acceptance are outside this operation.
 
 The [portal deployment](https://github.com/FyberLabs/infra/actions/runs/41941593997)
 succeeded. Azure readback selects
-`acrfybercg47.azurecr.io/controlplane-portal@sha256:70d35de5ac638e10d9373e2ea6a5da5656cba140157fc983df8e72e3a8ecb207`.
+`acrfybercg47.azurecr.io/controlplane-portal`.
 At **2026-11-05T00:59:30.982654Z**, the actual public portal returned healthy and
 served its host-connect page chunk with SHA-256
 `99bc50fe3674d075f442a1cd4a06469c14452c0f990ed90341201eeb602b9c31`, matching the
@@ -103,7 +103,7 @@ No journal owner, request, key or digest is to be rewritten to bypass that guard
 
 The [test-host-only converge](https://github.com/FyberLabs/infra/actions/runs/41945414748)
 succeeded. Live edge readback selects
-`acrfybercg47.azurecr.io/controlplane-edge@sha256:96995817437162a9bcb0c3db27da0b657d9a13021b45b6d054c616174201cc8d`
+`acrfybercg47.azurecr.io/controlplane-edge`
 and the expected owner revision `6453e465827c791290dcef94b59768409754ee80`.
 The running browse module SHA-256 is
 `5ed417e3abd51d7d042713147c90cbaea8358c752f608a329f6943c266aaa3bc`.

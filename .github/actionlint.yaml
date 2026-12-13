@@ -13,3 +13,6 @@ paths:
   .github/workflows/promote.yml:
     ignore:
       - 'unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"'
+  .github/workflows/llama-runtime.yml:
+    ignore:
+      - 'unexpected key "queue" for "concurrency" section\. expected one of "cancel-in-progress", "group"'

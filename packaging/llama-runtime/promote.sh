@@ -86,10 +86,11 @@ pointer=$(mktemp)
 trap 'rm -f -- "$pointer"' EXIT
 bash "$root/packaging/llama-runtime/sign-image.sh" prod "$to_tag" "$SOURCE_SHA" "$digest" "$pointer"
 check_runtime_pointer prod "$pointer" >/dev/null
+ensure_version_image "$GHCR_IMAGE:$to_tag" "$GHCR_IMAGE@$digest" "$digest"
 
 docker buildx imagetools create --prefer-index=false \
-  -t "$GHCR_IMAGE:prod" -t "$GHCR_IMAGE:latest" -t "$GHCR_IMAGE:$to_tag" "$GHCR_IMAGE@$digest"
-verify_same_digest "$digest" "$GHCR_IMAGE:$to_tag" "$GHCR_IMAGE:prod" "$GHCR_IMAGE:latest"
+  -t "$GHCR_IMAGE:prod" "$GHCR_IMAGE@$digest"
+verify_same_digest "$digest" "$GHCR_IMAGE:$to_tag" "$GHCR_IMAGE:prod"
 publish_runtime_pointer prod "$pointer"
 
 trigger=${PROMOTION_TRIGGER:-${GITHUB_ACTOR:-manual}}

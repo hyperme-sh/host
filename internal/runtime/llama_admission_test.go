@@ -110,6 +110,25 @@ type llamaProofTransport func(*http.Request) (*http.Response, error)
 
 func (f llamaProofTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
+func TestLlamaLatestIsOnlyForRegistryDiscovery(t *testing.T) {
+	for _, ref := range []string{
+		llamaRepository + ":latest",
+		"fixture.azurecr.io/llama-runtime:latest",
+	} {
+		t.Run(ref, func(t *testing.T) {
+			run := func(context.Context, ...string) ([]byte, error) {
+				t.Fatal("latest must be rejected before creating a workload")
+				return nil, nil
+			}
+			verify := NewLlamaImageVerifier("", nil, "")
+			if _, err := llamaWorkloadRunner(ref, run, verify)(context.Background(), "run", "-d", ref); err == nil ||
+				!strings.Contains(err.Error(), "select a version tag") {
+				t.Fatalf("expected latest discovery error, got %v", err)
+			}
+		})
+	}
+}
+
 func TestCurrentLlamaProofUsesOnlyTheDirectChannelPointer(t *testing.T) {
 	source := strings.Repeat("b", 40)
 	payload := []byte(`{"channel":"prod","source_sha":"` + source + `","asset_id":20,"run_number":10}` + "\n")
