@@ -222,7 +222,7 @@ class CurrentProdRelease(unittest.TestCase):
 
 
 class PublishChannelContract(unittest.TestCase):
-    def test_semver_publication_precedes_installed_host_proof(self):
+    def test_semver_publication_is_bound_before_generating_the_host_proof(self):
         packaging = Path(__file__).resolve().parent
         script = (packaging / "publish-test.sh").read_text()
         workflow = (packaging.parents[1] / ".github/workflows/llama-runtime.yml").read_text()
@@ -285,12 +285,14 @@ class PublishChannelContract(unittest.TestCase):
         self.assertNotIn("workflow_dispatch:", trigger)
         self.assertNotIn("tags:", trigger)
         self.assertIn("queue: max", trigger)
-        self.assertIn("needs: [tag, test-publish]", jobs)
+        self.assertIn("needs: [tag, test-publish, installed-host-proof]", jobs)
         self.assertIn("needs: [tag, test-mirror]", jobs)
         self.assertIn("if: needs.test-mirror.outputs.advanced == 'true'", jobs)
         self.assertIn("event_type=service-tag-published", jobs)
         mirror = (Path(__file__).with_name("mirror-test-image.sh")).read_text()
         self.assertLess(mirror.index('ensure_version "$target_ref:$version"'), mirror.index('copy "$target_ref:latest"'))
+        self.assertLess(mirror.index('TEST_PROOF_READY'), mirror.index('copy "$target_ref:test"'))
+        self.assertLess(mirror.index('copy "$target_ref:test"'), mirror.index('copy "$source_ref:latest"'))
         self.assertLess(mirror.index('copy "$source_ref:latest"'), mirror.index('advanced=true'))
 
 

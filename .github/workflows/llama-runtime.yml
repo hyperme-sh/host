@@ -35,7 +35,6 @@ jobs:
       packages: write
     outputs:
       digest: ${{ steps.publish.outputs.digest }}
-      fresh: ${{ steps.publish.outputs.fresh }}
       llama_cpp_ref: ${{ steps.publish.outputs.llama_cpp_ref }}
       llama_cpp_commit: ${{ steps.publish.outputs.llama_cpp_commit }}
       cuda_base_image: ${{ steps.publish.outputs.cuda_base_image }}
@@ -65,7 +64,7 @@ jobs:
 
   test-mirror:
     name: mirror ACR TEST
-    needs: [tag, test-publish]
+    needs: [tag, test-publish, installed-host-proof]
     outputs:
       advanced: ${{ steps.mirror.outputs.advanced }}
     runs-on: ubuntu-24.04
@@ -114,6 +113,7 @@ jobs:
           ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
           VERSION_TAG: ${{ needs.tag.outputs.version }}
           IMAGE_DIGEST: ${{ needs.test-publish.outputs.digest }}
+          TEST_PROOF_READY: ${{ needs.installed-host-proof.outputs.advanced }}
         run: |
           set -euo pipefail
           token=$(az acr login --name "$ACR_NAME" --expose-token --output tsv --query accessToken)
@@ -140,9 +140,10 @@ jobs:
             -f "client_payload[repo]=$GITHUB_REPOSITORY" \
             -f "client_payload[tag]=$VERSION_TAG"
   installed-host-proof:
-    # Already-installed agents require the signed image proof and TEST alias.
-    # The registry mirror and Infra notification do not consume this job.
+    # Generate the proof for this build in the same publication run.
     needs: [tag, test-publish]
+    outputs:
+      advanced: ${{ steps.advance.outputs.published }}
     runs-on: ubuntu-24.04
     permissions:
       attestations: write

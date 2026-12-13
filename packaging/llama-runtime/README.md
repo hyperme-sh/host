@@ -9,8 +9,9 @@ publishes the immutable image for Linux ARM64 and verifies that the version
 tag and `latest` resolve to the same bytes in GHCR and ACR. Infra receives
 the version notification after registry verification.
 
-The same run independently publishes the signed image evidence required by
-installed agents, including the compatibility `:test` tag and checkpoint.
+The same run publishes the signed image proof and checkpoint required by
+installed agents before advancing `latest`. GHCR and ACR retain the signed
+`:test` compatibility tag.
 
 ## Production (`promote.sh`)
 

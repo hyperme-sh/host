@@ -53,20 +53,10 @@ verify_source() {
 }
 
 report() {
-  printf 'digest=%s\nfresh=%s\n' "$1" "$2" >> "$GITHUB_OUTPUT"
+  printf 'digest=%s\n' "$1" >> "$GITHUB_OUTPUT"
   printf 'llama_cpp_ref=%s\nllama_cpp_commit=%s\ncuda_base_image=%s\ncuda_base_digest=%s\n' \
     "$llama_cpp_ref" "$llama_cpp_commit" "$cuda_base_image" "$cuda_base_digest" >> "$GITHUB_OUTPUT"
 }
-
-if digest=$(docker buildx imagetools inspect "$version_ref" --format '{{.Manifest.Digest}}' 2>"$metadata_dir/lookup.err"); then
-  verify_source "$digest"
-  report "$digest" false
-  exit 0
-fi
-case "$(<"$metadata_dir/lookup.err")" in
-  "ERROR: $version_ref: not found"|"$version_ref: not found"|"no such manifest: $version_ref"|"manifest unknown") ;;
-  *) cat "$metadata_dir/lookup.err" >&2; exit 1 ;;
-esac
 
 docker buildx build --platform "$platform" \
   -f "$dockerfile" \
@@ -83,7 +73,18 @@ if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
   exit 1
 fi
 
-docker buildx imagetools create --prefer-index=false --tag "$version_ref" "$GHCR_IMAGE@$digest"
+if published=$(docker buildx imagetools inspect "$version_ref" --format '{{.Manifest.Digest}}' 2>"$metadata_dir/lookup.err"); then
+  if [[ "$published" != "$digest" ]]; then
+    echo "$version_ref already identifies different bytes" >&2
+    exit 1
+  fi
+else
+  case "$(<"$metadata_dir/lookup.err")" in
+  "ERROR: $version_ref: not found"|"$version_ref: not found"|"no such manifest: $version_ref"|"manifest unknown") ;;
+  *) cat "$metadata_dir/lookup.err" >&2; exit 1 ;;
+  esac
+  docker buildx imagetools create --prefer-index=false --tag "$version_ref" "$GHCR_IMAGE@$digest"
+fi
 verify_same_digest "$digest" "$version_ref"
 verify_source "$digest"
-report "$digest" true
+report "$digest"

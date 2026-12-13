@@ -39,6 +39,10 @@ ensure_version() {
 
 [[ "$(digest_of "$source_ref:$version")" == "$digest" ]]
 ensure_version "$target_ref:$version"
+if [[ "${TEST_PROOF_READY:-false}" != true ]]; then
+  echo "Verified $version. The signed proof did not advance the TEST channel." >> "$GITHUB_STEP_SUMMARY"
+  exit 0
+fi
 # An older workflow rerun must not make TEST move backwards.
 if [[ "${GITHUB_RUN_ATTEMPT:-1}" != 1 ]]; then
   current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
@@ -47,6 +51,8 @@ if [[ "${GITHUB_RUN_ATTEMPT:-1}" != 1 ]]; then
     exit 0
   fi
 fi
+[[ "$(digest_of "$source_ref:test")" == "$digest" ]]
+copy "$target_ref:test"
 copy "$target_ref:latest"
 copy "$source_ref:latest"
 [[ "$(digest_of "$target_ref:$version")" == "$digest" ]]
