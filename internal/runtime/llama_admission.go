@@ -57,6 +57,9 @@ func NewLlamaImageVerifier(keyPath string, fingerprints []string, stateDir strin
 		if !ok || !fullSourceRevision.MatchString(source) || !containerImageID.MatchString(imageID) {
 			return errors.New("invalid llama runtime identity")
 		}
+		if tag == "latest" {
+			return errors.New("llama runtime latest is a TEST discovery alias; select a version tag")
+		}
 		key, err := os.ReadFile(keyPath)
 		if err != nil || len(fingerprints) == 0 {
 			return errors.New("llama runtime signing trust is unavailable")
@@ -241,7 +244,7 @@ func llamaChannelTag(ref string) (string, bool) {
 
 func llamaMovingProof(tag string) (channel, asset string) {
 	switch tag {
-	case "test", "latest":
+	case "test":
 		return "test", llamaManifestAsset
 	case "prod":
 		return "prod", llamaProdManifestAsset
@@ -311,12 +314,16 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 // llamaWorkloadRunner creates the tagged container without executing it, then
 // verifies the exact image Docker selected before starting that container by ID.
 func llamaWorkloadRunner(ref string, run DockerRunner, verify WorkloadImageVerifier) DockerRunner {
-	if _, ok := llamaChannelTag(ref); !ok {
+	tag, ok := llamaChannelTag(ref)
+	if !ok {
 		return run
 	}
 	return func(ctx context.Context, args ...string) ([]byte, error) {
 		if len(args) == 0 || args[0] != "run" {
 			return run(ctx, args...)
+		}
+		if tag == "latest" {
+			return nil, errors.New("llama runtime latest is a TEST discovery alias; select a version tag")
 		}
 		if verify == nil {
 			return nil, errors.New("llama runtime verifier unavailable")
