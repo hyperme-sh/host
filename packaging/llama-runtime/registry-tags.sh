@@ -9,8 +9,44 @@ manifest_missing() {
   local ref=$1 error
   [[ -n "${REGISTRY_LOOKUP_ERR:-}" && -f "$REGISTRY_LOOKUP_ERR" ]] || return 1
   error=$(<"$REGISTRY_LOOKUP_ERR")
-  [[ "$error" == "ERROR: $ref: not found" || "$error" == "$ref: not found" ||
-     "$error" == "no such manifest: $ref" || "$error" == "manifest unknown" ]]
+  case "$error" in
+    "ERROR: $ref: not found"|"$ref: not found"|"no such manifest: $ref"|"manifest unknown")
+      return 0
+      ;;
+  esac
+  [[ "$error" == *"MANIFEST_UNKNOWN"* || "$error" == *"manifest unknown"* ||
+     "$error" == *"404"* ]] && return 0
+  return 1
+}
+
+origin_main_revision() {
+  git ls-remote --exit-code origin refs/heads/main 2>/dev/null | awk '{print $1}'
+}
+
+# Exit 0 without moving TEST when this build is no longer the live main tip.
+retain_test_without_publication_unless_main_tip() {
+  local revision=$1 current
+  current=$(origin_main_revision) || return 1
+  if [[ -z "$current" || "$current" != "$revision" ]]; then
+    echo "llama-runtime: $revision is not the current main tip; retained without moving TEST"
+    exit 0
+  fi
+}
+
+# Reuse an existing immutable sha-<revision> tag when present; fail closed on lookup errors.
+reuse_existing_immutable_digest() {
+  local image=$1 revision=$2
+  local immutable observed
+  immutable="$image:$(immutable_revision_tag "$revision")"
+  if observed=$(remote_manifest_digest "$immutable" 2>"$REGISTRY_LOOKUP_ERR"); then
+    printf '%s\n' "$observed"
+    return 0
+  fi
+  if manifest_missing "$immutable"; then
+    return 1
+  fi
+  cat "$REGISTRY_LOOKUP_ERR" >&2
+  return 2
 }
 
 remote_manifest_digest() {

@@ -36,36 +36,39 @@ manifest_missing() {
   local ref=$1 error
   [[ -f "$lookup_err" ]] || return 1
   error=$(<"$lookup_err")
-  [[ "$error" == "ERROR: $ref: not found" || "$error" == "$ref: not found" ||
-     "$error" == "no such manifest: $ref" || "$error" == "manifest unknown" ]]
-}
-
-registry_image_matches() {
-  local ref=$1 expected_id=$2
-  if manifest_digest "$ref" 2>"$lookup_err" >/dev/null; then
-    docker pull "$ref" >/dev/null
-    [[ "$(docker image inspect "$ref" --format '{{.Id}}')" == "$expected_id" ]]
-  elif manifest_missing "$ref"; then
-    return 1
-  else
-    cat "$lookup_err" >&2
-    return 1
-  fi
+  case "$error" in
+    "ERROR: $ref: not found"|"$ref: not found"|"no such manifest: $ref"|"manifest unknown")
+      return 0
+      ;;
+  esac
+  [[ "$error" == *"MANIFEST_UNKNOWN"* || "$error" == *"manifest unknown"* ||
+     "$error" == *"404"* ]] && return 0
+  return 1
 }
 
 sdk_immutable_reuse=false
-if registry_image_matches "$immutable" "$qualified_id"; then
+if manifest_digest "$immutable" 2>"$lookup_err" >/dev/null; then
+  docker pull "$immutable" >/dev/null
+  if [[ "$(docker image inspect "$immutable" --format '{{.Id}}')" != "$qualified_id" ]]; then
+    echo "Refusing to overwrite $immutable with a different image" >&2
+    exit 1
+  fi
   sdk_immutable_reuse=true
-elif manifest_digest "$immutable" 2>"$lookup_err" >/dev/null; then
-  echo "Refusing to overwrite $immutable with a different image" >&2
+elif ! manifest_missing "$immutable"; then
+  cat "$lookup_err" >&2
   exit 1
 fi
 
 contract_immutable_reuse=false
-if registry_image_matches "$contract_immutable" "$contract_id"; then
+if manifest_digest "$contract_immutable" 2>"$lookup_err" >/dev/null; then
+  docker pull "$contract_immutable" >/dev/null
+  if [[ "$(docker image inspect "$contract_immutable" --format '{{.Id}}')" != "$contract_id" ]]; then
+    echo "Refusing to overwrite $contract_immutable with a different image" >&2
+    exit 1
+  fi
   contract_immutable_reuse=true
-elif manifest_digest "$contract_immutable" 2>"$lookup_err" >/dev/null; then
-  echo "Refusing to overwrite $contract_immutable with a different image" >&2
+elif ! manifest_missing "$contract_immutable"; then
+  cat "$lookup_err" >&2
   exit 1
 fi
 

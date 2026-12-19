@@ -21,13 +21,14 @@ GHCR_IMAGE=$(ghcr_image)
 immutable_ref="$GHCR_IMAGE:$(immutable_revision_tag "$SOURCE_SHA")"
 verify_same_digest "$digest" "$immutable_ref"
 
+skip_if_superseded "$root" "$SOURCE_SHA"
+retain_test_without_publication_unless_main_tip "$SOURCE_SHA"
+
 pointer=$(mktemp)
 trap 'rm -f -- "$pointer"' EXIT
 bash "$root/packaging/llama-runtime/sign-image.sh" test "$version_tag" "$SOURCE_SHA" "$digest" "$pointer"
-skip_if_superseded "$root" "$SOURCE_SHA"
 check_runtime_pointer test "$pointer" >/dev/null
 publish_runtime_pointer test "$pointer"
-skip_if_superseded "$root" "$SOURCE_SHA"
 REGISTRY_LOOKUP_ERR="${DOCKER_CONFIG:-$HOME/.docker}/advance-latest.err"
 advance_main_latest "$GHCR_IMAGE" "$digest" "$SOURCE_SHA"
 echo 'published=true' >> "${GITHUB_OUTPUT:?}"

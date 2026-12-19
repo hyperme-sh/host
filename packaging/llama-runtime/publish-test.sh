@@ -64,6 +64,19 @@ if [[ -n "${RECOVERED_DIGEST:-}" ]]; then
   exit 0
 fi
 
+case "${GITHUB_REF:?}" in
+  refs/tags/v*)
+    version_tag=$(version_for_ref "$root" "$GITHUB_REF")
+    version_ref="$GHCR_IMAGE:$version_tag"
+    if existing_digest=$(reuse_existing_immutable_digest "$GHCR_IMAGE" "$SOURCE_SHA"); then
+      ensure_version_image "$version_ref" "$GHCR_IMAGE@$existing_digest" "$existing_digest"
+      verify_source "$existing_digest"
+      report "$existing_digest"
+      exit 0
+    fi
+    ;;
+esac
+
 docker buildx build --platform "$platform" \
   -f "$dockerfile" \
   --build-arg "LLAMA_CPP_COMMIT=${llama_cpp_commit}" \
@@ -83,9 +96,8 @@ case "${GITHUB_REF:?}" in
   refs/tags/v*)
     version_tag=$(version_for_ref "$root" "$GITHUB_REF")
     version_ref="$GHCR_IMAGE:$version_tag"
+    publish_main_immutable "$GHCR_IMAGE" "$digest" "$SOURCE_SHA"
     ensure_version_image "$version_ref" "$GHCR_IMAGE@$digest" "$digest"
-    immutable_ref="$GHCR_IMAGE:$(immutable_revision_tag "$SOURCE_SHA")"
-    ensure_version_image "$immutable_ref" "$GHCR_IMAGE@$digest" "$digest"
     ;;
   refs/heads/main)
     publish_main_immutable "$GHCR_IMAGE" "$digest" "$SOURCE_SHA"
