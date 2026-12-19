@@ -69,6 +69,7 @@ jobs:
       - name: Publish the GHCR runtime image
         id: publish
         env:
+          GH_TOKEN: ${{ github.token }}
           RECOVERED_DIGEST: ${{ steps.recover.outputs.digest }}
         run: bash packaging/llama-runtime/publish-test.sh
 

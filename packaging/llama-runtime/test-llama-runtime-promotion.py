@@ -329,6 +329,9 @@ class PublishChannelContract(unittest.TestCase):
             tags_case.index('ensure_version_image "$version_ref"'),
         )
         self.assertIn('verify_source "$digest"', script)
+        test_publish = workflow.split("  test-publish:", 1)[1].split("\n  evidence:", 1)[0]
+        self.assertIn("publish-test.sh", test_publish)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", test_publish)
         registry, proof = workflow.split("  installed-host-proof:", 1)
         self.assertNotIn("record-test.sh", registry)
         self.assertIn("startsWith(github.ref, 'refs/tags/v')", proof.split("  test-mirror:", 1)[0])
