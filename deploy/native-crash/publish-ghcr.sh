@@ -40,7 +40,7 @@ manifest_missing() {
 }
 
 immutable_reuse=false
-if observed=$(manifest_digest "$immutable" 2>"$lookup_err"); then
+if manifest_digest "$immutable" 2>"$lookup_err" >/dev/null; then
   docker pull "$immutable" >/dev/null
   if [[ "$(docker image inspect "$immutable" --format '{{.Id}}')" != "$qualified_id" ]]; then
     echo "Refusing to overwrite $immutable with a different image" >&2

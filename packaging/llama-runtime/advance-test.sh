@@ -18,7 +18,6 @@ fi
 
 version_tag=$(version_for_ref "$root" "$GITHUB_REF")
 GHCR_IMAGE=$(ghcr_image)
-record=$(test_record_tag)
 immutable_ref="$GHCR_IMAGE:$(immutable_revision_tag "$SOURCE_SHA")"
 verify_same_digest "$digest" "$immutable_ref"
 
