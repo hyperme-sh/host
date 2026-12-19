@@ -358,6 +358,16 @@ class PublishChannelContract(unittest.TestCase):
             self.assertIn(f"oci://ghcr.io/hyperme-sh/llama-runtime@{digest}", call)
             self.assertIn(f"--source-digest {source}", call)
 
+    def test_superseded_main_build_still_signs_before_skipping_moving_channel(self):
+        advance = (Path(__file__).resolve().parent / "advance-test.sh").read_text()
+        sign = advance.index("sign-image.sh")
+        skip = advance.index("skip_if_superseded")
+        retain = advance.index("retain_test_without_publication_unless_main_tip")
+        pointer = advance.index("publish_runtime_pointer")
+        self.assertLess(sign, skip)
+        self.assertLess(sign, retain)
+        self.assertLess(retain, pointer)
+
     def test_moving_tags_require_current_inputs_and_the_signed_image_identity(self):
         packaging = Path(__file__).resolve().parent
         layout = (packaging / "layout.sh").read_text()
@@ -366,13 +376,18 @@ class PublishChannelContract(unittest.TestCase):
         workflow = (packaging.parents[1] / ".github/workflows/llama-runtime.yml").read_text()
         immutable_check = advance.index('immutable_revision_tag "$SOURCE_SHA"')
         sign_step = advance.index('sign-image.sh" test "$version_tag"')
+        skip_superseded = advance.index("\nskip_if_superseded")
         main_tip = advance.index("retain_test_without_publication_unless_main_tip")
         pointer_publish = advance.index('publish_runtime_pointer test "$pointer"')
-        self.assertLess(immutable_check, advance.index("\nskip_if_superseded"))
-        self.assertLess(advance.index("\nskip_if_superseded"), main_tip)
-        self.assertLess(main_tip, sign_step)
-        self.assertLess(sign_step, pointer_publish)
-        self.assertNotIn("published=true", advance.split("publish_runtime_pointer", 1)[0])
+        latest = advance.index("advance_main_latest")
+        self.assertLess(immutable_check, sign_step)
+        self.assertLess(sign_step, skip_superseded)
+        self.assertLess(skip_superseded, main_tip)
+        self.assertLess(main_tip, pointer_publish)
+        self.assertLess(pointer_publish, latest)
+        before_moving = advance.split("publish_runtime_pointer", 1)[0]
+        self.assertNotIn("published=true", before_moving)
+        self.assertNotIn("advance_main_latest", before_moving)
         self.assertIn('repos/$repo/contents/runtime-channels/$channel.json', layout)
         self.assertIn('diff --quiet "$source_sha" "$main" -- "${runtime_paths[@]}"', layout)
         self.assertLess(immutable_check, advance.index('sign-image.sh" test "$version_tag"'))
