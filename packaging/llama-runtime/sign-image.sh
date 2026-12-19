@@ -20,8 +20,8 @@ if [[ "${GITHUB_REF:?}" != refs/heads/main ||
   exit 1
 fi
 case "$channel" in
-  test) asset=llama-runtime-image.json ;;
-  prod) asset=llama-runtime-prod-image.json ;;
+  test) asset=llama-runtime-image.json; registry_channel=latest ;;
+  prod) asset=llama-runtime-prod-image.json; registry_channel="$version_tag" ;;
   *) echo "llama-runtime: invalid signing channel" >&2; exit 1 ;;
 esac
 GHCR_IMAGE=$(ghcr_image)
@@ -51,7 +51,7 @@ unset GNUPGHOME GITHUB_ENV
 load_signing_material "${HYPERMESH_RELEASE_KV_NAME:?}" "${HYPERMESH_RELEASE_GPG_KEY_SECRET:?}" \
   "${HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET:?}"
 
-jq -n --arg channel "ghcr.io/hyperme-sh/llama-runtime:$channel" --arg version "$version_tag" \
+jq -n --arg channel "ghcr.io/hyperme-sh/llama-runtime:$registry_channel" --arg version "$version_tag" \
   --arg source "$SOURCE_SHA" --arg image "$image_id" \
   '{schema:1,channel:$channel,version:$version,source_sha:$source,image_id:$image}' > "$proof_dir/$asset"
 

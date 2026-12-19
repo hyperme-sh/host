@@ -1,0 +1,112 @@
+# shellcheck shell=bash
+# Shared GHCR tag publication helpers. Sourced after layout.sh.
+
+immutable_revision_tag() {
+  printf 'sha-%s\n' "${1:?}"
+}
+
+manifest_missing() {
+  local ref=$1 error
+  [[ -n "${REGISTRY_LOOKUP_ERR:-}" && -f "$REGISTRY_LOOKUP_ERR" ]] || return 1
+  error=$(<"$REGISTRY_LOOKUP_ERR")
+  [[ "$error" == "ERROR: $ref: not found" || "$error" == "$ref: not found" ||
+     "$error" == "no such manifest: $ref" || "$error" == "manifest unknown" ]]
+}
+
+remote_manifest_digest() {
+  docker buildx imagetools inspect "$1" --format '{{printf "%s" .Manifest.Digest}}'
+}
+
+remote_config_digest() {
+  local ref=$1
+  python3 - "$ref" <<'PY'
+import json, subprocess, sys
+ref = sys.argv[1]
+raw = subprocess.check_output(
+    ["docker", "buildx", "imagetools", "inspect", "--raw", ref],
+    text=True,
+)
+obj = json.loads(raw)
+if isinstance(obj.get("manifests"), list):
+    arm = [
+        m for m in obj["manifests"]
+        if m.get("platform", {}).get("os") == "linux"
+        and m.get("platform", {}).get("architecture") == "arm64"
+    ]
+    if len(arm) != 1:
+        raise SystemExit("llama-runtime: expected one linux/arm64 manifest")
+    ref = f"{ref.rsplit('@', 1)[0]}@{arm[0]['digest']}"
+    raw = subprocess.check_output(
+        ["docker", "buildx", "imagetools", "inspect", "--raw", ref],
+        text=True,
+    )
+    obj = json.loads(raw)
+digest = obj.get("config", {}).get("digest")
+if not isinstance(digest, str) or not digest.startswith("sha256:"):
+    raise SystemExit("llama-runtime: remote image config digest is missing")
+print(digest)
+PY
+}
+
+# Bind immutable sha-<revision> and optional :latest after preflight. Requires digest ref @sha256:…
+publish_main_immutable_and_latest() {
+  local image=$1 digest=$2 revision=$3
+  local immutable latest
+  immutable="$image:$(immutable_revision_tag "$revision")"
+  latest="$image:latest"
+
+  if observed=$(remote_manifest_digest "$immutable" 2>"$REGISTRY_LOOKUP_ERR"); then
+    if [[ "$observed" != "$digest" ]]; then
+      echo "llama-runtime: $immutable already references different bytes" >&2
+      return 1
+    fi
+  elif manifest_missing "$immutable"; then
+    docker buildx imagetools create --prefer-index=false -t "$immutable" "$image@$digest"
+    verify_same_digest "$digest" "$immutable"
+  else
+    cat "$REGISTRY_LOOKUP_ERR" >&2
+    return 1
+  fi
+
+  current_main=$(git ls-remote --exit-code origin refs/heads/main 2>/dev/null | awk '{print $1}')
+  if [[ -z "$current_main" || "$current_main" != "$revision" ]]; then
+    return 0
+  fi
+
+  if observed=$(remote_manifest_digest "$latest" 2>"$REGISTRY_LOOKUP_ERR"); then
+    if [[ "$observed" == "$digest" ]]; then
+      return 0
+    fi
+  elif ! manifest_missing "$latest"; then
+    cat "$REGISTRY_LOOKUP_ERR" >&2
+    return 1
+  fi
+  docker buildx imagetools create --prefer-index=false -t "$latest" "$image@$digest"
+  verify_same_digest "$digest" "$latest"
+}
+
+# Locate a registry tag that matches digest. Fails on explicit drift for required refs.
+resolve_registry_ref_for_digest() {
+  local digest=$1
+  shift
+  local ref observed
+  for ref in "$@"; do
+    if observed=$(remote_manifest_digest "$ref" 2>"$REGISTRY_LOOKUP_ERR"); then
+      if [[ "$observed" == "$digest" ]]; then
+        printf '%s\n' "$ref"
+        return 0
+      fi
+      case "$ref" in
+        *:sha-*|*:v[0-9]*.[0-9]*.[0-9]*)
+          echo "llama-runtime: $ref references different bytes" >&2
+          return 1
+          ;;
+      esac
+    elif ! manifest_missing "$ref"; then
+      cat "$REGISTRY_LOOKUP_ERR" >&2
+      return 1
+    fi
+  done
+  echo "llama-runtime: no registry tag matches digest $digest" >&2
+  return 1
+}

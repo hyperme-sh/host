@@ -1,8 +1,10 @@
 name: Llama runtime
-run-name: Llama runtime TEST
+run-name: Llama runtime publish
 on:
   push:
     branches: [main]
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+"
 permissions:
   contents: read
 concurrency:
@@ -10,24 +12,23 @@ concurrency:
   cancel-in-progress: false
   queue: max
 jobs:
-  tag:
+  version:
     if: github.repository == 'hyperme-sh/host'
     runs-on: ubuntu-24.04
-    permissions:
-      contents: write
     outputs:
-      version: ${{ steps.tag.outputs.version }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
-      - id: tag
+      - id: version
         run: |
           set -euo pipefail
-          version=$(python3 packaging/llama-runtime/allocate-test-tag.py)
-          printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
+          # shellcheck source=packaging/llama-runtime/layout.sh
+          source packaging/llama-runtime/layout.sh
+          printf 'version=%s\n' "$(version_for_ref "$PWD" "$GITHUB_REF")" >> "$GITHUB_OUTPUT"
   test-publish:
-    needs: tag
+    needs: version
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 180
     permissions:
@@ -51,7 +52,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GHCR_IMAGE: ghcr.io/hyperme-sh/llama-runtime
-          VERSION_TAG: ${{ needs.tag.outputs.version }}
           PUBLICATION_JOB_NAME: Published Host Llama runtime
         run: bash packaging/llama-runtime/recover-version-image.sh
       - name: Set up Docker Buildx
@@ -66,11 +66,10 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish the GHCR semver image
+      - name: Publish the GHCR runtime image
         id: publish
         env:
           RECOVERED_DIGEST: ${{ steps.recover.outputs.digest }}
-          VERSION_TAG: ${{ needs.tag.outputs.version }}
         run: bash packaging/llama-runtime/publish-test.sh
 
   evidence:
@@ -84,8 +83,8 @@ jobs:
         run: '[[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]'
   test-mirror:
     name: mirror ACR TEST
-    needs: [tag, test-publish, evidence, installed-host-proof]
-    if: ${{ !cancelled() && needs.evidence.result == 'success' }}
+    needs: [version, test-publish, evidence, installed-host-proof]
+    if: ${{ github.ref == 'refs/heads/main' && !cancelled() && needs.evidence.result == 'success' }}
     outputs:
       advanced: ${{ steps.mirror.outputs.advanced }}
     runs-on: ubuntu-24.04
@@ -126,13 +125,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Mirror the semver image and advance latest
+      - name: Mirror the runtime image and advance latest
         id: mirror
         env:
           GH_TOKEN: ${{ github.token }}
           ACR_NAME: ${{ vars.ACR_NAME }}
           ACR_LOGIN_SERVER: ${{ vars.ACR_LOGIN_SERVER }}
-          VERSION_TAG: ${{ needs.tag.outputs.version }}
+          VERSION_TAG: ${{ needs.version.outputs.version }}
           IMAGE_DIGEST: ${{ needs.test-publish.outputs.digest }}
           TEST_PROOF_READY: ${{ needs.installed-host-proof.outputs.advanced }}
         run: |
@@ -145,14 +144,14 @@ jobs:
           export DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}
           bash packaging/llama-runtime/mirror-test-image.sh
   dispatch:
-    needs: [tag, test-mirror]
-    if: needs.test-mirror.outputs.advanced == 'true'
+    needs: [version, test-mirror]
+    if: github.ref == 'refs/heads/main' && needs.test-mirror.outputs.advanced == 'true'
     runs-on: ubuntu-24.04
     steps:
-      - name: Notify Infra of the TEST publication
+      - name: Notify Infra of the publication
         env:
           GH_TOKEN: ${{ secrets.INFRA_TEST_DISPATCH_TOKEN }}
-          VERSION_TAG: ${{ needs.tag.outputs.version }}
+          VERSION_TAG: ${{ needs.version.outputs.version }}
         run: |
           set -euo pipefail
           : "${GH_TOKEN:?Configure the Infra TEST repository dispatch credential}"
@@ -161,8 +160,8 @@ jobs:
             -f "client_payload[repo]=$GITHUB_REPOSITORY" \
             -f "client_payload[tag]=$VERSION_TAG"
   installed-host-proof:
-    # Generate the proof for this build in the same publication run.
-    needs: [tag, test-publish]
+    if: github.ref == 'refs/heads/main'
+    needs: [version, test-publish]
     outputs:
       advanced: ${{ steps.advance.outputs.published }}
     runs-on: ubuntu-24.04
@@ -201,7 +200,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           IMAGE_DIGEST: ${{ needs.test-publish.outputs.digest }}
-          VERSION_TAG: ${{ needs.tag.outputs.version }}
           LLAMA_CPP_REF: ${{ needs.test-publish.outputs.llama_cpp_ref }}
           LLAMA_CPP_COMMIT: ${{ needs.test-publish.outputs.llama_cpp_commit }}
           CUDA_BASE_IMAGE: ${{ needs.test-publish.outputs.cuda_base_image }}
@@ -224,7 +222,6 @@ jobs:
         env:
           IMAGE_DIGEST: ${{ needs.test-publish.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
-          VERSION_TAG: ${{ needs.tag.outputs.version }}
           HYPERMESH_RELEASE_KV_NAME: ${{ vars.HYPERMESH_RELEASE_KV_NAME || 'kv-fyber-hmhost' }}
           HYPERMESH_RELEASE_GPG_KEY_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_KEY_SECRET || 'hypermesh-host-release-gpg-private-key' }}
           HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET || 'hypermesh-host-release-gpg-passphrase' }}

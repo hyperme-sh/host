@@ -6,12 +6,11 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 # shellcheck source=packaging/llama-runtime/layout.sh
 source "$root/packaging/llama-runtime/layout.sh"
+# shellcheck source=packaging/llama-runtime/registry-tags.sh
+source "$root/packaging/llama-runtime/registry-tags.sh"
 
-VERSION_TAG=${VERSION_TAG:?}
 GHCR_IMAGE=$(ghcr_image)
 SOURCE_SHA=${GITHUB_SHA:?}
-version_ref="$GHCR_IMAGE:$VERSION_TAG"
-[[ "$VERSION_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
 [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
 
 dockerfile="$root/deploy/agx/workload/Dockerfile"
@@ -42,6 +41,7 @@ echo "llama-runtime: llama.cpp ${llama_cpp_ref} at ${llama_cpp_commit} (verified
 echo "llama-runtime: cuda base ${cuda_base_image} (provenance digest ${cuda_base_digest})"
 
 metadata_dir=$(mktemp -d)
+REGISTRY_LOOKUP_ERR="$metadata_dir/lookup.err"
 trap 'rm -rf -- "$metadata_dir"' EXIT
 metadata_file="$metadata_dir/build.json"
 
@@ -79,18 +79,24 @@ if [[ ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]; then
   exit 1
 fi
 
-if published=$(docker buildx imagetools inspect "$version_ref" --format '{{.Manifest.Digest}}' 2>"$metadata_dir/lookup.err"); then
-  if [[ "$published" != "$digest" ]]; then
-    echo "$version_ref already identifies different bytes" >&2
+case "${GITHUB_REF:?}" in
+  refs/tags/v*)
+    version_tag=$(version_for_ref "$root" "$GITHUB_REF")
+    version_ref="$GHCR_IMAGE:$version_tag"
+    ensure_version_image "$version_ref" "$GHCR_IMAGE@$digest" "$digest"
+    immutable_ref="$GHCR_IMAGE:$(immutable_revision_tag "$SOURCE_SHA")"
+    ensure_version_image "$immutable_ref" "$GHCR_IMAGE@$digest" "$digest"
+    ;;
+  refs/heads/main)
+    publish_main_immutable_and_latest "$GHCR_IMAGE" "$digest" "$SOURCE_SHA"
+    immutable_ref="$GHCR_IMAGE:$(immutable_revision_tag "$SOURCE_SHA")"
+    verify_same_digest "$digest" "$immutable_ref"
+    ;;
+  *)
+    echo "llama-runtime: unsupported publication ref ${GITHUB_REF}" >&2
     exit 1
-  fi
-else
-  case "$(<"$metadata_dir/lookup.err")" in
-  "ERROR: $version_ref: not found"|"$version_ref: not found"|"no such manifest: $version_ref"|"manifest unknown") ;;
-  *) cat "$metadata_dir/lookup.err" >&2; exit 1 ;;
-  esac
-  docker buildx imagetools create --prefer-index=false --tag "$version_ref" "$GHCR_IMAGE@$digest"
-fi
-verify_same_digest "$digest" "$version_ref"
+    ;;
+esac
+
 verify_source "$digest"
 report "$digest"
