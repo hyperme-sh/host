@@ -136,6 +136,47 @@ skip_if_superseded() {
   exit "$status"
 }
 
+assert_version_tag_matches_version_file() {
+  local root=$1 version_tag ref_tag
+  version_tag=${2:-$(version_for_ref "$root" "${GITHUB_REF:?}")}
+  case "${GITHUB_REF:?}" in
+    refs/tags/v*) ref_tag=${GITHUB_REF#refs/tags/} ;;
+    *)
+      echo "llama-runtime: version tag check requires refs/tags/v*" >&2
+      return 1
+      ;;
+  esac
+  if [[ "$version_tag" != "$ref_tag" ]]; then
+    echo "llama-runtime: tag $ref_tag does not match VERSION ($version_tag)" >&2
+    return 1
+  fi
+}
+
+# Require a main TEST admission record before writing semver tags to GHCR.
+require_signed_test_admission() {
+  local root=$1 version_tag=$2 record body recorded_version recorded_source assets name
+  record=$(test_record_tag)
+  assert_version_tag_matches_version_file "$root" "$version_tag"
+  if ! gh release view "$record" >/dev/null 2>&1; then
+    echo "llama-runtime: missing TEST admission release $record" >&2
+    exit 1
+  fi
+  assets=$(gh release view "$record" --json assets --jq '.assets[].name')
+  for name in llama-runtime-image.json llama-runtime-image.json.sig; do
+    if ! grep -Fxq "$name" <<<"$assets"; then
+      echo "llama-runtime: missing signed admission asset $name on $record" >&2
+      exit 1
+    fi
+  done
+  body=$(gh release view "$record" --json body --jq .body)
+  recorded_version=$(sed -n 's/^version: \(.*\)$/\1/p' <<<"$body")
+  recorded_source=$(sed -n 's/^source_sha: \([0-9a-f]\{40\}\)$/\1/p' <<<"$body")
+  if [[ "$recorded_version" != "$version_tag" || "$recorded_source" != "${SOURCE_SHA:?}" ]]; then
+    echo "llama-runtime: TEST admission does not match $version_tag at $SOURCE_SHA" >&2
+    exit 1
+  fi
+}
+
 verify_test_attestation() {
   local digest=$1 ref=$2 source_sha=$3 repo=${GITHUB_REPOSITORY:-hyperme-sh/host}
   local -a verify=(gh attestation verify "oci://$GHCR_IMAGE@$digest"

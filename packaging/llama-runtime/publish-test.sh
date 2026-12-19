@@ -59,6 +59,13 @@ report() {
 }
 
 if [[ -n "${RECOVERED_DIGEST:-}" ]]; then
+  case "${GITHUB_REF:?}" in
+    refs/tags/v*)
+      version_tag=$(version_for_ref "$root" "$GITHUB_REF")
+      require_signed_test_admission "$root" "$version_tag"
+      verify_test_attestation "$RECOVERED_DIGEST" refs/heads/main "$SOURCE_SHA"
+      ;;
+  esac
   verify_source "$RECOVERED_DIGEST"
   report "$RECOVERED_DIGEST"
   exit 0
@@ -67,8 +74,10 @@ fi
 case "${GITHUB_REF:?}" in
   refs/tags/v*)
     version_tag=$(version_for_ref "$root" "$GITHUB_REF")
+    require_signed_test_admission "$root" "$version_tag"
     version_ref="$GHCR_IMAGE:$version_tag"
     if existing_digest=$(reuse_existing_immutable_digest "$GHCR_IMAGE" "$SOURCE_SHA"); then
+      verify_test_attestation "$existing_digest" refs/heads/main "$SOURCE_SHA"
       ensure_version_image "$version_ref" "$GHCR_IMAGE@$existing_digest" "$existing_digest"
       verify_source "$existing_digest"
       report "$existing_digest"
@@ -96,6 +105,7 @@ case "${GITHUB_REF:?}" in
   refs/tags/v*)
     version_tag=$(version_for_ref "$root" "$GITHUB_REF")
     version_ref="$GHCR_IMAGE:$version_tag"
+    verify_test_attestation "$digest" refs/heads/main "$SOURCE_SHA"
     publish_main_immutable "$GHCR_IMAGE" "$digest" "$SOURCE_SHA"
     ensure_version_image "$version_ref" "$GHCR_IMAGE@$digest" "$digest"
     ;;

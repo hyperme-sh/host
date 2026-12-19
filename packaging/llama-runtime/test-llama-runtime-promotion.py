@@ -165,8 +165,11 @@ class PromotionContract(unittest.TestCase):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/llama-runtime.yml").read_text()
         publisher = workflow.split("  installed-host-proof:", 1)[1]
+        self.assertIn("startsWith(github.ref, 'refs/tags/v')", publisher.split("  test-mirror:", 1)[0])
         self.assertIn("attestations: write", publisher)
+        self.assertIn("if: github.ref == 'refs/heads/main'", publisher)
         self.assertIn("subject-digest: ${{ needs.test-publish.outputs.digest }}", publisher)
+        self.assertIn("record-test.sh", publisher)
 
     def test_minor_line_blocks_new_minor(self):
         self.assertFalse(promotion.minor_line_allows("v0.1.9", "v0.2.0"))
@@ -243,11 +246,15 @@ class PublishChannelContract(unittest.TestCase):
         self.assertIn("push-by-digest=true", script)
         self.assertIn("publish_main_immutable", script)
         self.assertNotIn("publish_main_immutable_and_latest", script)
-        self.assertIn("reuse_existing_immutable_digest", script)
+        self.assertIn("require_signed_test_admission", script)
+        self.assertIn("assert_version_tag_matches_version_file", layout := (packaging / "layout.sh").read_text())
+        pre_build_tags = script.split("refs/tags/v*)", 1)[1].split("docker buildx build", 1)[0]
+        self.assertLess(pre_build_tags.index("require_signed_test_admission"), pre_build_tags.index("reuse_existing_immutable_digest"))
         self.assertLess(
             script.index("reuse_existing_immutable_digest"),
             script.index("docker buildx build"),
         )
+        self.assertIn('verify_test_attestation "$digest" refs/heads/main', script)
         advance = (packaging / "advance-test.sh").read_text()
         self.assertIn("advance_main_latest", advance)
         self.assertIn('ensure_version_image "$version_ref"', script)
@@ -260,9 +267,10 @@ class PublishChannelContract(unittest.TestCase):
         self.assertIn('verify_source "$digest"', script)
         registry, proof = workflow.split("  installed-host-proof:", 1)
         self.assertNotIn("record-test.sh", registry)
-        self.assertNotIn("attest-build-provenance@", registry)
+        self.assertIn("startsWith(github.ref, 'refs/tags/v')", proof.split("  test-mirror:", 1)[0])
         self.assertIn("needs: [version, test-publish]", proof)
         self.assertIn("record-test.sh", proof)
+        self.assertIn("if: github.ref == 'refs/heads/main'", proof)
 
 
     def test_version_tag_can_reuse_a_main_attestation_for_the_same_source(self):

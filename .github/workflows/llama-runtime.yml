@@ -160,7 +160,7 @@ jobs:
             -f "client_payload[repo]=$GITHUB_REPOSITORY" \
             -f "client_payload[tag]=$VERSION_TAG"
   installed-host-proof:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
     needs: [version, test-publish]
     outputs:
       advanced: ${{ steps.advance.outputs.published }}
@@ -190,6 +190,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Attest the published TEST image
+        if: github.ref == 'refs/heads/main'
         # actions/attest-build-provenance v4.2.2
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
         with:
