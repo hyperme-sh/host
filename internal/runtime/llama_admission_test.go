@@ -75,15 +75,33 @@ func TestLlamaManifestBindsChannelSourceAndActualImage(t *testing.T) {
 		name, manifest string
 		ok             bool
 	}{
-		{"matching", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"source","image_id":"selected"}`, true},
+		{"matching test latest", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:latest","source_sha":"source","image_id":"selected"}`, true},
 		{"other channel", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:prod","source_sha":"source","image_id":"selected"}`, false},
-		{"other version", `{"schema":1,"version":"v0.1.1","channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"source","image_id":"selected"}`, false},
-		{"other source", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"old","image_id":"selected"}`, false},
-		{"other image", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"source","image_id":"modified"}`, false},
+		{"other version", `{"schema":1,"version":"v0.1.1","channel":"ghcr.io/hyperme-sh/llama-runtime:latest","source_sha":"source","image_id":"selected"}`, false},
+		{"other source", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:latest","source_sha":"old","image_id":"selected"}`, false},
+		{"other image", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:latest","source_sha":"source","image_id":"modified"}`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if err := matchLlamaManifest([]byte(tc.manifest), "test", "v0.1.0", "selected", "source"); (err == nil) != tc.ok {
 				t.Fatalf("unexpected binding result: %v", err)
+			}
+		})
+	}
+	if err := matchLlamaManifest(
+		[]byte(`{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:v0.1.0","source_sha":"source","image_id":"selected"}`),
+		"prod", "v0.1.0", "selected", "source",
+	); err != nil {
+		t.Fatalf("prod manifest binding rejected: %v", err)
+	}
+	for _, tc := range []struct {
+		name, manifest, logical string
+	}{
+		{"legacy test channel", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"source","image_id":"selected"}`, "test"},
+		{"legacy prod channel", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:prod","source_sha":"source","image_id":"selected"}`, "prod"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := matchLlamaManifest([]byte(tc.manifest), tc.logical, "v0.1.0", "selected", "source"); err != nil {
+				t.Fatalf("legacy manifest binding rejected: %v", err)
 			}
 		})
 	}
@@ -110,22 +128,14 @@ type llamaProofTransport func(*http.Request) (*http.Response, error)
 
 func (f llamaProofTransport) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-func TestLlamaLatestIsOnlyForRegistryDiscovery(t *testing.T) {
-	for _, ref := range []string{
-		llamaRepository + ":latest",
-		"fixture.azurecr.io/llama-runtime:latest",
-	} {
-		t.Run(ref, func(t *testing.T) {
-			run := func(context.Context, ...string) ([]byte, error) {
-				t.Fatal("latest must be rejected before creating a workload")
-				return nil, nil
-			}
-			verify := NewLlamaImageVerifier("", nil, "")
-			if _, err := llamaWorkloadRunner(ref, run, verify)(context.Background(), "run", "-d", ref); err == nil ||
-				!strings.Contains(err.Error(), "select a version tag") {
-				t.Fatalf("expected latest discovery error, got %v", err)
-			}
-		})
+func TestLlamaLatestRequiresVerificationBeforeStart(t *testing.T) {
+	ref := llamaRepository + ":latest"
+	run := func(context.Context, ...string) ([]byte, error) {
+		t.Fatal("latest must not start a workload without verification")
+		return nil, nil
+	}
+	if _, err := llamaWorkloadRunner(ref, run, nil)(context.Background(), "run", "-d", ref); err == nil {
+		t.Fatal("accepted a missing verifier for latest")
 	}
 }
 

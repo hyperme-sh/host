@@ -51,14 +51,20 @@ jobs:
           set -euo pipefail
           # shellcheck source=packaging/llama-runtime/layout.sh
           source packaging/llama-runtime/layout.sh
+          # shellcheck source=packaging/llama-runtime/registry-tags.sh
+          source packaging/llama-runtime/registry-tags.sh
           [[ "$IMAGE_VERSION" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
           image_refs "$IMAGE_VERSION"
-          verify_same_digest "$IMAGE_DIGEST" "$GHCR_IMAGE:prod" "$GHCR_IMAGE:$IMAGE_VERSION"
+          REGISTRY_LOOKUP_ERR="${DOCKER_CONFIG:-$HOME/.docker}/mirror-prod.err"
+          if ! resolve_registry_ref_for_digest "$IMAGE_DIGEST" \
+            "$GHCR_IMAGE:$IMAGE_VERSION" "$GHCR_IMAGE:latest" "$GHCR_IMAGE:prod" >/dev/null; then
+            echo "llama-runtime: GHCR has no tag for promoted digest" >&2
+            exit 1
+          fi
+          verify_same_digest "$IMAGE_DIGEST" "$GHCR_IMAGE:$IMAGE_VERSION"
           token=$(az acr login --name "${ACR_NAME:?}" --expose-token --output tsv --query accessToken)
           echo "::add-mask::$token"
           printf '%s\n' "$token" | docker login "$ACR_LOGIN_SERVER" -u 00000000-0000-0000-0000-000000000000 --password-stdin
           ensure_version_image "$ACR_IMAGE:$IMAGE_VERSION" "$GHCR_IMAGE@$IMAGE_DIGEST" "$IMAGE_DIGEST"
-          docker buildx imagetools create --prefer-index=false \
-            -t "$ACR_IMAGE:prod" "$GHCR_IMAGE@$IMAGE_DIGEST"
-          verify_same_digest "$IMAGE_DIGEST" "$ACR_IMAGE:prod" "$ACR_IMAGE:$IMAGE_VERSION"
+          verify_same_digest "$IMAGE_DIGEST" "$ACR_IMAGE:$IMAGE_VERSION"
           echo "mirrored $IMAGE_VERSION to ACR production at $IMAGE_DIGEST"

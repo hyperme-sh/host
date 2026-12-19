@@ -112,7 +112,7 @@ jobs:
           export PATH="$tmp:$PATH"
           "$tmp/actionlint" -shellcheck="$(command -v shellcheck)" -color
           shellcheck -x packaging/release/publish-agent.sh packaging/release/layout.sh packaging/release/cleanup.sh
-          shellcheck -x packaging/llama-runtime/layout.sh packaging/llama-runtime/publish-test.sh packaging/llama-runtime/record-test.sh packaging/llama-runtime/advance-test.sh packaging/llama-runtime/sign-image.sh packaging/llama-runtime/mirror-test.sh packaging/llama-runtime/promote.sh
+          shellcheck -x packaging/llama-runtime/layout.sh packaging/llama-runtime/registry-tags.sh packaging/llama-runtime/publish-test.sh packaging/llama-runtime/record-test.sh packaging/llama-runtime/advance-test.sh packaging/llama-runtime/sign-image.sh packaging/llama-runtime/mirror-test.sh packaging/llama-runtime/promote.sh deploy/native-crash/publish-ghcr.sh
           # azure-cli 2.90.0 is the CLI that rejects --auth-mode on
           # keyvault secret show. The stubbed tests cannot see that.
           # pip --target avoids python3-venv. A PATH wrapper is what
@@ -301,7 +301,7 @@ jobs:
       - name: Build runtime-only delivery image and native contracts
         env:
           HOST_REV: ${{ github.event.pull_request.head.sha || github.sha }}
-          IMAGE: ghcr.io/hyperme-sh/host/crash-sdk:test-${{ matrix.arch }}
+          IMAGE: ghcr.io/hyperme-sh/host/crash-sdk:latest-${{ matrix.arch }}
         run: |
           docker build --target runtime --build-arg "HOST_REV=$HOST_REV" -f deploy/native-crash/Dockerfile.sdk -t "$IMAGE" .
           docker build --target contracts --build-arg "HOST_REV=$HOST_REV" -f deploy/native-crash/Dockerfile.sdk -t "${IMAGE/crash-sdk/crash-contract}" .
@@ -309,7 +309,7 @@ jobs:
           docker build --build-arg "SDK_IMAGE=$IMAGE" --build-arg "WORKER_IMAGE=$IMAGE" -f deploy/native-crash/Dockerfile.worker -t host-worker-overlay-contract .
 
   publish-linux-crash-image:
-    name: Publish Linux crash TEST image (${{ matrix.arch }})
+    name: Publish Linux crash image (${{ matrix.arch }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: [go, actionlint, container-cleanup-contract, linux-crash-image]
     strategy:
@@ -322,9 +322,8 @@ jobs:
             arch: arm64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
-    # Concurrent main runs share these moving tags within each architecture.
     concurrency:
-      group: linux-crash-test-publish-${{ matrix.arch }}
+      group: linux-crash-publish-${{ matrix.arch }}
       cancel-in-progress: false
       queue: max
     permissions:
@@ -337,25 +336,24 @@ jobs:
       - name: Rebuild validated main source for publication
         env:
           HOST_REV: ${{ github.sha }}
-          IMAGE: ghcr.io/hyperme-sh/host/crash-sdk:test-${{ matrix.arch }}
+          IMAGE: ghcr.io/hyperme-sh/host/crash-sdk:latest-${{ matrix.arch }}
         run: |
           docker build --target runtime --build-arg "HOST_REV=$HOST_REV" -f deploy/native-crash/Dockerfile.sdk -t "$IMAGE" .
           docker build --target contracts --build-arg "HOST_REV=$HOST_REV" -f deploy/native-crash/Dockerfile.sdk -t "${IMAGE/crash-sdk/crash-contract}" .
           # SDK base is a build-contract substitute, not GPU/model qualification.
           docker build --build-arg "SDK_IMAGE=$IMAGE" --build-arg "WORKER_IMAGE=$IMAGE" -f deploy/native-crash/Dockerfile.worker -t host-worker-overlay-contract .
-      - name: Publish moving TEST runtime channel
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - name: Publish crash runtime tags
         env:
           HOST_REV: ${{ github.sha }}
+          ARCH: ${{ matrix.arch }}
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GHCR_USER: ${{ github.actor }}
-          IMAGE: ghcr.io/hyperme-sh/host/crash-sdk:test-${{ matrix.arch }}
+          QUALIFIED_IMAGE: ghcr.io/hyperme-sh/host/crash-sdk:latest-${{ matrix.arch }}
+          CONTRACT_IMAGE: ghcr.io/hyperme-sh/host/crash-contract:latest-${{ matrix.arch }}
+          DOCKER_CONFIG: ${{ runner.temp }}/crash-publish-docker
         run: |
-          current_main=$(git ls-remote --exit-code origin refs/heads/main)
-          if [[ ${current_main%%$'\t'*} != "$HOST_REV" ]]; then
-            echo "A newer main commit owns the moving TEST runtime channel."
-            exit 0
-          fi
-          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
-          docker push "$IMAGE"
-          docker push "${IMAGE/crash-sdk/crash-contract}"
-          docker logout ghcr.io
+          mkdir -p "$DOCKER_CONFIG"
+          chmod 700 "$DOCKER_CONFIG"
+          bash deploy/native-crash/publish-ghcr.sh

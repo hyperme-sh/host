@@ -5,9 +5,12 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 # shellcheck source=packaging/llama-runtime/layout.sh
 source "$root/packaging/llama-runtime/layout.sh"
+# shellcheck source=packaging/llama-runtime/registry-tags.sh
+source "$root/packaging/llama-runtime/registry-tags.sh"
 
 to_tag=$(semver_tag "${PROMOTE_VERSION:?set PROMOTE_VERSION}")
 GHCR_IMAGE=$(ghcr_image)
+REGISTRY_LOOKUP_ERR="${DOCKER_CONFIG:-$HOME/.docker}/promote-lookup.err"
 
 want_sha=${PROMOTE_SOURCE_SHA:?set PROMOTE_SOURCE_SHA to the exact selected TEST source}
 record=$(python3 "$root/packaging/llama-runtime/find_test_record.py" "$to_tag" "$want_sha") || {
@@ -79,7 +82,15 @@ if [[ -z "$tag_commit" ]]; then
     echo "llama-runtime: an untagged version must match the current main runtime inputs" >&2
     exit 1
   fi
-  verify_same_digest "$digest" "$GHCR_IMAGE:test"
+  candidates=(
+    "$GHCR_IMAGE:$(immutable_revision_tag "$SOURCE_SHA")"
+    "$GHCR_IMAGE:latest"
+    "$GHCR_IMAGE:test"
+    "$GHCR_IMAGE:prod"
+  )
+  if ! resolve_registry_ref_for_digest "$digest" "${candidates[@]}" >/dev/null; then
+    exit 1
+  fi
 fi
 
 pointer=$(mktemp)
@@ -87,10 +98,7 @@ trap 'rm -f -- "$pointer"' EXIT
 bash "$root/packaging/llama-runtime/sign-image.sh" prod "$to_tag" "$SOURCE_SHA" "$digest" "$pointer"
 check_runtime_pointer prod "$pointer" >/dev/null
 ensure_version_image "$GHCR_IMAGE:$to_tag" "$GHCR_IMAGE@$digest" "$digest"
-
-docker buildx imagetools create --prefer-index=false \
-  -t "$GHCR_IMAGE:prod" "$GHCR_IMAGE@$digest"
-verify_same_digest "$digest" "$GHCR_IMAGE:$to_tag" "$GHCR_IMAGE:prod"
+verify_same_digest "$digest" "$GHCR_IMAGE:$to_tag"
 publish_runtime_pointer prod "$pointer"
 
 trigger=${PROMOTION_TRIGGER:-${GITHUB_ACTOR:-manual}}

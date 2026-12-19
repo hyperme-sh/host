@@ -21,7 +21,8 @@ func (r llamaPublishRun) channelSource(channel string) string {
 	if r.HeadBranch != "main" {
 		return ""
 	}
-	if channel == "test" && r.Title == "Llama runtime TEST" && (r.Event == "push" || r.Event == "workflow_dispatch") {
+	if channel == "test" && (r.Title == "Llama runtime publish" || r.Title == "Llama runtime TEST") &&
+		(r.Event == "push" || r.Event == "workflow_dispatch") {
 		return r.HeadSHA
 	}
 	if channel == "prod" && r.Event == "workflow_dispatch" {

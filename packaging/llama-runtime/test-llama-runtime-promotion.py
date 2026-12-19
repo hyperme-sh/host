@@ -27,6 +27,81 @@ upstream_spec = importlib.util.spec_from_file_location(
 upstream_verify = importlib.util.module_from_spec(upstream_spec)
 upstream_spec.loader.exec_module(upstream_verify)
 
+reuse_spec = importlib.util.spec_from_file_location(
+    "validate_proof_reuse", Path(__file__).with_name("validate-proof-reuse.py")
+)
+validate_proof_reuse = importlib.util.module_from_spec(reuse_spec)
+reuse_spec.loader.exec_module(validate_proof_reuse)
+
+
+class RegistryTagHelpers(unittest.TestCase):
+    def test_remote_config_digest_parses_raw_oci_manifest(self):
+        registry = (Path(__file__).with_name("registry-tags.sh")).read_text()
+        sign = (Path(__file__).with_name("sign-image.sh")).read_text()
+        self.assertIn("validate-proof-reuse.py", sign)
+        self.assertIn('"inspect", "--raw"', registry)
+        self.assertIn('obj.get("config", {}).get("digest")', registry)
+        self.assertIn("inspect --raw", sign)
+        self.assertIn("jq -er '.config.digest'", sign)
+        self.assertNotIn("Manifest.Config.Digest", registry)
+
+
+class ProofReuseValidation(unittest.TestCase):
+    def test_legacy_prod_channel_proof_may_be_reused(self):
+        version = "v0.1.8"
+        source = "a" * 40
+        image = "sha256:" + "b" * 64
+        legacy = {
+            "schema": 1,
+            "channel": "ghcr.io/hyperme-sh/llama-runtime:prod",
+            "version": version,
+            "source_sha": source,
+            "image_id": image,
+        }
+        self.assertTrue(
+            validate_proof_reuse.manifest_compatible(legacy, "prod", version, source, image)
+        )
+
+    def test_reused_prod_proof_must_match_identity(self):
+        manifest = {
+            "schema": 1,
+            "channel": "ghcr.io/hyperme-sh/llama-runtime:prod",
+            "version": "v0.1.8",
+            "source_sha": "a" * 40,
+            "image_id": "sha256:" + "c" * 64,
+        }
+        self.assertFalse(
+            validate_proof_reuse.manifest_compatible(
+                manifest, "prod", "v0.1.8", "a" * 40, "sha256:" + "b" * 64
+            )
+        )
+
+    def test_cli_reads_manifest_from_stdin(self):
+        manifest = json.dumps(
+            {
+                "schema": 1,
+                "channel": "ghcr.io/hyperme-sh/llama-runtime:prod",
+                "version": "v0.1.0",
+                "source_sha": "d" * 40,
+                "image_id": "sha256:" + "e" * 64,
+            }
+        )
+        proc = subprocess.run(
+            [
+                "python3",
+                str(Path(__file__).with_name("validate-proof-reuse.py")),
+                "prod",
+                "v0.1.0",
+                "d" * 40,
+                "sha256:" + "e" * 64,
+            ],
+            input=manifest,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
 
 class LlamaCommitVerify(unittest.TestCase):
     def test_matching_commit_passes(self):
@@ -99,7 +174,8 @@ class PromotionContract(unittest.TestCase):
     def test_production_tags_follow_registry_and_signed_source_checks(self):
         packaging = Path(__file__).resolve().parent
         script = (packaging / "promote.sh").read_text()
-        checks, writes = script.split('docker buildx imagetools create', 1)
+        checks = script.split('ensure_version_image "$GHCR_IMAGE:$to_tag"', 1)[0]
+        writes = script.split('ensure_version_image "$GHCR_IMAGE:$to_tag"', 1)[1]
         self.assertNotIn("ACR_", script)
         self.assertIn(
             'verify_same_digest "$digest" "$GHCR_IMAGE:$record"',
@@ -118,11 +194,12 @@ class PromotionContract(unittest.TestCase):
         self.assertIn('PROMOTE_SOURCE_SHA:?set', checks)
         self.assertIn('--commit "$SOURCE_SHA" --status success', checks)
         self.assertIn('runtime_inputs_current "$root" "$SOURCE_SHA"', checks)
-        self.assertIn('verify_same_digest "$digest" "$GHCR_IMAGE:test"', checks)
+        self.assertIn('resolve_registry_ref_for_digest "$digest"', checks)
+        self.assertIn('$GHCR_IMAGE:latest', checks)
+        self.assertIn('$GHCR_IMAGE:test', checks)
         self.assertIn('sign-image.sh" prod "$to_tag" "$SOURCE_SHA" "$digest"', checks)
-        self.assertIn('ensure_version_image "$GHCR_IMAGE:$to_tag" "$GHCR_IMAGE@$digest" "$digest"', checks)
-        self.assertIn('"$GHCR_IMAGE@$digest"', writes)
-        self.assertNotIn(':latest', writes)
+        self.assertIn('ensure_version_image "$GHCR_IMAGE:$to_tag"', script)
+        self.assertNotIn('-t "$GHCR_IMAGE:prod"', script)
         self.assertLess(writes.index('verify_same_digest "$digest"'), writes.index('publish_runtime_pointer prod "$pointer"'))
 
     def test_production_mirror_has_its_own_credential_and_verifies_ghcr_first(self):
@@ -140,23 +217,23 @@ class PromotionContract(unittest.TestCase):
         self.assertIn("github.event_name == 'workflow_dispatch'", mirror)
         self.assertIn("github.workflow_ref == 'hyperme-sh/host/.github/workflows/llama-runtime-promote.yml@refs/heads/main'", mirror)
         self.assertIn("client-id: ${{ vars.HYPERMESH_HOST_RUNTIME_PROD_CLIENT_ID }}", mirror)
-        check_source = mirror.index('verify_same_digest "$IMAGE_DIGEST" "$GHCR_IMAGE:prod"')
-        copy = mirror.index('docker buildx imagetools create')
-        check_target = mirror.index('verify_same_digest "$IMAGE_DIGEST" "$ACR_IMAGE:prod"')
+        self.assertIn('resolve_registry_ref_for_digest "$IMAGE_DIGEST"', mirror)
+        self.assertIn('$GHCR_IMAGE:prod', mirror)
         ensure_version = mirror.index('ensure_version_image "$ACR_IMAGE:$IMAGE_VERSION"')
-        self.assertLess(check_source, ensure_version)
-        self.assertLess(ensure_version, copy)
-        self.assertIn('"$GHCR_IMAGE@$IMAGE_DIGEST"', mirror[copy:check_target])
-        self.assertIn('-t "$ACR_IMAGE:prod"', mirror[copy:check_target])
-        self.assertNotIn('-t "$ACR_IMAGE:$IMAGE_VERSION"', mirror[copy:check_target])
-        self.assertNotIn(':latest', mirror)
+        verify_target = mirror.index('verify_same_digest "$IMAGE_DIGEST" "$ACR_IMAGE:$IMAGE_VERSION"')
+        self.assertLess(ensure_version, verify_target)
+        self.assertNotIn('-t "$ACR_IMAGE:prod"', mirror)
+        self.assertNotIn('docker buildx imagetools create', mirror)
 
     def test_test_publish_attests_the_reported_digest(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/llama-runtime.yml").read_text()
         publisher = workflow.split("  installed-host-proof:", 1)[1]
+        self.assertIn("startsWith(github.ref, 'refs/tags/v')", publisher.split("  test-mirror:", 1)[0])
         self.assertIn("attestations: write", publisher)
+        self.assertIn("if: github.ref == 'refs/heads/main'", publisher)
         self.assertIn("subject-digest: ${{ needs.test-publish.outputs.digest }}", publisher)
+        self.assertIn("record-test.sh", publisher)
 
     def test_minor_line_blocks_new_minor(self):
         self.assertFalse(promotion.minor_line_allows("v0.1.9", "v0.2.0"))
@@ -231,13 +308,36 @@ class PublishChannelContract(unittest.TestCase):
         script = (packaging / "publish-test.sh").read_text()
         workflow = (packaging.parents[1] / ".github/workflows/llama-runtime.yml").read_text()
         self.assertIn("push-by-digest=true", script)
-        self.assertIn('--tag "$version_ref" "$GHCR_IMAGE@$digest"', script)
+        self.assertIn("publish_main_immutable", script)
+        self.assertNotIn("publish_main_immutable_and_latest", script)
+        self.assertIn("require_signed_test_admission", script)
+        self.assertIn("assert_version_tag_matches_version_file", layout := (packaging / "layout.sh").read_text())
+        pre_build_tags = script.split("refs/tags/v*)", 1)[1].split("docker buildx build", 1)[0]
+        self.assertLess(pre_build_tags.index("require_signed_test_admission"), pre_build_tags.index("reuse_existing_immutable_digest"))
+        self.assertLess(
+            script.index("reuse_existing_immutable_digest"),
+            script.index("docker buildx build"),
+        )
+        self.assertIn('verify_test_attestation "$digest" refs/heads/main', script)
+        advance = (packaging / "advance-test.sh").read_text()
+        self.assertIn("advance_main_latest", advance)
+        self.assertIn('ensure_version_image "$version_ref"', script)
+        post_build = script.split('if [[ ! "$digest" =~ ^sha256:', 1)[1]
+        tags_case = post_build[post_build.index("  refs/tags/v*)") : post_build.index("  refs/heads/main)")]
+        self.assertLess(
+            tags_case.index("publish_main_immutable"),
+            tags_case.index('ensure_version_image "$version_ref"'),
+        )
         self.assertIn('verify_source "$digest"', script)
+        test_publish = workflow.split("  test-publish:", 1)[1].split("\n  evidence:", 1)[0]
+        self.assertIn("publish-test.sh", test_publish)
+        self.assertIn("GH_TOKEN: ${{ github.token }}", test_publish)
         registry, proof = workflow.split("  installed-host-proof:", 1)
         self.assertNotIn("record-test.sh", registry)
-        self.assertNotIn("attest-build-provenance@", registry)
-        self.assertIn("needs: [tag, test-publish]", proof)
+        self.assertIn("startsWith(github.ref, 'refs/tags/v')", proof.split("  test-mirror:", 1)[0])
+        self.assertIn("needs: [version, test-publish]", proof)
         self.assertIn("record-test.sh", proof)
+        self.assertIn("if: github.ref == 'refs/heads/main'", proof)
 
 
     def test_version_tag_can_reuse_a_main_attestation_for_the_same_source(self):
@@ -261,21 +361,43 @@ class PublishChannelContract(unittest.TestCase):
             self.assertIn(f"oci://ghcr.io/hyperme-sh/llama-runtime@{digest}", call)
             self.assertIn(f"--source-digest {source}", call)
 
+    def test_superseded_main_build_still_signs_before_skipping_moving_channel(self):
+        advance = (Path(__file__).resolve().parent / "advance-test.sh").read_text()
+        sign = advance.index("sign-image.sh")
+        skip = advance.index("skip_if_superseded")
+        retain = advance.index("retain_test_without_publication_unless_main_tip")
+        pointer = advance.index("publish_runtime_pointer")
+        self.assertLess(sign, skip)
+        self.assertLess(sign, retain)
+        self.assertLess(retain, pointer)
+
     def test_moving_tags_require_current_inputs_and_the_signed_image_identity(self):
         packaging = Path(__file__).resolve().parent
         layout = (packaging / "layout.sh").read_text()
         advance = (packaging / "advance-test.sh").read_text()
         publisher = (packaging / "publish-test.sh").read_text()
         workflow = (packaging.parents[1] / ".github/workflows/llama-runtime.yml").read_text()
-        moving_write = advance.index('-t "$GHCR_IMAGE:test"')
-        self.assertLess(advance.rindex("\nskip_if_superseded"), moving_write)
-        self.assertGreater(advance.index('publish_runtime_pointer test "$pointer"'), moving_write)
+        immutable_check = advance.index('immutable_revision_tag "$SOURCE_SHA"')
+        sign_step = advance.index('sign-image.sh" test "$version_tag"')
+        skip_superseded = advance.index("\nskip_if_superseded")
+        main_tip = advance.index("retain_test_without_publication_unless_main_tip")
+        pointer_publish = advance.index('publish_runtime_pointer test "$pointer"')
+        latest = advance.index("advance_main_latest")
+        self.assertLess(immutable_check, sign_step)
+        self.assertLess(sign_step, skip_superseded)
+        self.assertLess(skip_superseded, main_tip)
+        self.assertLess(main_tip, pointer_publish)
+        self.assertLess(pointer_publish, latest)
+        before_moving = advance.split("publish_runtime_pointer", 1)[0]
+        self.assertNotIn("published=true", before_moving)
+        self.assertNotIn("advance_main_latest", before_moving)
         self.assertIn('repos/$repo/contents/runtime-channels/$channel.json', layout)
         self.assertIn('diff --quiet "$source_sha" "$main" -- "${runtime_paths[@]}"', layout)
-        self.assertLess(advance.index('sign-image.sh" test "$version_tag"'), moving_write)
+        self.assertLess(immutable_check, advance.index('sign-image.sh" test "$version_tag"'))
         sign = (packaging / "sign-image.sh").read_text()
         self.assertLess(sign.index('--detach-sign "$proof_dir/signed-input"'), sign.index('gh release upload "$record" "$proof_dir/$asset.sig"'))
         self.assertIn("prod) asset=llama-runtime-prod-image.json", sign)
+        self.assertIn("registry_channel=latest", sign)
         self.assertIn('--label "org.opencontainers.image.revision=$SOURCE_SHA"', publisher)
         self.assertNotIn('-t "$GHCR_IMAGE:test"', publisher)
         self.assertLess(workflow.index("Attest the published TEST image"), workflow.index("Record the signed GHCR TEST image"))
@@ -287,16 +409,16 @@ class PublishChannelContract(unittest.TestCase):
         trigger, jobs = workflow.split("jobs:", 1)
         self.assertIn("branches: [main]", trigger)
         self.assertNotIn("workflow_dispatch:", trigger)
-        self.assertNotIn("tags:", trigger)
+        self.assertIn("tags:", trigger)
         self.assertIn("queue: max", trigger)
-        self.assertIn("needs: [tag, test-publish, evidence, installed-host-proof]", jobs)
-        self.assertIn("needs: [tag, test-mirror]", jobs)
-        self.assertIn("if: needs.test-mirror.outputs.advanced == 'true'", jobs)
+        self.assertIn("needs: [version, test-publish, evidence, installed-host-proof]", jobs)
+        self.assertIn("needs: [version, test-mirror]", jobs)
+        self.assertIn("needs.test-mirror.outputs.advanced == 'true'", jobs)
         self.assertIn("event_type=service-tag-published", jobs)
         mirror = (Path(__file__).with_name("mirror-test-image.sh")).read_text()
-        self.assertLess(mirror.index('ensure_version "$target_ref:$version"'), mirror.index('copy "$target_ref:latest"'))
-        self.assertLess(mirror.index('TEST_PROOF_READY'), mirror.index('copy "$target_ref:test"'))
-        self.assertLess(mirror.index('copy "$target_ref:test"'), mirror.index('copy "$source_ref:latest"'))
+        self.assertLess(mirror.index('ensure_version "$target_ref:$immutable_tag"'), mirror.index('copy "$target_ref:latest"'))
+        self.assertIn('refs/tags/v*', mirror)
+        self.assertLess(mirror.index('TEST_PROOF_READY'), mirror.index('copy "$target_ref:latest"'))
         self.assertLess(mirror.index('copy "$source_ref:latest"'), mirror.index('advanced=true'))
 
 

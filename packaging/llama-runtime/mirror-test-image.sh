@@ -1,61 +1,70 @@
 #!/usr/bin/env bash
-# Mirror immutable version bytes, then advance and verify both latest aliases.
+# Mirror immutable version bytes, then advance and verify latest aliases.
 set -euo pipefail
+
+root=$(cd "$(dirname "$0")/../.." && pwd)
+# shellcheck source=packaging/llama-runtime/layout.sh
+source "$root/packaging/llama-runtime/layout.sh"
+# shellcheck source=packaging/llama-runtime/registry-tags.sh
+source "$root/packaging/llama-runtime/registry-tags.sh"
 
 source_ref=${GHCR_IMAGE:?}
 target_ref=${ACR_IMAGE:?}
 version=${VERSION_TAG:?}
 digest=${IMAGE_DIGEST:?}
+revision=${GITHUB_SHA:?}
 [[ "$version" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-[[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+[[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+[[ "$revision" =~ ^[0-9a-f]{40}$ ]]
 
-digest_of() {
-  docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}'
-}
+REGISTRY_LOOKUP_ERR="${DOCKER_CONFIG:?}/manifest-lookup.err"
 
 copy() {
   docker buildx imagetools create --prefer-index=false --tag "$1" "$source_ref@$digest"
-  [[ "$(digest_of "$1")" == "$digest" ]]
+  verify_same_digest "$digest" "$1"
 }
 
 ensure_version() {
-  local ref=$1 observed error
-  local error_file="$DOCKER_CONFIG/manifest-lookup.err"
-  if observed=$(digest_of "$ref" 2>"$error_file"); then
+  local ref=$1
+  if observed=$(remote_manifest_digest "$ref" 2>"$REGISTRY_LOOKUP_ERR"); then
     [[ "$observed" == "$digest" ]]
+  elif manifest_missing "$ref"; then
+    copy "$ref"
   else
-    error=$(<"$error_file")
-    case "$error" in
-      "ERROR: $ref: not found"|"$ref: not found"|"no such manifest: $ref"|"manifest unknown")
-        copy "$ref"
-        ;;
-      *)
-        printf '%s\n' "$error" >&2
-        return 1
-        ;;
-    esac
+    cat "$REGISTRY_LOOKUP_ERR" >&2
+    return 1
   fi
 }
 
-[[ "$(digest_of "$source_ref:$version")" == "$digest" ]]
-ensure_version "$target_ref:$version"
+immutable_tag=$(immutable_revision_tag "$revision")
+immutable_ref="$source_ref:$immutable_tag"
+verify_same_digest "$digest" "$immutable_ref"
+ensure_version "$target_ref:$immutable_tag"
+if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+  ensure_version "$target_ref:$version"
+fi
 if [[ "${TEST_PROOF_READY:-false}" != true ]]; then
-  echo "Verified $version. The signed proof did not advance the TEST channel." >> "$GITHUB_STEP_SUMMARY"
+  echo "Verified sha-$revision. The signed proof did not advance the TEST channel." >> "$GITHUB_STEP_SUMMARY"
   exit 0
 fi
-# An older workflow rerun must not make TEST move backwards.
 if [[ "${GITHUB_RUN_ATTEMPT:-1}" != 1 ]]; then
   current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
   if [[ "$current" != "$GITHUB_SHA" ]]; then
-    echo "Verified $version. A newer main revision owns latest." >> "$GITHUB_STEP_SUMMARY"
+    echo "Verified sha-$revision. A newer main revision owns latest." >> "$GITHUB_STEP_SUMMARY"
     exit 0
   fi
 fi
-[[ "$(digest_of "$source_ref:test")" == "$digest" ]]
-copy "$target_ref:test"
+verify_same_digest "$digest" "$source_ref:latest"
 copy "$target_ref:latest"
 copy "$source_ref:latest"
-[[ "$(digest_of "$target_ref:$version")" == "$digest" ]]
-[[ "$(digest_of "$source_ref:$version")" == "$digest" ]]
+verify_args=("$target_ref:$immutable_tag")
+if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+  verify_args+=("$target_ref:$version")
+fi
+verify_same_digest "$digest" "${verify_args[@]}"
 printf 'advanced=true\n' >> "$GITHUB_OUTPUT"
-printf 'Verified %s and latest in GHCR and ACR (%s)\n' "$version" "$digest" >> "$GITHUB_STEP_SUMMARY"
+if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+  printf 'Verified %s, sha-%s, and latest in GHCR and ACR (%s)\n' "$version" "$revision" "$digest" >> "$GITHUB_STEP_SUMMARY"
+else
+  printf 'Verified sha-%s and latest in GHCR and ACR (%s)\n' "$revision" "$digest" >> "$GITHUB_STEP_SUMMARY"
+fi
