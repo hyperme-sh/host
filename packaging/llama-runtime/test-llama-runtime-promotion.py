@@ -27,16 +27,64 @@ upstream_spec = importlib.util.spec_from_file_location(
 upstream_verify = importlib.util.module_from_spec(upstream_spec)
 upstream_spec.loader.exec_module(upstream_verify)
 
+reuse_spec = importlib.util.spec_from_file_location(
+    "validate_proof_reuse", Path(__file__).with_name("validate-proof-reuse.py")
+)
+validate_proof_reuse = importlib.util.module_from_spec(reuse_spec)
+reuse_spec.loader.exec_module(validate_proof_reuse)
+
 
 class RegistryTagHelpers(unittest.TestCase):
     def test_remote_config_digest_parses_raw_oci_manifest(self):
         registry = (Path(__file__).with_name("registry-tags.sh")).read_text()
         sign = (Path(__file__).with_name("sign-image.sh")).read_text()
+        self.assertIn("validate-proof-reuse.py", sign)
         self.assertIn('"inspect", "--raw"', registry)
         self.assertIn('obj.get("config", {}).get("digest")', registry)
         self.assertIn("inspect --raw", sign)
         self.assertIn("jq -er '.config.digest'", sign)
         self.assertNotIn("Manifest.Config.Digest", registry)
+
+
+class ProofReuseValidation(unittest.TestCase):
+    def test_legacy_prod_channel_proof_may_be_reused(self):
+        version = "v0.1.8"
+        source = "a" * 40
+        image = "sha256:" + "b" * 64
+        legacy = {
+            "schema": 1,
+            "channel": "ghcr.io/hyperme-sh/llama-runtime:prod",
+            "version": version,
+            "source_sha": source,
+            "image_id": image,
+        }
+        with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as handle:
+            json.dump(legacy, handle)
+            path = handle.name
+        self.addCleanup(os.unlink, path)
+        self.assertTrue(
+            validate_proof_reuse.manifest_compatible(path, "prod", version, source, image)
+        )
+
+    def test_reused_prod_proof_must_match_identity(self):
+        path = tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False).name
+        self.addCleanup(os.unlink, path)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(
+                {
+                    "schema": 1,
+                    "channel": "ghcr.io/hyperme-sh/llama-runtime:prod",
+                    "version": "v0.1.8",
+                    "source_sha": "a" * 40,
+                    "image_id": "sha256:" + "c" * 64,
+                },
+                handle,
+            )
+        self.assertFalse(
+            validate_proof_reuse.manifest_compatible(
+                path, "prod", "v0.1.8", "a" * 40, "sha256:" + "b" * 64
+            )
+        )
 
 
 class LlamaCommitVerify(unittest.TestCase):

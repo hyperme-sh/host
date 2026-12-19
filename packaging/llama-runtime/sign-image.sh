@@ -63,7 +63,13 @@ for name in "$asset" "$asset.sig"; do
   fi
 done
 if [[ -f "$proof_dir/existing/$asset" ]]; then
-  cmp "$proof_dir/$asset" "$proof_dir/existing/$asset"
+  if python3 "$root/packaging/llama-runtime/validate-proof-reuse.py" \
+      "$proof_dir/existing/$asset" "$channel" "$version_tag" "$SOURCE_SHA" "$image_id"; then
+    cp "$proof_dir/existing/$asset" "$proof_dir/$asset"
+  elif ! cmp -s "$proof_dir/$asset" "$proof_dir/existing/$asset"; then
+    echo "llama-runtime: retained proof is incompatible with current publication" >&2
+    exit 1
+  fi
 else
   gh release upload "$record" "$proof_dir/$asset"
 fi
