@@ -27,5 +27,8 @@ bash "$root/packaging/llama-runtime/sign-image.sh" test "$version_tag" "$SOURCE_
 skip_if_superseded "$root" "$SOURCE_SHA"
 check_runtime_pointer test "$pointer" >/dev/null
 publish_runtime_pointer test "$pointer"
+skip_if_superseded "$root" "$SOURCE_SHA"
+REGISTRY_LOOKUP_ERR="${DOCKER_CONFIG:-$HOME/.docker}/advance-latest.err"
+advance_main_latest "$GHCR_IMAGE" "$digest" "$SOURCE_SHA"
 echo 'published=true' >> "${GITHUB_OUTPUT:?}"
-echo "published $version_tag proof for GHCR latest; digest=$digest"
+echo "published $version_tag proof and advanced GHCR latest; digest=$digest"

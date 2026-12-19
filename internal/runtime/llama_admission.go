@@ -250,17 +250,21 @@ func llamaMovingProof(tag string) (channel, asset string) {
 	}
 }
 
-func llamaManifestRegistryChannel(logical, tag string) string {
+func expectedManifestChannels(logical, tag string) []string {
 	switch logical {
 	case "test":
-		return llamaRepository + ":latest"
-	case "prod":
-		if llamaVersion.MatchString(tag) {
-			return llamaRepository + ":" + tag
+		return []string{
+			llamaRepository + ":latest",
+			llamaRepository + ":test",
 		}
-		return ""
+	case "prod":
+		channels := []string{llamaRepository + ":prod"}
+		if llamaVersion.MatchString(tag) {
+			channels = append(channels, llamaRepository+":"+tag)
+		}
+		return channels
 	default:
-		return ""
+		return nil
 	}
 }
 
@@ -314,9 +318,9 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 		Source  string `json:"source_sha"`
 		ImageID string `json:"image_id"`
 	}
-	expectedChannel := llamaManifestRegistryChannel(channel, tag)
-	if json.Unmarshal(raw, &manifest) != nil || manifest.Schema != 1 || expectedChannel == "" ||
-		manifest.Channel != expectedChannel || manifest.Source != source || manifest.ImageID != imageID ||
+	allowedChannels := expectedManifestChannels(channel, tag)
+	if json.Unmarshal(raw, &manifest) != nil || manifest.Schema != 1 || len(allowedChannels) == 0 ||
+		!slices.Contains(allowedChannels, manifest.Channel) || manifest.Source != source || manifest.ImageID != imageID ||
 		!llamaVersion.MatchString(manifest.Version) || (llamaVersion.MatchString(tag) && manifest.Version != tag) {
 		return errors.New("signed llama runtime manifest does not match the created container")
 	}

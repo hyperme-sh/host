@@ -93,6 +93,18 @@ func TestLlamaManifestBindsChannelSourceAndActualImage(t *testing.T) {
 	); err != nil {
 		t.Fatalf("prod manifest binding rejected: %v", err)
 	}
+	for _, tc := range []struct {
+		name, manifest, logical string
+	}{
+		{"legacy test channel", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:test","source_sha":"source","image_id":"selected"}`, "test"},
+		{"legacy prod channel", `{"schema":1,"version":"v0.1.0","channel":"ghcr.io/hyperme-sh/llama-runtime:prod","source_sha":"source","image_id":"selected"}`, "prod"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := matchLlamaManifest([]byte(tc.manifest), tc.logical, "v0.1.0", "selected", "source"); err != nil {
+				t.Fatalf("legacy manifest binding rejected: %v", err)
+			}
+		})
+	}
 }
 
 func TestAllOfficialLlamaTagsRequireVerification(t *testing.T) {

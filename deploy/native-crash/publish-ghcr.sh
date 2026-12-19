@@ -40,16 +40,32 @@ manifest_missing() {
      "$error" == "no such manifest: $ref" || "$error" == "manifest unknown" ]]
 }
 
-immutable_reuse=false
-if manifest_digest "$immutable" 2>"$lookup_err" >/dev/null; then
-  docker pull "$immutable" >/dev/null
-  if [[ "$(docker image inspect "$immutable" --format '{{.Id}}')" != "$qualified_id" ]]; then
-    echo "Refusing to overwrite $immutable with a different image" >&2
-    exit 1
+registry_image_matches() {
+  local ref=$1 expected_id=$2
+  if manifest_digest "$ref" 2>"$lookup_err" >/dev/null; then
+    docker pull "$ref" >/dev/null
+    [[ "$(docker image inspect "$ref" --format '{{.Id}}')" == "$expected_id" ]]
+  elif manifest_missing "$ref"; then
+    return 1
+  else
+    cat "$lookup_err" >&2
+    return 1
   fi
-  immutable_reuse=true
-elif ! manifest_missing "$immutable"; then
-  cat "$lookup_err" >&2
+}
+
+sdk_immutable_reuse=false
+if registry_image_matches "$immutable" "$qualified_id"; then
+  sdk_immutable_reuse=true
+elif manifest_digest "$immutable" 2>"$lookup_err" >/dev/null; then
+  echo "Refusing to overwrite $immutable with a different image" >&2
+  exit 1
+fi
+
+contract_immutable_reuse=false
+if registry_image_matches "$contract_immutable" "$contract_id"; then
+  contract_immutable_reuse=true
+elif manifest_digest "$contract_immutable" 2>"$lookup_err" >/dev/null; then
+  echo "Refusing to overwrite $contract_immutable with a different image" >&2
   exit 1
 fi
 
@@ -59,6 +75,7 @@ if [[ -n "$current_main" && "$current_main" == "$HOST_REV" ]]; then
   on_tip=true
 fi
 
+digest=""
 if [[ "$on_tip" == true ]]; then
   docker tag "$qualified_id" "$moving"
   docker tag "$contract_id" "$contract_moving"
@@ -72,21 +89,38 @@ else
   [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
 fi
 
-if [[ "$immutable_reuse" == true ]]; then
-  if [[ "$on_tip" == true ]]; then
-    [[ "$(manifest_digest "$immutable")" == "$digest" ]]
+publish_sdk_immutable() {
+  if [[ "$sdk_immutable_reuse" == true ]]; then
+    return 0
   fi
-else
   if [[ "$on_tip" == true ]]; then
     docker buildx imagetools create --prefer-index=false --tag "$immutable" "$moving"
-    docker buildx imagetools create --prefer-index=false --tag "$contract_immutable" "$contract_moving"
   else
     docker tag "$qualified_id" "$immutable"
-    docker tag "$contract_id" "$contract_immutable"
     docker push "$immutable" >/dev/null
-    docker push "$contract_immutable" >/dev/null
     digest=$(manifest_digest "$immutable")
   fi
+  [[ "$(manifest_digest "$immutable")" == "$digest" ]]
+}
+
+publish_contract_immutable() {
+  if [[ "$contract_immutable_reuse" == true ]]; then
+    return 0
+  fi
+  if [[ "$on_tip" == true ]]; then
+    docker buildx imagetools create --prefer-index=false --tag "$contract_immutable" "$contract_moving"
+  else
+    docker tag "$contract_id" "$contract_immutable"
+    docker push "$contract_immutable" >/dev/null
+  fi
+  docker pull "$contract_immutable" >/dev/null
+  [[ "$(docker image inspect "$contract_immutable" --format '{{.Id}}')" == "$contract_id" ]]
+}
+
+publish_sdk_immutable
+publish_contract_immutable
+
+if [[ "$sdk_immutable_reuse" == true && "$on_tip" == true ]]; then
   [[ "$(manifest_digest "$immutable")" == "$digest" ]]
 fi
 

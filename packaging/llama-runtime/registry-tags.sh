@@ -48,12 +48,11 @@ print(digest)
 PY
 }
 
-# Bind immutable sha-<revision> and optional :latest after preflight. Requires digest ref @sha256:…
-publish_main_immutable_and_latest() {
+# Bind immutable sha-<revision> after preflight. Requires digest ref @sha256:…
+publish_main_immutable() {
   local image=$1 digest=$2 revision=$3
-  local immutable latest
+  local immutable
   immutable="$image:$(immutable_revision_tag "$revision")"
-  latest="$image:latest"
 
   if observed=$(remote_manifest_digest "$immutable" 2>"$REGISTRY_LOOKUP_ERR"); then
     if [[ "$observed" != "$digest" ]]; then
@@ -67,6 +66,13 @@ publish_main_immutable_and_latest() {
     cat "$REGISTRY_LOOKUP_ERR" >&2
     return 1
   fi
+}
+
+# Advance GHCR :latest only when this revision is still main tip (after admission proof).
+advance_main_latest() {
+  local image=$1 digest=$2 revision=$3
+  local latest
+  latest="$image:latest"
 
   current_main=$(git ls-remote --exit-code origin refs/heads/main 2>/dev/null | awk '{print $1}')
   if [[ -z "$current_main" || "$current_main" != "$revision" ]]; then

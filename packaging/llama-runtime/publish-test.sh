@@ -88,7 +88,7 @@ case "${GITHUB_REF:?}" in
     ensure_version_image "$immutable_ref" "$GHCR_IMAGE@$digest" "$digest"
     ;;
   refs/heads/main)
-    publish_main_immutable_and_latest "$GHCR_IMAGE" "$digest" "$SOURCE_SHA"
+    publish_main_immutable "$GHCR_IMAGE" "$digest" "$SOURCE_SHA"
     immutable_ref="$GHCR_IMAGE:$(immutable_revision_tag "$SOURCE_SHA")"
     verify_same_digest "$digest" "$immutable_ref"
     ;;
