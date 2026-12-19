@@ -58,33 +58,49 @@ class ProofReuseValidation(unittest.TestCase):
             "source_sha": source,
             "image_id": image,
         }
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False) as handle:
-            json.dump(legacy, handle)
-            path = handle.name
-        self.addCleanup(os.unlink, path)
         self.assertTrue(
-            validate_proof_reuse.manifest_compatible(path, "prod", version, source, image)
+            validate_proof_reuse.manifest_compatible(legacy, "prod", version, source, image)
         )
 
     def test_reused_prod_proof_must_match_identity(self):
-        path = tempfile.NamedTemporaryFile("w", encoding="utf-8", delete=False).name
-        self.addCleanup(os.unlink, path)
-        with open(path, "w", encoding="utf-8") as handle:
-            json.dump(
-                {
-                    "schema": 1,
-                    "channel": "ghcr.io/hyperme-sh/llama-runtime:prod",
-                    "version": "v0.1.8",
-                    "source_sha": "a" * 40,
-                    "image_id": "sha256:" + "c" * 64,
-                },
-                handle,
-            )
+        manifest = {
+            "schema": 1,
+            "channel": "ghcr.io/hyperme-sh/llama-runtime:prod",
+            "version": "v0.1.8",
+            "source_sha": "a" * 40,
+            "image_id": "sha256:" + "c" * 64,
+        }
         self.assertFalse(
             validate_proof_reuse.manifest_compatible(
-                path, "prod", "v0.1.8", "a" * 40, "sha256:" + "b" * 64
+                manifest, "prod", "v0.1.8", "a" * 40, "sha256:" + "b" * 64
             )
         )
+
+    def test_cli_reads_manifest_from_stdin(self):
+        manifest = json.dumps(
+            {
+                "schema": 1,
+                "channel": "ghcr.io/hyperme-sh/llama-runtime:prod",
+                "version": "v0.1.0",
+                "source_sha": "d" * 40,
+                "image_id": "sha256:" + "e" * 64,
+            }
+        )
+        proc = subprocess.run(
+            [
+                "python3",
+                str(Path(__file__).with_name("validate-proof-reuse.py")),
+                "prod",
+                "v0.1.0",
+                "d" * 40,
+                "sha256:" + "e" * 64,
+            ],
+            input=manifest,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr)
 
 
 class LlamaCommitVerify(unittest.TestCase):
