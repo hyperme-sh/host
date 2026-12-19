@@ -354,5 +354,6 @@ jobs:
           CONTRACT_IMAGE: ghcr.io/hyperme-sh/host/crash-contract:latest-${{ matrix.arch }}
           DOCKER_CONFIG: ${{ runner.temp }}/crash-publish-docker
         run: |
-          mkdir -m 700 -p "$DOCKER_CONFIG"
+          mkdir -p "$DOCKER_CONFIG"
+          chmod 700 "$DOCKER_CONFIG"
           bash deploy/native-crash/publish-ghcr.sh
