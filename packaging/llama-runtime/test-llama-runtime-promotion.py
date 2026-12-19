@@ -308,7 +308,8 @@ class PublishChannelContract(unittest.TestCase):
         self.assertIn("needs.test-mirror.outputs.advanced == 'true'", jobs)
         self.assertIn("event_type=service-tag-published", jobs)
         mirror = (Path(__file__).with_name("mirror-test-image.sh")).read_text()
-        self.assertLess(mirror.index('ensure_version "$target_ref:$version"'), mirror.index('copy "$target_ref:latest"'))
+        self.assertLess(mirror.index('ensure_version "$target_ref:$immutable_tag"'), mirror.index('copy "$target_ref:latest"'))
+        self.assertIn('refs/tags/v*', mirror)
         self.assertLess(mirror.index('TEST_PROOF_READY'), mirror.index('copy "$target_ref:latest"'))
         self.assertLess(mirror.index('copy "$source_ref:latest"'), mirror.index('advanced=true'))
 

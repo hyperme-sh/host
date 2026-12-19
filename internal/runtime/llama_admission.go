@@ -19,7 +19,7 @@ import (
 )
 
 const llamaRepository = "ghcr.io/hyperme-sh/llama-runtime"
-const llamaTestImage = llamaRepository + ":test"
+const llamaTestImage = llamaRepository + ":latest"
 const llamaReleaseAPI = "https://api.github.com/repos/hyperme-sh/host/releases"
 const llamaPointerAPI = "https://api.github.com/repos/hyperme-sh/host/contents/runtime-channels"
 const llamaActionsAPI = "https://api.github.com/repos/hyperme-sh/host/actions"
@@ -56,9 +56,6 @@ func NewLlamaImageVerifier(keyPath string, fingerprints []string, stateDir strin
 		tag, ok := llamaChannelTag(ref)
 		if !ok || !fullSourceRevision.MatchString(source) || !containerImageID.MatchString(imageID) {
 			return errors.New("invalid llama runtime identity")
-		}
-		if tag == "latest" {
-			return errors.New("llama runtime latest is a TEST discovery alias; select a version tag")
 		}
 		key, err := os.ReadFile(keyPath)
 		if err != nil || len(fingerprints) == 0 {
@@ -244,12 +241,26 @@ func llamaChannelTag(ref string) (string, bool) {
 
 func llamaMovingProof(tag string) (channel, asset string) {
 	switch tag {
-	case "test":
+	case "latest", "test":
 		return "test", llamaManifestAsset
 	case "prod":
 		return "prod", llamaProdManifestAsset
 	default:
 		return "", ""
+	}
+}
+
+func llamaManifestRegistryChannel(logical, tag string) string {
+	switch logical {
+	case "test":
+		return llamaRepository + ":latest"
+	case "prod":
+		if llamaVersion.MatchString(tag) {
+			return llamaRepository + ":" + tag
+		}
+		return ""
+	default:
+		return ""
 	}
 }
 
@@ -303,8 +314,9 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 		Source  string `json:"source_sha"`
 		ImageID string `json:"image_id"`
 	}
-	if json.Unmarshal(raw, &manifest) != nil || manifest.Schema != 1 ||
-		manifest.Channel != llamaRepository+":"+channel || manifest.Source != source || manifest.ImageID != imageID ||
+	expectedChannel := llamaManifestRegistryChannel(channel, tag)
+	if json.Unmarshal(raw, &manifest) != nil || manifest.Schema != 1 || expectedChannel == "" ||
+		manifest.Channel != expectedChannel || manifest.Source != source || manifest.ImageID != imageID ||
 		!llamaVersion.MatchString(manifest.Version) || (llamaVersion.MatchString(tag) && manifest.Version != tag) {
 		return errors.New("signed llama runtime manifest does not match the created container")
 	}
@@ -314,16 +326,12 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 // llamaWorkloadRunner creates the tagged container without executing it, then
 // verifies the exact image Docker selected before starting that container by ID.
 func llamaWorkloadRunner(ref string, run DockerRunner, verify WorkloadImageVerifier) DockerRunner {
-	tag, ok := llamaChannelTag(ref)
-	if !ok {
+	if _, ok := llamaChannelTag(ref); !ok {
 		return run
 	}
 	return func(ctx context.Context, args ...string) ([]byte, error) {
 		if len(args) == 0 || args[0] != "run" {
 			return run(ctx, args...)
-		}
-		if tag == "latest" {
-			return nil, errors.New("llama runtime latest is a TEST discovery alias; select a version tag")
 		}
 		if verify == nil {
 			return nil, errors.New("llama runtime verifier unavailable")

@@ -36,24 +36,35 @@ ensure_version() {
   fi
 }
 
-immutable_ref="$source_ref:$(immutable_revision_tag "$revision")"
+immutable_tag=$(immutable_revision_tag "$revision")
+immutable_ref="$source_ref:$immutable_tag"
 verify_same_digest "$digest" "$immutable_ref"
-ensure_version "$target_ref:$version"
-ensure_version "$target_ref:$(immutable_revision_tag "$revision")"
+ensure_version "$target_ref:$immutable_tag"
+if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+  ensure_version "$target_ref:$version"
+fi
 if [[ "${TEST_PROOF_READY:-false}" != true ]]; then
-  echo "Verified $version. The signed proof did not advance the TEST channel." >> "$GITHUB_STEP_SUMMARY"
+  echo "Verified sha-$revision. The signed proof did not advance the TEST channel." >> "$GITHUB_STEP_SUMMARY"
   exit 0
 fi
 if [[ "${GITHUB_RUN_ATTEMPT:-1}" != 1 ]]; then
   current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
   if [[ "$current" != "$GITHUB_SHA" ]]; then
-    echo "Verified $version. A newer main revision owns latest." >> "$GITHUB_STEP_SUMMARY"
+    echo "Verified sha-$revision. A newer main revision owns latest." >> "$GITHUB_STEP_SUMMARY"
     exit 0
   fi
 fi
 verify_same_digest "$digest" "$source_ref:latest"
 copy "$target_ref:latest"
 copy "$source_ref:latest"
-verify_same_digest "$digest" "$target_ref:$version" "$target_ref:$(immutable_revision_tag "$revision")"
+verify_args=("$target_ref:$immutable_tag")
+if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+  verify_args+=("$target_ref:$version")
+fi
+verify_same_digest "$digest" "${verify_args[@]}"
 printf 'advanced=true\n' >> "$GITHUB_OUTPUT"
-printf 'Verified %s, sha-%s, and latest in GHCR and ACR (%s)\n' "$version" "$revision" "$digest" >> "$GITHUB_STEP_SUMMARY"
+if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+  printf 'Verified %s, sha-%s, and latest in GHCR and ACR (%s)\n' "$version" "$revision" "$digest" >> "$GITHUB_STEP_SUMMARY"
+else
+  printf 'Verified sha-%s and latest in GHCR and ACR (%s)\n' "$revision" "$digest" >> "$GITHUB_STEP_SUMMARY"
+fi

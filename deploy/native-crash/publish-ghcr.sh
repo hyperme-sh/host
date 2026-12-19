@@ -16,6 +16,7 @@ contract_moving="${contract_image%:*}:latest-$ARCH"
 contract_immutable="${contract_image%:*}:sha-$HOST_REV-$ARCH"
 
 qualified_id=$(docker image inspect "$qualified" --format '{{.Id}}')
+contract_id=$(docker image inspect "$contract_image" --format '{{.Id}}')
 revision=$(docker image inspect "$qualified" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')
 if [[ "$revision" != "$HOST_REV" ]]; then
   echo "crash-sdk: revision label mismatch" >&2
@@ -60,7 +61,7 @@ fi
 
 if [[ "$on_tip" == true ]]; then
   docker tag "$qualified_id" "$moving"
-  docker tag "$qualified_id" "$contract_moving"
+  docker tag "$contract_id" "$contract_moving"
   pushed=$(docker push "$moving")
   docker push "$contract_moving" >/dev/null
   digest=$(awk '/digest: sha256:/ {print $3}' <<< "$pushed")
@@ -81,7 +82,7 @@ else
     docker buildx imagetools create --prefer-index=false --tag "$contract_immutable" "$contract_moving"
   else
     docker tag "$qualified_id" "$immutable"
-    docker tag "$qualified_id" "$contract_immutable"
+    docker tag "$contract_id" "$contract_immutable"
     docker push "$immutable" >/dev/null
     docker push "$contract_immutable" >/dev/null
     digest=$(manifest_digest "$immutable")
