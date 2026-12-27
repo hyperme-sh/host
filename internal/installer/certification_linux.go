@@ -4,7 +4,6 @@ package installer
 
 import (
  "context"
- "errors"
  "encoding/json"
  "flag"
  "fmt"
@@ -358,8 +357,7 @@ func activateCertifiedMode(ctx context.Context,p certificationPlan,identity regi
  if own&&j.State=="active"{
   raw,e:=(setupSource{}).output(ctx,"systemctl","is-active","hypermesh-agent.service")
   if e==nil&&strings.TrimSpace(string(raw))=="active"{
-   if err=verifyAgentStartup(ctx);err!=nil||resume{return err}
-   return releaseActivationSell(ctx,diagnostic)
+   return verifyAgentStartup(ctx)
   }
  }
  // Retry after a crash first returns our previously started service to inactive.
@@ -390,9 +388,6 @@ func activateCertifiedMode(ctx context.Context,p certificationPlan,identity regi
  if err=checkRegistrationIdentity("",identity,true);err!=nil{return err}
  if err=checkAgentUnitPaths(ctx,setupSource{},"",agentPayloads(p.Agent,nil));err!=nil{return err}
  if err=inactiveMemoryServices(ctx,setupSource{});err!=nil{return err}
- // The guard keeps the plane's paused state until startup is verified, so a
- // rollback or crash can retry with a fresh permit. It is released below.
- guarded,err:=prepareActivationSell(activationSellPath,time.Now());if err!=nil{return err}
  d:=activationDeps{Save:save,Publish:func()error{if own{return nil};return writeAgentFile(marker.Path,marker)},
   Start:func(ctx context.Context)error{
    if _,err:=(setupSource{}).output(ctx,"systemctl","daemon-reload");err!=nil{return err}
@@ -412,85 +407,5 @@ func activateCertifiedMode(ctx context.Context,p certificationPlan,identity regi
    dir,err:=os.Open(filepath.Dir(marker.Path));if err!=nil{return err};defer dir.Close();return dir.Sync()
   },
  }
- if err=startCertified(ctx,j,*permit.PermitExpiresAt,d);err!=nil{return err}
- // A certified host sells as soon as its service is verified. A maintenance
- // resume releases only a guard it wrote itself, for example on a retry after
- // the maintenance pause was already removed.
- if resume&&!guarded{return nil}
- return releaseActivationSell(ctx,diagnostic)
-}
-
-const activationSellPath="/var/lib/hypermesh/sell.json"
-var activationSellGuard=[]byte("{\"sell_state\":\"paused\",\"source\":\""+agent.SellSourceActivation+"\"}")
-
-// activationKeepsSell reports whether an existing sell.json is kept as is.
-// A current pause (owner, maintenance or an earlier guard) is kept; selling,
-// an empty state or an expired timed pause is replaced by the guard.
-func activationKeepsSell(raw []byte,now time.Time)(bool,error){
- // Earlier installers wrote exactly these bytes at activation. The agent
- // clears them, so replace them with the guard instead of keeping them.
- if strings.TrimSpace(string(raw))==`{"sell_state":"paused"}`{return false,nil}
- var posture agent.SellPosture
- if decodeSetupJSON(raw,&posture)!=nil{return false,fmt.Errorf("existing sell posture conflicts; inspect locally")}
- switch posture.SellState{
- case "selling","":return false,nil
- case "n/a":return true,nil
- case "paused":
-  if posture.Until==""{return true,nil}
-  until,err:=time.Parse(time.RFC3339Nano,posture.Until)
-  if err!=nil{return false,fmt.Errorf("existing sell posture conflicts; inspect locally")}
-  return until.After(now),nil
- }
- return false,fmt.Errorf("existing sell posture conflicts; inspect locally")
-}
-// prepareActivationSell reports whether it wrote the guard.
-func prepareActivationSell(path string,now time.Time)(bool,error){
- guard:=agentPayload{agentFile{path,digestSetupBytes(activationSellGuard),0600},activationSellGuard}
- _,e:=os.Lstat(path)
- if os.IsNotExist(e){return true,writeAgentFile(path,guard)}
- if e!=nil{return false,fmt.Errorf("cannot inspect sell posture")}
- raw,e:=readSetupRegular(path,true)
- if e!=nil{return false,fmt.Errorf("existing sell posture conflicts; inspect locally")}
- keep,err:=activationKeepsSell(raw,now);if err!=nil||keep{return false,err}
- // The service is stopped here, so replacing the file cannot race the agent.
- if err=os.Remove(path);err!=nil{return false,fmt.Errorf("cannot replace sell posture")}
- return true,writeAgentFile(path,guard)
-}
-
-// releaseActivationSell asks the running agent to clear the activation guard.
-// An owner pause is left in place.
-func releaseActivationSell(ctx context.Context,diagnostic io.Writer)error{
- return releaseActivationSellAt(ctx,"/var/lib/hypermesh",45*time.Second,5*time.Minute,diagnostic)
-}
-
-// releaseActivationSellAt never edits sell.json itself. An agent that predates
-// the release route updates itself to the current release on its first job
-// loop after startup, so a missing route extends the wait to updateWait. If
-// the agent still has no route then, the guard stays and continuation retries.
-func releaseActivationSellAt(ctx context.Context,stateDir string,limit,updateWait time.Duration,diagnostic io.Writer)error{
- deadline:=time.Now().Add(limit)
- routeMissing,extended:=false,false
- for{
-  var reply struct{SellState string `json:"sell_state"`;PauseSource string `json:"pause_source"`}
-  err:=ownerSocketRequest(ctx,stateDir,"POST","/v0/activation_release",map[string]string{},&reply)
-  if err==nil&&reply.PauseSource!=agent.SellSourceActivation&&reply.SellState!=""{return nil}
-  // Only the latest answer counts: an agent that stops answering during its
-  // update is a failure, not a missing route.
-  routeMissing=errors.Is(err,errOwnerRouteMissing)
-  if routeMissing&&!extended{
-   extended=true
-   if wait:=time.Now().Add(updateWait);wait.After(deadline){deadline=wait}
-  }
-  if !time.Now().Before(deadline){
-   if routeMissing{
-    return fmt.Errorf("agent update has not completed; activation remains paused for automatic continuation")
-   }
-   return fmt.Errorf("service is active but its activation sell pause was not released; continuation will retry")
-  }
-  timer:=time.NewTimer(time.Second)
-  select{
-  case <-ctx.Done():timer.Stop();return ctx.Err()
-  case <-timer.C:
-  }
- }
+ return startCertified(ctx,j,*permit.PermitExpiresAt,d)
 }

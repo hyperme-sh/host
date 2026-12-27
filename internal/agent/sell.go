@@ -25,9 +25,7 @@ const (
 	// SellSourceOwner marks a pause that was explicitly requested through the
 	// owner socket, the owner CLI or a control-plane sell_pause job.
 	SellSourceOwner = "owner"
-	// SellSourceActivation marks the installer's startup guard. It keeps the
-	// host paused while activation is verified and is released by the
-	// installer once the service is confirmed running.
+	// SellSourceActivation identifies legacy installer pauses.
 	SellSourceActivation = "activation"
 )
 
@@ -181,11 +179,13 @@ func (a *Agent) effectiveSell() SellPosture {
 
 func (a *Agent) effectiveSellLocked() SellPosture {
 	if a.maintenanceHeld() {
-		return SellPosture{SellState: api.SellPaused}
+		return SellPosture{SellState: api.SellDraining}
 	}
 	raw, _ := os.ReadFile(a.sellPath())
 	p := a.loadSell()
-	if p.installerShaped() {
+	if p.SellState == api.SellPaused && p.Source == SellSourceActivation && p.Until == "" {
+		p = a.settleSourcelessPause([]byte(activationLegacyPause))
+	} else if p.installerShaped() {
 		p = a.settleSourcelessPause(raw)
 	} else if _, err := os.Lstat(a.sellOwnerPath()); err == nil {
 		// A kept owner pause only applies while sell.json is the maintenance pause.
@@ -353,20 +353,7 @@ func (a *Agent) persistSellPause(job api.Job) jobOutcome {
 		return a.resumeLocked(localID, current)
 	}
 	next := SellPosture{SellState: api.SellPaused, Until: storeUntil, Source: SellSourceOwner}
-	if a.maintenanceHeld() {
-		// sell.json keeps the maintenance pause; the owner pause is restored on release.
-		if err := writeJSON0600(a.sellOwnerPath(), next); err != nil {
-			a.sellLog().Warn("sell pause not saved", "err", err)
-			return jobOutcome{
-				Result:    pathb.Result{Passed: false, Reason: "sell persist failed"},
-				SellState: current.SellState,
-				Until:     current.Until,
-				DeviceID:  localID,
-			}
-		}
-		storeUntil = ""
-		a.sellLog().Info("sell_pause", "reason", "kept for after maintenance", "until", next.Until)
-	} else if stored := a.loadSell(); current.SellState == api.SellPaused && current.Until == storeUntil && stored.Source == SellSourceOwner {
+	if stored := a.loadSell(); current.SellState == api.SellPaused && current.Until == storeUntil && stored.Source == SellSourceOwner {
 		a.sellLog().Info("sell_pause", "reason", "already paused", "until", storeUntil)
 	} else if err := a.saveSell(next); err != nil {
 		a.sellLog().Warn("sell pause not saved", "err", err)
@@ -415,7 +402,7 @@ func (a *Agent) resumeLocked(localID string, current SellPosture) jobOutcome {
 		a.sellLog().Info("sell_resume refused", "reason", "host maintenance hold")
 		return jobOutcome{
 			Result:    pathb.Result{Passed: false, Reason: "host maintenance hold"},
-			SellState: api.SellPaused,
+			SellState: api.SellDraining,
 			DeviceID:  localID,
 		}
 	}

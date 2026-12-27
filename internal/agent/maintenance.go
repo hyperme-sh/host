@@ -9,7 +9,7 @@ import (
  "path/filepath"
  "time"
 
- "github.com/FyberLabs/hypermesh-host/internal/api"
+
 )
 
 // Any marker, including an unreadable one, holds new work and self-updates.
@@ -28,12 +28,6 @@ func (a *Agent) enterMaintenance(ctx context.Context,plan string)error{
   var old struct{PlanSHA256 string `json:"plan_sha256"`}
   if json.Unmarshal(raw,&old)!=nil||old.PlanSHA256!=plan{return fmt.Errorf("another maintenance plan is already recorded")}
  }else if !os.IsNotExist(err){return fmt.Errorf("maintenance state unavailable")}
- // sellMu stays held until the marker exists, so a posture read in between
- // cannot settle the maintenance pause back to the kept posture. If the marker
- // write fails, the next read restores the kept posture.
- a.sellMu.Lock()
- defer a.sellMu.Unlock()
- if err:=a.holdSellForMaintenance();err!=nil{return fmt.Errorf("cannot persist indefinite sell pause")}
  // Atomic private writer syncs before publishing. The marker persists across reboot.
  return writeJSON0600(path,map[string]any{"schema":1,"plan_sha256":plan,"requested_at":time.Now().UTC()})
 }
@@ -46,18 +40,3 @@ func (a *Agent) handleOwnerMaintenance(w http.ResponseWriter,r *http.Request){
  encodeJSON(w,http.StatusOK,map[string]any{"maintenance":true,"selling_allowed":false})
 }
 
-// holdSellForMaintenance writes the indefinite maintenance pause to sell.json in
-// the shape earlier installers expect. The posture to restore afterwards is
-// kept beside it first: the owner's pause or the host's non-paused posture.
-// Caller must hold sellMu.
-func (a *Agent) holdSellForMaintenance()error{
- if !a.maintenanceHeld(){
-  raw,_:=os.ReadFile(a.sellPath())
-  kept:=SellPosture{SellState:api.SellSelling}
-  current:=a.loadSell()
-  if current.SellState==api.SellNA{kept=current}
-  if owner,ok:=ownerPauseIntent(current,raw);ok&&!untilReached(owner.Until,a.clock()){kept=owner}
-  if err:=writeJSON0600(a.sellOwnerPath(),kept);err!=nil{return err}
- }
- return a.saveSell(SellPosture{SellState:api.SellPaused})
-}
