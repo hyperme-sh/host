@@ -315,16 +315,28 @@ func fetchLlamaProof(ctx context.Context, client *http.Client, url string) ([]by
 
 func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error {
 	var manifest struct {
-		Schema  int    `json:"schema"`
-		Channel string `json:"channel"`
-		Version string `json:"version"`
-		Source  string `json:"source_sha"`
-		ImageID string `json:"image_id"`
+		Schema   int    `json:"schema"`
+		Channel  string `json:"channel"`
+		Version  string `json:"version"`
+		Source   string `json:"source_sha"`
+		ImageID  string `json:"image_id"`
+		Variants map[string]struct {
+			Digest  string `json:"digest"`
+			ImageID string `json:"image_id"`
+		} `json:"variants"`
 	}
 	if json.Unmarshal(raw, &manifest) != nil {
 		return errors.New("invalid signed llama runtime manifest")
 	}
 	if containerImageID.MatchString(tag) {
+		// A digest pin selects an additional backend only when both its
+		// registry manifest and its local image configuration agree.
+		for _, variant := range manifest.Variants {
+			if variant.Digest == tag && variant.ImageID == imageID {
+				manifest.ImageID = variant.ImageID
+				break
+			}
+		}
 		tag = manifest.Version
 	}
 	allowedChannels := expectedManifestChannels(channel, tag)

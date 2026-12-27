@@ -293,3 +293,16 @@ func TestPinnedLlamaReleaseIdentity(t *testing.T) {
 		t.Fatal("accepted a different image configuration")
 	}
 }
+
+func TestPortableImagesRequireBothSignedDigests(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("a", 64)
+	raw := []byte(`{"schema":1,"version":"v1.2.3","channel":"ghcr.io/hyperme-sh/llama-runtime:latest","source_sha":"source","image_id":"jetson","variants":{"hip-rocm":{"digest":"` + digest + `","image_id":"hip"}}}`)
+	if err := matchLlamaManifest(raw, "test", digest, "hip", "source"); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range []string{"latest", "v1.2.3", "sha256:" + strings.Repeat("b", 64)} {
+		if matchLlamaManifest(raw, "test", other, "hip", "source") == nil {
+			t.Fatal("wrong digest selected a backend variant")
+		}
+	}
+}

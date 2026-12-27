@@ -17,3 +17,14 @@ The Jetson image installs llama-bench and llama-server from one source revision.
 Host inspects the created container's image ID, Linux architecture, backend label
 and source revision before starting. Older signed ARM64 images without a label
 belong to the original Jetson CUDA channel only. Model weights stay outside the image.
+
+
+## Additional Linux backends
+
+The main publisher builds ARM64 CPU and AMD64 Vulkan and ROCm images in
+parallel. Each contains llama-server and llama-bench. The GHCR repository
+stays the same. Select the digest under `variants[backend].digest` in
+`llama-runtime-image.json` using `ghcr.io/hyperme-sh/llama-runtime@sha256:…`.
+The installed agent checks the signed image ID and platform before start.
+Production rechecks each digest against its main build before signing.
+The ACR channel mirror continues to carry Jetson only.

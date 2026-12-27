@@ -34,6 +34,23 @@ validate_proof_reuse = importlib.util.module_from_spec(reuse_spec)
 reuse_spec.loader.exec_module(validate_proof_reuse)
 
 
+class PortableImages(unittest.TestCase):
+    def test_variant_identity(self):
+        import variants
+        digest = "sha256:" + "a" * 64
+        with mock.patch.dict(os.environ, {k: digest for k in ("CPU_DIGEST", "VULKAN_DIGEST", "ROCM_DIGEST")}):
+            replies = []
+            for backend, arch in variants.TARGETS.items():
+                labels = {"sh.hyperme.runtime.backend": backend, "org.opencontainers.image.revision": "source"}
+                replies.extend([{"os": "linux", "architecture": arch, "config": {"Labels": labels}},
+                                {"config": {"digest": digest}}])
+            with mock.patch.object(variants, "read_json", side_effect=replies):
+                self.assertEqual(set(variants.collect("test", "source")), set(variants.TARGETS))
+            with mock.patch.object(variants, "read_json", return_value=replies[2]):
+                with self.assertRaises(ValueError):
+                    variants.collect("test", "source")
+
+
 class RegistryTagHelpers(unittest.TestCase):
     def test_remote_config_digest_parses_raw_oci_manifest(self):
         registry = (Path(__file__).with_name("registry-tags.sh")).read_text()
@@ -337,7 +354,7 @@ class PublishChannelContract(unittest.TestCase):
         registry, proof = workflow.split("  installed-host-proof:", 1)
         self.assertNotIn("record-test.sh", registry)
         self.assertIn("startsWith(github.ref, 'refs/tags/v')", proof.split("  test-mirror:", 1)[0])
-        self.assertIn("needs: [version, test-publish]", proof)
+        self.assertIn("needs: [version, test-publish, cpu, vulkan, rocm]", proof)
         self.assertIn("record-test.sh", proof)
         self.assertIn("if: github.ref == 'refs/heads/main'", proof)
 

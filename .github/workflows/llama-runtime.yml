@@ -27,6 +27,33 @@ jobs:
           # shellcheck source=packaging/llama-runtime/layout.sh
           source packaging/llama-runtime/layout.sh
           printf 'version=%s\n' "$(version_for_ref "$PWD" "$GITHUB_REF")" >> "$GITHUB_OUTPUT"
+  cpu:
+    needs: version
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-runtime-backend.yml
+    with:
+      backend: llama-cpp-cpu
+  vulkan:
+    needs: version
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-runtime-backend.yml
+    with:
+      backend: llama-cpp-vulkan
+  rocm:
+    needs: version
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/build-runtime-backend.yml
+    with:
+      backend: hip-rocm
   test-publish:
     needs: version
     runs-on: ubuntu-24.04-arm
@@ -161,8 +188,12 @@ jobs:
             -f "client_payload[repo]=$GITHUB_REPOSITORY" \
             -f "client_payload[tag]=$VERSION_TAG"
   installed-host-proof:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
-    needs: [version, test-publish]
+    if: >-
+      always() && !cancelled() && needs.test-publish.result == 'success' &&
+      (startsWith(github.ref, 'refs/tags/v') ||
+       (github.ref == 'refs/heads/main' && needs.cpu.result == 'success' &&
+        needs.vulkan.result == 'success' && needs.rocm.result == 'success'))
+    needs: [version, test-publish, cpu, vulkan, rocm]
     outputs:
       advanced: ${{ steps.advance.outputs.published }}
     runs-on: ubuntu-24.04
@@ -198,6 +229,24 @@ jobs:
           subject-name: ghcr.io/hyperme-sh/llama-runtime
           subject-digest: ${{ needs.test-publish.outputs.digest }}
 
+      - name: Attest llama-cpp-cpu
+        if: github.ref == 'refs/heads/main'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ghcr.io/hyperme-sh/llama-runtime
+          subject-digest: ${{ needs.cpu.outputs.digest }}
+      - name: Attest llama-cpp-vulkan
+        if: github.ref == 'refs/heads/main'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ghcr.io/hyperme-sh/llama-runtime
+          subject-digest: ${{ needs.vulkan.outputs.digest }}
+      - name: Attest hip-rocm
+        if: github.ref == 'refs/heads/main'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ghcr.io/hyperme-sh/llama-runtime
+          subject-digest: ${{ needs.rocm.outputs.digest }}
       - name: Record the signed GHCR TEST image
         env:
           GH_TOKEN: ${{ github.token }}
@@ -222,6 +271,9 @@ jobs:
         id: advance
         if: github.ref == 'refs/heads/main'
         env:
+          CPU_DIGEST: ${{ needs.cpu.outputs.digest }}
+          VULKAN_DIGEST: ${{ needs.vulkan.outputs.digest }}
+          ROCM_DIGEST: ${{ needs.rocm.outputs.digest }}
           IMAGE_DIGEST: ${{ needs.test-publish.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
           HYPERMESH_RELEASE_KV_NAME: ${{ vars.HYPERMESH_RELEASE_KV_NAME || 'kv-fyber-hmhost' }}

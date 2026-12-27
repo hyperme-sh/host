@@ -15,6 +15,8 @@ the container. A mismatch removes the unstarted container.
 
 For compatibility with previously signed Jetson releases, a missing backend
 label on ARM64 means cuda-jetson only. Other backends require their own label.
-The cuda-sm87 alias resolves to cuda-jetson. The checks described here cover
-official channel and version tags. They do not extend the signing protocol to
-other registries, digest-only references or native executables.
+The cuda-sm87 alias resolves to cuda-jetson.
+Digest-only references to the official repository use the signed release at
+the selected revision. Each additional Linux image has its own digest and
+configuration ID in the same signed manifest. Plane selects the digest for
+the backend. Jetson keeps the latest channel. Native binaries are separate.
