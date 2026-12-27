@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"net"
 	"strings"
 	"time"
 
@@ -32,7 +33,7 @@ func measureFleet(ctx context.Context, runner pathb.Runner, starter any, handle 
 	if len(job.Benchmark.Artifact) > 0 && string(job.Benchmark.Artifact) != "null" {
 		return pathb.Result{Reason: "unsupported_fleet_runner"}
 	}
-	if approval.Task != "chat" || approval.Runner != fleetRunner {
+	if usesFleetAdapter(job) {
 		ms, m, err := runner.FleetObservation(ctx, job)
 		if err != nil {
 			return pathb.Result{Reason: "unsupported_fleet_runner"}
@@ -87,8 +88,33 @@ func (a *Agent) relayFleet(ctx context.Context, job api.Job, res pathb.Result) e
 		return errors.New("fleet_verifier_rejected")
 	}
 	sample.Signature = signature
-	if err = a.client.PostScorecard(ctx, report); err != nil {
+	err = a.client.PostScorecard(ctx, report)
+	if retryFleetUpload(ctx, err) {
+		// The verifier has already signed this exact immutable sample.
+		err = a.client.PostScorecard(ctx, report)
+	}
+	if err != nil {
 		return errors.New("fleet_scorecard_rejected")
 	}
 	return nil
+}
+
+func usesFleetAdapter(job api.Job) bool {
+	return job.ReviewedFleet() && (job.Benchmark.Approval.Task != "chat" || job.Benchmark.Approval.Runner != fleetRunner)
+}
+
+func conflictingFleet(job api.Job) bool {
+	return job.ReviewedFleet() && (job.Kind != api.KindCompactCert || job.MeasurementProtocol != "" || pathb.IsSustainedProtocol(job.SuiteID))
+}
+
+func retryFleetUpload(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil {
+		return false
+	}
+	var status *api.StatusError
+	if errors.As(err, &status) {
+		return status.StatusCode >= 500 && !status.HasRetryAfter
+	}
+	var network net.Error
+	return errors.As(err, &network) && network.Timeout()
 }

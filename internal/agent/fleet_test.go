@@ -100,3 +100,54 @@ func TestFleetRelay(t *testing.T) {
 		})
 	}
 }
+
+func TestFleetProtocols(t *testing.T) {
+	job := api.Job{Kind: api.KindCompactCert, SuiteID: pathb.SuiteThinV1, Benchmark: &api.FleetBenchmark{Approval: &api.FleetApproval{Runner: fleetRunner, Task: "chat"}}}
+	if conflictingFleet(job) || usesFleetAdapter(job) {
+		t.Fatal("expected native decode")
+	}
+	job.Benchmark.Approval.Task = "speech"
+	if !usesFleetAdapter(job) {
+		t.Fatal("speech requires adapter")
+	}
+	for _, p := range []string{pathb.SustainedDecodeProtocol, pathb.SustainedSeriesProtocol} {
+		job.MeasurementProtocol = p
+		if !conflictingFleet(job) {
+			t.Fatal("mixed protocols")
+		}
+		a := Agent{}
+		if got := a.runCertWorkload(context.Background(), job, nil); got.Passed || got.Reason != "conflicting_fleet_protocol" {
+			t.Fatal(got.Reason)
+		}
+	}
+	job.Benchmark = nil
+	if conflictingFleet(job) {
+		t.Fatal("legacy sustained certification blocked")
+	}
+}
+
+func TestFleetRejectsTamperingAndFailedObservations(t *testing.T) {
+	j := api.Job{Kind: api.KindCompactCert, EnvironmentHash: "env", FileHash: "file", Backend: "gpu",
+		Benchmark: &api.FleetBenchmark{Revision: "v1", Approval: &api.FleetApproval{Runner: "runner", Task: "chat", RuntimeHash: "runtime", MinMS: 10, MinRate: 1}}}
+	r := pathb.Result{Passed: true, Measured: true, WorkloadVerified: true, EnvironmentHash: "env", MeasuredGGUFHash: "file", SampleMs: 10, DecodeTokS: 2,
+		Fleet: &api.FleetMeasurement{Passed: true, Samples: 2, Revision: "v1", FileHash: "file", Runner: "runner", RuntimeHash: "runtime", Backend: "gpu", Rate: 2, Metric: "tokens_per_second"}}
+	if !fleetEligible(j, r) {
+		t.Fatal("invalid fixture")
+	}
+	for _, change := range []func(*api.FleetMeasurement){
+		func(m *api.FleetMeasurement) { m.Passed = false },
+		func(m *api.FleetMeasurement) { m.Rate++ },
+		func(m *api.FleetMeasurement) { m.RuntimeHash = "other" },
+		func(m *api.FleetMeasurement) { m.Backend = "cpu" },
+		func(m *api.FleetMeasurement) { m.FileHash = "other" },
+		func(m *api.FleetMeasurement) { m.Signature = "replayed" },
+	} {
+		copy := r
+		sample := *r.Fleet
+		change(&sample)
+		copy.Fleet = &sample
+		if fleetEligible(j, copy) {
+			t.Fatal("accepted changed observation")
+		}
+	}
+}

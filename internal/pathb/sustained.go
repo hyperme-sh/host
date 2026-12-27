@@ -8,6 +8,7 @@ import (
 	"github.com/FyberLabs/hypermesh-host/internal/api"
 	"io"
 	"math"
+	"net"
 	"net/http"
 	"net/url"
 	"time"
@@ -155,7 +156,7 @@ func (r Runner) FleetObservation(ctx context.Context, job api.Job) (int, *api.Fl
 		return 0, nil, invalid
 	}
 	u.Path, u.RawPath, u.RawQuery = "/fleet/observe", "", ""
-	data, err := json.Marshal(map[string]any{"run_id": job.JobID, "task": job.Benchmark.Approval.Task, "model": job.CatalogID, "suite": job.SuiteID, "min_sample_ms": job.Benchmark.Approval.MinMS})
+	data, err := json.Marshal(map[string]any{"run_id": job.JobID, "task": job.Benchmark.Approval.Task, "model": job.CatalogID, "suite": job.SuiteID, "context_tokens": job.CertificationContextTokens, "min_sample_ms": job.Benchmark.Approval.MinMS})
 	if err != nil {
 		return 0, nil, err
 	}
@@ -197,4 +198,23 @@ func decodeObservation(raw []byte, run string) (int, *api.FleetMeasurement, erro
 		return 0, nil, fmt.Errorf("invalid fleet observation")
 	}
 	return sample.MS, &api.FleetMeasurement{Runner: sample.Version, Backend: sample.Backend, Metric: sample.Metric, Rate: sample.Rate, Samples: sample.Samples, Passed: true}, nil
+}
+
+// FleetReady checks the adapter listener without running an inference or
+// requiring chat support. Only the verified container may receive the probe.
+func (r Runner) FleetReady(ctx context.Context) bool {
+	if r.Endpoint == "" || r.Endpoint != r.VerifiedContainerEndpoint {
+		return false
+	}
+	u, err := url.Parse(r.Endpoint)
+	if err != nil || u.Scheme != "http" || u.Port() == "" {
+		return false
+	}
+	dialer := net.Dialer{Timeout: time.Second}
+	conn, err := dialer.DialContext(ctx, "tcp", u.Host)
+	if err != nil {
+		return false
+	}
+	_ = conn.Close()
+	return true
 }

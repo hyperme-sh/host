@@ -5,7 +5,7 @@ The agent verifies the mounted file before and after the run and reads the
 started container image ID. The host-fleet-decode-v1 collector discards one
 warmup and uses server decode counts and elapsed milliseconds. Other admitted
 container runners serve POST /fleet/observe on the isolated workload endpoint,
-accepting run_id (job ID), task, model, suite and min_sample_ms. They return
+accepting run_id (job ID), task, model, suite, context_tokens and min_sample_ms. They return
 Bench fleet-observation-v1. No credentials go to this endpoint. Native and
 compiled workloads without an admitted collector remain unsupported.
 
@@ -19,5 +19,5 @@ canonical document with the resolved class. Return job_id, revision_id,
 algorithm (Ed25519 by default or ES384) and lowercase hex signature.
 Plane verifies the signature against its pinned key before publication.
 Host never has the signing key. Scorecard acceptance precedes success.
-Refusal or missing infrastructure yields a failed job. Result retries reuse
+Refusal or missing infrastructure yields a failed job. One transient upload retry reuses the signed sample. Result retries reuse
 the same verdict. Exploratory and ordinary certification keep their own paths.

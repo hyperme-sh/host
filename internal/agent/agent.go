@@ -843,6 +843,11 @@ func (a *Agent) pullAndRun(ctx context.Context) error {
 	if job == nil {
 		return nil
 	}
+	if conflictingFleet(*job) {
+		return a.postResult(ctx, job.JobID, a.state.DeviceID, api.JobResultRequest{
+			EnvironmentHash: job.EnvironmentHash, UnbenchableReason: "conflicting_fleet_protocol",
+		})
+	}
 	if pathb.IsSustainedProtocol(job.SuiteID) && job.MeasurementProtocol != job.SuiteID {
 		return fmt.Errorf("assigned sustained certification requires a compatible Plane response")
 	}
@@ -902,7 +907,12 @@ func (a *Agent) pullAndRun(ctx context.Context) error {
 		if job.ReviewedFleet() {
 			body.ImageHash = res.MeasuredGGUFHash
 			if !res.Passed {
-				body.UnbenchableReason = "fleet_workload_failed"
+				switch res.Reason {
+				case "runtime_identity_unavailable", "runtime_identity_mismatch", "unsupported_fleet_runner", "fleet_measurement_failed", "expired_fleet_assignment":
+					body.UnbenchableReason = res.Reason
+				default:
+					body.UnbenchableReason = "fleet_workload_failed"
+				}
 			} else if err := a.relayFleet(ctx, *job, res.Result); err != nil {
 				body.Passed, res.Passed = false, false
 				body.UnbenchableReason, res.Reason = err.Error(), err.Error()
