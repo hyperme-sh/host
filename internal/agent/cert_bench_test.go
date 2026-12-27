@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -203,7 +204,7 @@ func TestSustainedCertificationAcceptsApprovedRuntimeTag(t *testing.T) {
 				return []byte(imageID + "\n"), nil
 			}
 		case "image":
-			return []byte(source), nil
+			return []byte("linux/"+goruntime.GOARCH+"|cuda-jetson|"+source), nil
 		}
 		return baseRun(ctx, name, args...)
 	}
