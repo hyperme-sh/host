@@ -61,7 +61,7 @@ func NewLlamaImageVerifier(keyPath string, fingerprints []string, stateDir strin
 		if err != nil || len(fingerprints) == 0 {
 			return errors.New("llama runtime signing trust is unavailable")
 		}
-		if llamaVersion.MatchString(tag) {
+		if llamaVersion.MatchString(tag) || containerImageID.MatchString(tag) {
 			var release llamaRelease
 			err := readLlamaJSON(ctx, client, llamaReleaseAPI+"/tags/test-"+source, "application/vnd.github+json", &release)
 			if err != nil {
@@ -230,9 +230,12 @@ func readLlamaJSON(ctx context.Context, client *http.Client, url, accept string,
 }
 
 func llamaChannelTag(ref string) (string, bool) {
-	repository, tag, ok := strings.Cut(ref, ":")
-	if !ok || strings.Contains(ref, "@") {
-		return "", false
+	name, digest, pinned := strings.Cut(ref, "@")
+	repository, tag, tagged := strings.Cut(name, ":")
+	if !tagged && pinned {
+		// Docker resolves the digest. Verify the created container's exact
+		// configuration against the signed release for its source revision.
+		tag = digest
 	}
 	registry := strings.TrimSuffix(repository, "/llama-runtime")
 	return tag, repository == llamaRepository ||
@@ -318,8 +321,14 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 		Source  string `json:"source_sha"`
 		ImageID string `json:"image_id"`
 	}
+	if json.Unmarshal(raw, &manifest) != nil {
+		return errors.New("invalid signed llama runtime manifest")
+	}
+	if containerImageID.MatchString(tag) {
+		tag = manifest.Version
+	}
 	allowedChannels := expectedManifestChannels(channel, tag)
-	if json.Unmarshal(raw, &manifest) != nil || manifest.Schema != 1 || len(allowedChannels) == 0 ||
+	if manifest.Schema != 1 || len(allowedChannels) == 0 ||
 		!slices.Contains(allowedChannels, manifest.Channel) || manifest.Source != source || manifest.ImageID != imageID ||
 		!llamaVersion.MatchString(manifest.Version) || (llamaVersion.MatchString(tag) && manifest.Version != tag) {
 		return errors.New("signed llama runtime manifest does not match the created container")

@@ -111,6 +111,9 @@ func TestAllOfficialLlamaTagsRequireVerification(t *testing.T) {
 	for _, ref := range []string{
 		llamaTestImage, llamaRepository + ":prod", llamaRepository + ":latest", llamaRepository + ":v0.1.0",
 		"registry.example.azurecr.io/llama-runtime:prod",
+		llamaRepository + "@sha256:" + strings.Repeat("a", 64),
+		llamaTestImage + "@sha256:" + strings.Repeat("b", 64),
+		"registry.example.azurecr.io/llama-runtime@sha256:" + strings.Repeat("c", 64),
 	} {
 		t.Run(ref, func(t *testing.T) {
 			raw := func(context.Context, ...string) ([]byte, error) {
@@ -273,5 +276,20 @@ func TestLlamaRuntimeMismatchNeverStarts(t *testing.T) {
 				t.Fatalf("expected mismatch and cleanup: %v", err)
 			}
 		})
+	}
+}
+
+func TestPinnedLlamaReleaseIdentity(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("a", 64)
+	tag, ok := llamaChannelTag(llamaRepository + "@" + digest)
+	if !ok || tag != digest {
+		t.Fatal("lost pinned reference")
+	}
+	raw := []byte(`{"schema":1,"version":"v1.2.3","channel":"ghcr.io/hyperme-sh/llama-runtime:v1.2.3","source_sha":"source","image_id":"selected"}`)
+	if err := matchLlamaManifest(raw, "prod", tag, "selected", "source"); err != nil {
+		t.Fatal(err)
+	}
+	if err := matchLlamaManifest(raw, "prod", tag, "other", "source"); err == nil {
+		t.Fatal("accepted a different image configuration")
 	}
 }
