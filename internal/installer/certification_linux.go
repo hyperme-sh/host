@@ -95,11 +95,11 @@ func certPreflight(ctx context.Context,p certificationPlan,j registrationJournal
  _,err:=registrationPreflight(ctx,p.Agent,j.Request.ClassID);return err
 }
 func certTunnel(ctx context.Context,p certificationPlan,j registrationJournal,c *hostregistration.Client)error{
- return certTunnelMode(ctx,p,j,c,false)
+ return certTunnelMode(ctx,p,j,c,false,false)
 }
-func certTunnelMode(ctx context.Context,p certificationPlan,j registrationJournal,c *hostregistration.Client,resume bool)error{
+func certTunnelMode(ctx context.Context,p certificationPlan,j registrationJournal,c *hostregistration.Client,resume,retry bool)error{
  prepare:=c.PrepareTunnel
- if resume{prepare=c.PrepareResumeTunnel}
+ if resume{prepare=c.PrepareResumeTunnel}else if retry{prepare=c.PrepareActivationRetryTunnel}
  receipt,err:=prepare(ctx,j.Request,j.DeviceID,j.DeviceSecret);if err!=nil{return err}
  _,err=newWireguardProbe().check(ctx,receipt.Tunnel,j.PrivateKey,j.Request.WGPublicKey,p.Agent.Setup.WireGuardMode,p.SHA256)
  return err
@@ -373,7 +373,7 @@ func activateCertifiedMode(ctx context.Context,p certificationPlan,identity regi
   }
  }
  if err=inactiveMemoryServices(ctx,setupSource{});err!=nil{return err}
- if err=certTunnelMode(ctx,p,identity,c,resume);err!=nil{return err}
+ if err=certTunnelMode(ctx,p,identity,c,resume,j.FailureCode=="service_start"||j.State=="activating"||j.State=="active");err!=nil{return err}
  var permit hostregistration.CertificationRun
  if resume{
   // Maintenance resume is distinct from completing the original enrollment.
