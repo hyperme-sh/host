@@ -24,6 +24,6 @@ jobs:
       attestations: read
       contents: write
       id-token: write
-    uses: hyperme-sh/host/.github/workflows/sign-agent-prod.yml@main
+    uses: hyperme-sh/host/.github/workflows/sign-agent-prod.yml@1118223c7a8f4ebddcb9759d72519ea93acfb4c1
     with:
       version: ${{ inputs.version }}
