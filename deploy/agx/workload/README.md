@@ -63,7 +63,7 @@ Runtime alternative if a later recipe only copies a prebuilt binary: `nvcr.io/nv
 
 That matches JetPack 7.2 host CUDA **13.2.1**, SBSA / aarch64, Ubuntu 24.04. The NGC FROM tag was **registry-listed** (linux/amd64 + linux/arm64) when this recipe was drafted. Treat the FROM as **not yet verified by an on-box build** until someone validates it here.
 
-**L4T major MUST match the host (r39).** Orin is **sm_87** (`CMAKE_CUDA_ARCHITECTURES=87`).
+**L4T major MUST match the host (r39).** Orin is **sm_87** (`CMAKE_CUDA_ARCHITECTURES="87;110"`).
 
 If 13.2.1 hits the driver-allowlist gap on-box, keep **13.0.0 only** as the documented fallback: `nvcr.io/nvidia/cuda:13.0.0-devel-ubuntu24.04` with `-e NVIDIA_DISABLE_REQUIRE=true`. That is an on-box rescue, not a second default FROM.
 
@@ -116,6 +116,6 @@ sudo docker run --runtime=nvidia --platform linux/arm64 \
 - Listen: `0.0.0.0:8080`
 - `POST /v1/chat/completions`
 - GPU path: `--runtime=nvidia` (not x86 `--gpus`)
-- CUDA build target: SM **87** (`CMAKE_CUDA_ARCHITECTURES=87`)
+- CUDA build targets include Orin SM **87** and Thor SM **110** (`CMAKE_CUDA_ARCHITECTURES="87;110"`)
 
 `entrypoint.sh` still checks `/models/model.gguf` and execs `llama-server` with `--alias llama-runtime`. The host agent does not use that alias: llama.cpp CLI flags beat `LLAMA_ARG_*`, so `lease_start` overrides the entrypoint and serves the lease catalog id (for example `llama-3.1-8b-q4`) with `LLAMA_ARG_JINJA=1`, `LLAMA_ARG_CTX_SIZE=16384`, and `LLAMA_ARG_TIMEOUT=1800`. A later image that keeps this entrypoint contract does not need a rebuild for those settings.

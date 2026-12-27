@@ -23,7 +23,7 @@
 # Runtime: docker run --runtime=nvidia \
 #   -v "$HOME"/hypermesh/workload/model.gguf:/models/model.gguf:ro ...
 # (not x86 --gpus). Host driver supplies the real libcuda.so.1.
-# Arch: sm_87, cmake -DCMAKE_CUDA_ARCHITECTURES=87
+# Orin sm_87 and Thor sm_110 share this Jetson image.
 #
 # Fallback only if 13.2.1 driver-allowlist rejects on-box:
 #   FROM nvcr.io/nvidia/cuda:13.0.0-devel-ubuntu24.04
@@ -78,7 +78,7 @@ WORKDIR /src
 #     libllama.so* libggml*.so* list (that list would Exit 127 again).
 #     The ldd guard below fails the build if anything but libcuda is missing.
 #   - GGML_CUDA is the CUDA switch (LLAMA_CUBLAS is a FATAL_ERROR; we
-#     already used GGML_CUDA). CMAKE_CUDA_ARCHITECTURES=87 unchanged.
+#     already used GGML_CUDA).
 #   - LLAMA_CURL is deprecated/ignored; HTTPS is LLAMA_OPENSSL. The jailed
 #     workload has no egress and never downloads models, so OPENSSL=OFF and
 #     libcurl4-openssl-dev is dropped.
@@ -99,7 +99,7 @@ RUN ln -sf "${CUDA_HOME}/lib64/stubs/libcuda.so" "${CUDA_HOME}/lib64/stubs/libcu
     && test "$(git -C llama.cpp rev-parse HEAD)" = "${LLAMA_CPP_COMMIT}" \
     && cmake -S llama.cpp -B build \
         -DGGML_CUDA=ON \
-        -DCMAKE_CUDA_ARCHITECTURES=87 \
+        -DCMAKE_CUDA_ARCHITECTURES="87;110" \
         -DLLAMA_BUILD_IS_DEV=OFF \
         -DLLAMA_OPENSSL=OFF \
         -DLLAMA_USE_PREBUILT_UI=OFF \

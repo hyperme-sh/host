@@ -143,6 +143,8 @@ class PublishSourceContract(unittest.TestCase):
         packaging = Path(__file__).resolve().parent
         root = packaging.parent.parent
         dockerfile = (root / "deploy/agx/workload/Dockerfile").read_text()
+        self.assertIn('-DCMAKE_CUDA_ARCHITECTURES="87;110"', dockerfile)
+        self.assertIn("--target llama-server llama-bench", dockerfile)
         publish = (packaging / "publish-test.sh").read_text()
         self.assertIn('--build-arg "LLAMA_CPP_COMMIT=${llama_cpp_commit}"', publish)
         self.assertIn(
