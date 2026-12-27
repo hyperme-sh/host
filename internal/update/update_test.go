@@ -871,7 +871,11 @@ func TestReleaseWorkflowContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prod := string(promote)
+	signedJob, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "sign-agent-prod.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prod := string(promote) + string(signedJob)
 	if strings.Contains(text, "HYPERMESH_HOST_RELEASE_PROD_CLIENT_ID") ||
 		strings.Contains(text, "publish-agent.sh prod") || strings.Contains(prod, "schedule:") {
 		t.Fatal("only an explicit promotion dispatch may use the prod publisher")

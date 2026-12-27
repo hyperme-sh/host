@@ -157,7 +157,7 @@ class PublishSourceContract(unittest.TestCase):
 
     def test_promotion_uses_version_tag_before_registry_credentials(self):
         root = Path(__file__).resolve().parents[2]
-        workflow = (root / ".github/workflows/llama-runtime-promote.yml").read_text()
+        workflow = (root / ".github/workflows/sign-runtime-prod.yml").read_text()
         promote = workflow.split("\n  promote:\n", 1)[1]
         condition = promote.split("    if: >-", 1)[1].split("    runs-on:", 1)[0]
         self.assertIn("startsWith(github.ref, 'refs/tags/v') &&", condition)
@@ -204,14 +204,14 @@ class PromotionContract(unittest.TestCase):
 
     def test_production_mirror_has_its_own_credential_and_verifies_ghcr_first(self):
         root = Path(__file__).resolve().parents[2]
-        publisher = (root / ".github/workflows/llama-runtime-promote.yml").read_text()
+        publisher = (root / ".github/workflows/sign-runtime-prod.yml").read_text()
         canonical, mirror_job = publisher.split("\n  mirror:\n", 1)
         self.assertNotIn("ACR_", canonical)
         self.assertNotIn("HYPERMESH_HOST_RUNTIME_PROD_CLIENT_ID", canonical)
         self.assertIn("Record PROD channel checkpoint", canonical)
         self.assertIn("needs: promote", mirror_job)
         self.assertIn("digest: ${{ needs.promote.outputs.digest }}", mirror_job)
-        self.assertIn("uses: ./.github/workflows/llama-runtime-mirror-prod.yml\n", mirror_job)
+        self.assertIn("uses: hyperme-sh/host/.github/workflows/llama-runtime-mirror-prod.yml@main\n", mirror_job)
 
         mirror = (root / ".github/workflows/llama-runtime-mirror-prod.yml").read_text()
         self.assertIn("github.event_name == 'workflow_dispatch'", mirror)
@@ -425,12 +425,14 @@ class PublishChannelContract(unittest.TestCase):
     def test_channel_workflows_have_distinct_histories_and_serialize_writes(self):
         root = Path(__file__).resolve().parents[2]
         test = (root / ".github/workflows/llama-runtime.yml").read_text()
-        prod = (root / ".github/workflows/llama-runtime-promote.yml").read_text()
+        prod = (root / ".github/workflows/sign-runtime-prod.yml").read_text()
+        caller = (root / ".github/workflows/llama-runtime-promote.yml").read_text()
+        self.assertIn("uses: hyperme-sh/host/.github/workflows/sign-runtime-prod.yml@main", caller)
         self.assertIn("Record TEST channel checkpoint", test)
         self.assertNotIn("Record PROD channel checkpoint", test)
         self.assertIn("Record PROD channel checkpoint", prod)
         self.assertNotIn("    branches:", prod)
-        for workflow in (test, prod):
+        for workflow in (test, caller):
             self.assertIn("group: llama-runtime-publish", workflow)
 
     def test_signed_pointer_update_compares_the_snapshot_it_will_replace(self):
