@@ -155,18 +155,18 @@ class PublishSourceContract(unittest.TestCase):
         self.assertLess(clone, verify)
         self.assertLess(verify, compile_source)
 
-    def test_promotion_uses_main_before_registry_credentials(self):
+    def test_promotion_uses_version_tag_before_registry_credentials(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/llama-runtime-promote.yml").read_text()
         promote = workflow.split("\n  promote:\n", 1)[1]
         condition = promote.split("    if: >-", 1)[1].split("    runs-on:", 1)[0]
-        self.assertIn("github.ref == 'refs/heads/main' &&", condition)
-        checkout = promote.split("      - name: Checkout main dispatch commit", 1)[1]
-        checkout, verify = checkout.split("      - name: Verify main dispatch checkout", 1)
+        self.assertIn("startsWith(github.ref, 'refs/tags/v') &&", condition)
+        checkout = promote.split("      - name: Checkout version tag dispatch commit", 1)[1]
+        checkout, verify = checkout.split("      - name: Verify version tag dispatch checkout", 1)
         self.assertIn("ref: ${{ github.sha }}", checkout)
         self.assertIn("fetch-depth: 0", checkout)
         pre_login = verify.split("      - name: Log in to GHCR", 1)[0]
-        self.assertIn('[ "$GITHUB_REF" != refs/heads/main ]', pre_login)
+        self.assertIn('[ "$GITHUB_REF" != "refs/tags/$VERSION" ]', pre_login)
         self.assertIn('[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]', pre_login)
 
 
@@ -215,7 +215,7 @@ class PromotionContract(unittest.TestCase):
 
         mirror = (root / ".github/workflows/llama-runtime-mirror-prod.yml").read_text()
         self.assertIn("github.event_name == 'workflow_dispatch'", mirror)
-        self.assertIn("github.workflow_ref == 'hyperme-sh/host/.github/workflows/llama-runtime-promote.yml@refs/heads/main'", mirror)
+        self.assertIn("github.workflow_ref == format('hyperme-sh/host/.github/workflows/llama-runtime-promote.yml@{0}', github.ref)", mirror)
         self.assertIn("client-id: ${{ vars.HYPERMESH_HOST_RUNTIME_PROD_CLIENT_ID }}", mirror)
         self.assertIn('resolve_registry_ref_for_digest "$IMAGE_DIGEST"', mirror)
         self.assertIn('$GHCR_IMAGE:prod', mirror)

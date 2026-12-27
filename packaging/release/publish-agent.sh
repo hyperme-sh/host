@@ -105,7 +105,10 @@ esac
 : "${GITHUB_SHA:?}"
 : "${GITHUB_REPOSITORY:?}"
 : "${GH_TOKEN:?}"
-# Default resource names. A non-empty repository variable replaces a default.
+if [[ "$channel" == test ]]; then
+  : "${HYPERMESH_RELEASE_GPG_KEY_SECRET:?TEST key required}"
+  : "${HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET:?TEST key mode required}"
+fi
 : "${HYPERMESH_RELEASE_KV_NAME:?Infra Host signing vault required}"
 : "${HYPERMESH_RELEASE_GPG_KEY_SECRET:=hypermesh-host-release-gpg-private-key}"
 : "${HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET:=hypermesh-host-release-gpg-passphrase}"
@@ -257,6 +260,7 @@ load_signing_material \
   "$HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET"
 gnupg=${GNUPGHOME:?}
 fpr=$signing_fpr
+check_channel_signer "$channel" "$fpr"
 
 if [[ "$reuse" == 1 ]]; then
   # The stored checksums stay signed by the original signature.

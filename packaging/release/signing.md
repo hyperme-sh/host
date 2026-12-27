@@ -70,3 +70,7 @@ step after App configuration.
 
 References: [GitHub release permission requirements](https://docs.github.com/en/rest/releases/releases#create-a-release)
 and [installation token action](https://github.com/actions/create-github-app-token).
+
+TEST uses HOST_TEST_GPG_KEY_NAME and an independent unprotected signing key.
+The unprotected-test mode skips the production passphrase lookup only for the
+declared TEST key. See [channel signing](../../docs/features/release-signing.md).

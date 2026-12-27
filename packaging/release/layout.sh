@@ -1019,7 +1019,9 @@ load_signing_material() {
   # Infra omits this optional secret for an unprotected signing key.
   # Capture diagnostics privately; never turn access/network errors into an
   # empty passphrase. GPG still must successfully sign and verify artifacts.
-  if ! az keyvault secret show --vault-name "$vault" --name "$pass_secret" --query value -o tsv > "$pass_file" 2> "${home}/pass-error"; then
+  if [ "$pass_secret" = unprotected-test ] && [ "$key_secret" = host-test-gpg-private-key ]; then
+    : > "$pass_file"
+  elif ! az keyvault secret show --vault-name "$vault" --name "$pass_secret" --query value -o tsv > "$pass_file" 2> "${home}/pass-error"; then
     if grep -q '^ERROR: (SecretNotFound)' "${home}/pass-error"; then
       : > "$pass_file"
       echo "hypermesh release: optional signing passphrase absent; using an empty passphrase" >&2
@@ -1173,4 +1175,12 @@ require_test_only_source() {
   esac
   echo "hypermesh release: test-only dispatch requires main at the exact expected_source_sha" >&2
   return 1
+}
+
+# Both publishing paths must agree with the independently bundled bootstrap trust.
+check_channel_signer() {
+  case "$1:$2" in
+    test:837D84BB906E55403C6F0FBDE9193E75D51BAB31|prod:1540ED8CD1EC4BDF72949FC78D741FF786A369FD) return 0 ;;
+    *) echo 'Host signing identity differs from the selected channel' >&2; return 1 ;;
+  esac
 }

@@ -13,7 +13,8 @@ version_tag=${2:?}
 SOURCE_SHA=${3:?}
 digest=${4:?}
 pointer=${5:?}
-if [[ "${GITHUB_REF:?}" != refs/heads/main ||
+if [[ ( "$channel" == test && "${GITHUB_REF:?}" != refs/heads/main ) ||
+      ( "$channel" == prod && "$GITHUB_REF" != "refs/tags/$version_tag" ) ||
       ! "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ || ! "$digest" =~ ^sha256:[a-f0-9]{64}$ ||
       ! "$version_tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "llama-runtime: invalid signed image identity" >&2
@@ -50,6 +51,7 @@ trap 'wipe_gnupg_home "${GNUPGHOME:-}"; rm -rf -- "$proof_dir"' EXIT
 unset GNUPGHOME GITHUB_ENV
 load_signing_material "${HYPERMESH_RELEASE_KV_NAME:?}" "${HYPERMESH_RELEASE_GPG_KEY_SECRET:?}" \
   "${HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET:?}"
+check_channel_signer "$channel" "$signing_fpr"
 
 jq -n --arg channel "ghcr.io/hyperme-sh/llama-runtime:$registry_channel" --arg version "$version_tag" \
   --arg source "$SOURCE_SHA" --arg image "$image_id" \

@@ -205,6 +205,19 @@ class BootstrapTests(unittest.TestCase):
         rows = self.gpg("--with-colons", "--show-keys", str(key_path)).decode().splitlines()
         primary = next(row.split(":")[9] for row in rows if row.startswith("fpr:"))
         self.assertEqual(primary, bootstrap.TRUSTED_FINGERPRINT)
+        self.assertEqual(bootstrap.TEST_KEY, (SOURCE.parent / "trust/host-test.pub").read_bytes())
+        key_path.write_bytes(bootstrap.TEST_KEY)
+        rows = self.gpg("--with-colons", "--show-keys", str(key_path)).decode().splitlines()
+        self.assertEqual(next(r.split(":")[9] for r in rows if r.startswith("fpr:")), bootstrap.TEST_FINGERPRINT)
+        self.assertNotEqual(bootstrap.TEST_FINGERPRINT, primary)
+
+    def test_signer_matches_bootstrap_channel(self):
+        for channel in ("test", "prod"):
+            for key in (bootstrap.TEST_FINGERPRINT, bootstrap.TRUSTED_FINGERPRINT):
+                result = subprocess.run(["bash", "-c", 'source "$1"; check_channel_signer "$2" "$3"',
+                                         "test", str(SOURCE.parent / "release/layout.sh"), channel, key],
+                                        capture_output=True)
+                self.assertEqual(result.returncode == 0, (channel == "test") == (key == bootstrap.TEST_FINGERPRINT))
 
     def test_cli_uses_bundled_trust_and_exports_without_overwrite(self):
         with tempfile.TemporaryDirectory() as directory:
@@ -214,11 +227,11 @@ class BootstrapTests(unittest.TestCase):
                     "--output", str(Path(directory) / "deploy"), "--key-output", str(key)]
             with mock.patch("sys.argv", argv), mock.patch.object(bootstrap, "bootstrap", side_effect=self.stage_verified) as run:
                 bootstrap.main()
-                self.assertEqual(run.call_args.args[4:6], (bootstrap.TRUSTED_KEY, bootstrap.TRUSTED_FINGERPRINT))
-                self.assertEqual(key.read_bytes(), bootstrap.TRUSTED_KEY)
+                self.assertEqual(run.call_args.args[4:6], (bootstrap.TEST_KEY, bootstrap.TEST_FINGERPRINT))
+                self.assertEqual(key.read_bytes(), bootstrap.TEST_KEY)
                 with self.assertRaises(SystemExit):
                     bootstrap.main()
-                self.assertEqual(key.read_bytes(), bootstrap.TRUSTED_KEY)
+                self.assertEqual(key.read_bytes(), bootstrap.TEST_KEY)
 
     def test_overwrite_requires_request_and_rolls_back_publication_failure(self):
         with tempfile.TemporaryDirectory() as directory:

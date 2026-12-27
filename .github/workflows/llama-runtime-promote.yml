@@ -33,7 +33,7 @@ jobs:
       version: ${{ steps.publish.outputs.version }}
     if: >-
       github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main' &&
+      startsWith(github.ref, 'refs/tags/v') &&
       inputs.promote_version != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -47,7 +47,7 @@ jobs:
       - name: Azure config dir
         run: echo "AZURE_CONFIG_DIR=$RUNNER_TEMP/az" >> "$GITHUB_ENV"
 
-      - name: Checkout main dispatch commit
+      - name: Checkout version tag dispatch commit
         # actions/checkout v7.0.1
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -55,13 +55,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Verify main dispatch checkout
+      - name: Verify version tag dispatch checkout
+        env:
+          VERSION: ${{ inputs.promote_version }}
         run: |
           set -euo pipefail
-          if [ "$GITHUB_REF" != refs/heads/main ] || [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
-            echo "llama-runtime: promotion requires the main dispatch commit" >&2
+          if [ "$GITHUB_REF" != "refs/tags/$VERSION" ] || [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
+            echo "llama-runtime: promotion requires the matching vX.Y.Z tag" >&2
             exit 1
           fi
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 
       - name: Set up Docker Buildx
         # docker/setup-buildx-action v3.11.0
@@ -79,7 +82,7 @@ jobs:
         # azure/login v3.1.0
         uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906
         with:
-          client-id: ${{ vars.HYPERMESH_HOST_RELEASE_TEST_CLIENT_ID }}
+          client-id: ${{ vars.HYPERMESH_HOST_RELEASE_PROD_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
           allow-no-subscriptions: true
