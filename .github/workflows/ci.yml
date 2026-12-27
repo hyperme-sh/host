@@ -357,3 +357,29 @@ jobs:
           mkdir -p "$DOCKER_CONFIG"
           chmod 700 "$DOCKER_CONFIG"
           bash deploy/native-crash/publish-ghcr.sh
+
+  portable-runtime:
+    if: github.event_name == 'pull_request'
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [llama-cpp-cpu, llama-cpp-vulkan, hip-rocm]
+    runs-on: ${{ matrix.backend == 'llama-cpp-cpu' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Build changed runtime recipes without publication
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BACKEND: ${{ matrix.backend }}
+        run: |
+          set -euo pipefail
+          if git diff --quiet "$BASE_SHA" HEAD -- deploy/portable packaging/llama-runtime/LLAMA_CPP_REF packaging/llama-runtime/LLAMA_CPP_COMMIT .github/workflows/build-runtime-backend.yml; then
+            exit 0
+          fi
+          docker build --build-arg BACKEND \
+            --build-arg "LLAMA_CPP_REF=$(cat packaging/llama-runtime/LLAMA_CPP_REF)" \
+            --build-arg "LLAMA_CPP_COMMIT=$(cat packaging/llama-runtime/LLAMA_CPP_COMMIT)" deploy/portable
