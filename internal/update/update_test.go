@@ -916,7 +916,7 @@ func TestReleaseWorkflowContract(t *testing.T) {
 		"uses: actions/setup-go@",
 		"go-version-file: go.mod",
 		"uses: azure/login@",
-		"kv-fyber-hmhost",
+		"vars.HYPERMESH_RELEASE_KV_NAME }}",
 		"hypermesh-host-release-gpg-private-key",
 		"hypermesh-host-release-gpg-passphrase",
 		"storage-blob-preview",
@@ -1104,7 +1104,7 @@ func TestReleaseWorkflowContract(t *testing.T) {
 		"channel_for_ref",
 		"refs/heads/main",
 		"refs/tags/v*",
-		"kv-fyber-hmhost",
+		"HYPERMESH_RELEASE_KV_NAME:?",
 		"hypermesh-host-release-gpg-private-key",
 		"hypermesh-host-release-gpg-passphrase",
 		"channel_write_allowed",
@@ -2693,5 +2693,15 @@ func TestTickUsesInstalledOriginForProductionSwitch(t *testing.T) {
 				t.Fatalf("%+v installed=%v restarted=%v", p, installed, restarted)
 			}
 		})
+	}
+}
+
+func TestHostSigningSource(t *testing.T) {
+	for _, workflow := range []string{"release", "promote", "llama-runtime", "llama-runtime-promote"} {
+		raw, err := os.ReadFile("../../.github/workflows/" + workflow + ".yml")
+		if err != nil { t.Fatal(err) }
+		if !strings.Contains(string(raw), "HYPERMESH_RELEASE_KV_NAME: ${{ vars.HYPERMESH_RELEASE_KV_NAME }}") || strings.Contains(string(raw), "kv-fyber-hmhost") {
+			t.Errorf("%s must consume the Infra signing variable without fallback", workflow)
+		}
 	}
 }
