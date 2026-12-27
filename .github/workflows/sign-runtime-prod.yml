@@ -52,12 +52,14 @@ jobs:
       - name: Verify version tag dispatch checkout
         env:
           VERSION: ${{ inputs.promote_version }}
+          SELECTED_SOURCE: ${{ inputs.promote_source_sha }}
         run: |
           set -euo pipefail
           if [ "$GITHUB_REF" != "refs/tags/$VERSION" ] || [ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]; then
             echo "llama-runtime: promotion requires the matching vX.Y.Z tag" >&2
             exit 1
           fi
+          test "$SELECTED_SOURCE" = "$GITHUB_SHA"
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main
 
       - name: Set up Docker Buildx
