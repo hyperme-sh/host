@@ -37,18 +37,21 @@ reuse_spec.loader.exec_module(validate_proof_reuse)
 class PortableImages(unittest.TestCase):
     def test_variant_identity(self):
         import variants
+        source = "b" * 40
+        with self.assertRaises(ValueError):
+            variants.collect("prod", "--help")
         digest = "sha256:" + "a" * 64
         with mock.patch.dict(os.environ, {k: digest for k in ("CPU_DIGEST", "VULKAN_DIGEST", "ROCM_DIGEST")}):
             replies = []
             for backend, arch in variants.TARGETS.items():
-                labels = {"sh.hyperme.runtime.backend": backend, "org.opencontainers.image.revision": "source"}
+                labels = {"sh.hyperme.runtime.backend": backend, "org.opencontainers.image.revision": source}
                 replies.extend([{"os": "linux", "architecture": arch, "config": {"Labels": labels}},
                                 {"config": {"digest": digest}}])
             with mock.patch.object(variants, "read_json", side_effect=replies):
-                self.assertEqual(set(variants.collect("test", "source")), set(variants.TARGETS))
+                self.assertEqual(set(variants.collect("test", source)), set(variants.TARGETS))
             with mock.patch.object(variants, "read_json", return_value=replies[2]):
                 with self.assertRaises(ValueError):
-                    variants.collect("test", "source")
+                    variants.collect("test", source)
 
 
 class RegistryTagHelpers(unittest.TestCase):

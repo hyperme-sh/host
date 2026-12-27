@@ -45,7 +45,7 @@ if [[ ! "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]]; then
   exit 1
 fi
 
-variants=$(python3 "$root/packaging/llama-runtime/variants.py" "$channel" "$SOURCE_SHA")
+variants=$(SIGNING_CHANNEL="$channel" SIGNING_SOURCE="$SOURCE_SHA" python3 "$root/packaging/llama-runtime/variants.py")
 proof_dir=$(mktemp -d)
 trap 'wipe_gnupg_home "${GNUPGHOME:-}"; rm -rf -- "$proof_dir"' EXIT
 unset GNUPGHOME GITHUB_ENV

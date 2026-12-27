@@ -18,10 +18,13 @@ def read_json(*args):
 def checked_digest(value):
     if not isinstance(value, str) or not re.fullmatch("sha256:[a-f0-9]{64}", value):
         raise ValueError("missing Linux backend digest")
-    return value
+    return "sha256:" + bytes.fromhex(value[7:]).hex()
 
 
 def collect(channel, source):
+    if not re.fullmatch("[0-9a-f]{40}", source) or channel not in ("test", "prod"):
+        raise ValueError("invalid source or channel")
+    source = bytes.fromhex(source).hex()
     if channel == "prod":
         previous = read_json("gh", "release", "download", "test-" + source,
                              "--pattern", "llama-runtime-image.json", "--output", "-")
@@ -53,4 +56,4 @@ def collect(channel, source):
 
 
 if __name__ == "__main__":
-    print(json.dumps(collect(*sys.argv[1:])))
+    print(json.dumps(collect(os.environ["SIGNING_CHANNEL"], os.environ["SIGNING_SOURCE"])))

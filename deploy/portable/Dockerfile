@@ -2,7 +2,7 @@
 ARG BACKEND=llama-cpp-cpu
 FROM ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09 AS llama-cpp-cpu
 FROM llama-cpp-cpu AS llama-cpp-vulkan
-RUN apt-get update && apt-get install -y --no-install-recommends libvulkan-dev glslc mesa-vulkan-drivers && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends libvulkan-dev glslc spirv-headers mesa-vulkan-drivers && rm -rf /var/lib/apt/lists/*
 FROM rocm/dev-ubuntu-24.04:7.2.4-complete@sha256:92f309c51b52cef8762867848f1529dee821624f23cd5df38455e819538f762f AS hip-rocm
 ENV PATH="/opt/rocm/bin:${PATH}"
 FROM ${BACKEND} AS build
@@ -28,4 +28,6 @@ RUN set -eu; \
     cp -a /build/bin/lib*.so* /usr/local/lib/; ldconfig; \
     rm -rf /src /build; \
     llama-server --version; llama-bench --help >/dev/null
+# Host mounts a root-owned 0600 GGUF read-only. The workload drops all
+# capabilities and uses no-new-privileges and a read-only root filesystem.
 ENTRYPOINT ["llama-server"]
