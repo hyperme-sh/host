@@ -20,3 +20,8 @@ Digest-only references to the official repository use the signed release at
 the selected revision. Each additional Linux image has its own digest and
 configuration ID in the same signed manifest. Plane selects the digest for
 the backend. Jetson keeps the latest channel. Native binaries are separate.
+
+Portable images default to UID and GID 65532. For private model files Host
+runs the isolated process as the file owner so a root-owned 0600 model
+remains readable without broadening host permissions. Docker still drops
+all capabilities. AMD devices use the numeric render groups from the host.

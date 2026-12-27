@@ -71,6 +71,7 @@ func HIPStartArgs(spec Spec, ref string) []string {
 		"-p", publishSpec(spec.HostPort, spec.BindAddress),
 		"-v", ggufBind(spec.GGUFPath),
 	}
+	args = append(args, portableAccess(ref, spec.GGUFPath, BackendHIPROCm)...)
 	args = append(args, JailArgs()...)
 	if name := ContainerName(spec.LeaseID); name != "hypermesh-" {
 		args = append(args, "--name", name)

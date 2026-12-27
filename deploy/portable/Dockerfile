@@ -28,6 +28,5 @@ RUN set -eu; \
     cp -a /build/bin/lib*.so* /usr/local/lib/; ldconfig; \
     rm -rf /src /build; \
     llama-server --version; llama-bench --help >/dev/null
-# Host mounts a root-owned 0600 GGUF read-only. The workload drops all
-# capabilities and uses no-new-privileges and a read-only root filesystem.
+USER 65532:65532
 ENTRYPOINT ["llama-server"]

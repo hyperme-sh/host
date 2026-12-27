@@ -225,6 +225,7 @@ func StartArgs(spec Spec, ref string) []string {
 
 func containerStartArgs(spec Spec, ref, command string, runtimeArgs ...string) []string {
 	args := append([]string{"run", "-d"}, runtimeArgs...)
+	args = append(args, portableAccess(ref, spec.GGUFPath, spec.Backend, runtimeArgs...)...)
 	args = append(args,
 		"-p", publishSpec(spec.HostPort, spec.BindAddress),
 		"-v", ggufBind(spec.GGUFPath),
