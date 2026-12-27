@@ -231,8 +231,8 @@ func readLlamaJSON(ctx context.Context, client *http.Client, url, accept string,
 
 func llamaChannelTag(ref string) (string, bool) {
 	name, digest, pinned := strings.Cut(ref, "@")
-	repository, tag, tagged := strings.Cut(name, ":")
-	if !tagged && pinned {
+	repository, tag, _ := strings.Cut(name, ":")
+	if pinned {
 		// Docker resolves the digest. Verify the created container's exact
 		// configuration against the signed release for its source revision.
 		tag = digest
