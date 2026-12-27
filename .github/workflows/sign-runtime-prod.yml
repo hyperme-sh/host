@@ -108,7 +108,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    uses: hyperme-sh/host/.github/workflows/llama-runtime-mirror-prod.yml@main
+    uses: hyperme-sh/host/.github/workflows/llama-runtime-mirror-prod.yml@26a1e53389ddfac50ce92c0baf820df05811ab51
     with:
       version: ${{ needs.promote.outputs.version }}
       digest: ${{ needs.promote.outputs.digest }}

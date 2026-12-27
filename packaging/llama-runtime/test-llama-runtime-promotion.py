@@ -211,7 +211,7 @@ class PromotionContract(unittest.TestCase):
         self.assertIn("Record PROD channel checkpoint", canonical)
         self.assertIn("needs: promote", mirror_job)
         self.assertIn("digest: ${{ needs.promote.outputs.digest }}", mirror_job)
-        self.assertIn("uses: hyperme-sh/host/.github/workflows/llama-runtime-mirror-prod.yml@main\n", mirror_job)
+        self.assertIn("uses: hyperme-sh/host/.github/workflows/llama-runtime-mirror-prod.yml@26a1e53389ddfac50ce92c0baf820df05811ab51\n", mirror_job)
 
         mirror = (root / ".github/workflows/llama-runtime-mirror-prod.yml").read_text()
         self.assertIn("github.event_name == 'workflow_dispatch'", mirror)
