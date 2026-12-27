@@ -30,6 +30,8 @@ def collect(channel, source):
                              "--pattern", "llama-runtime-image.json", "--output", "-")
         if previous["source_sha"] != source:
             raise ValueError("runtime source mismatch")
+        if "variants" not in previous:
+            return {}
         digests = {k: v["digest"] for k, v in previous["variants"].items()}
     else:
         digests = dict(zip(TARGETS, (os.environ[k] for k in ("CPU_DIGEST", "VULKAN_DIGEST", "ROCM_DIGEST"))))

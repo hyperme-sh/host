@@ -33,6 +33,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      actions: read
     uses: ./.github/workflows/build-runtime-backend.yml
     with:
       backend: llama-cpp-cpu
@@ -42,6 +43,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      actions: read
     uses: ./.github/workflows/build-runtime-backend.yml
     with:
       backend: llama-cpp-vulkan
@@ -51,6 +53,7 @@ jobs:
     permissions:
       contents: read
       packages: write
+      actions: read
     uses: ./.github/workflows/build-runtime-backend.yml
     with:
       backend: hip-rocm

@@ -38,6 +38,8 @@ class PortableImages(unittest.TestCase):
     def test_variant_identity(self):
         import variants
         source = "b" * 40
+        with mock.patch.object(variants, "read_json", return_value={"source_sha": source}):
+            self.assertEqual(variants.collect("prod", source), {})
         with self.assertRaises(ValueError):
             variants.collect("prod", "--help")
         digest = "sha256:" + "a" * 64

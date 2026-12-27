@@ -26,6 +26,9 @@ until (( --attempt == 0 )); do
     trap 'rm -rf -- "$DOCKER_CONFIG"' EXIT
     printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
     immutable_ref="${GHCR_IMAGE:?}:$(immutable_revision_tag "${GITHUB_SHA:?}")"
+    if [[ "${RECOVER_BY_DIGEST:-}" == true ]]; then
+      immutable_ref="$GHCR_IMAGE@$digest"
+    fi
     [[ "$(remote_manifest_digest "$immutable_ref" 2>"$REGISTRY_LOOKUP_ERR")" == "$digest" ]]
     printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
     exit 0

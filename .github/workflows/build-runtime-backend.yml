@@ -11,6 +11,7 @@ on:
 permissions:
   contents: read
   packages: write
+  actions: read
 jobs:
   build:
     runs-on: ${{ inputs.backend == 'llama-cpp-cpu' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
@@ -27,11 +28,24 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - id: recover
+        if: github.run_attempt > 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GHCR_IMAGE: ghcr.io/hyperme-sh/llama-runtime
+          PUBLICATION_JOB_NAME: Published ${{ inputs.backend }}
+          RECOVER_BY_DIGEST: "true"
+        run: bash packaging/llama-runtime/recover-version-image.sh
       - id: build
         env:
           BACKEND: ${{ inputs.backend }}
+          RECOVERED: ${{ steps.recover.outputs.digest }}
         run: |
           set -euo pipefail
+          if [[ -n "$RECOVERED" ]]; then
+            echo "digest=$RECOVERED" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           docker buildx build --build-arg BACKEND \
             --build-arg "LLAMA_CPP_REF=$(cat packaging/llama-runtime/LLAMA_CPP_REF)" \
             --build-arg "LLAMA_CPP_COMMIT=$(cat packaging/llama-runtime/LLAMA_CPP_COMMIT)" \
@@ -41,3 +55,13 @@ jobs:
           digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/meta.json")
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  published:
+    needs: build
+    name: Published ${{ inputs.backend }} ${{ needs.build.outputs.digest }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: '[[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]'
