@@ -4,7 +4,7 @@ import "testing"
 
 func TestSystemMatrixCoverage(t *testing.T) {
 	matrix := Systems()
-	if matrix.Schema != 1 || matrix.MinimumMemoryGiB != 16 || matrix.MaximumMemoryGiB != nil || len(matrix.Systems) != 8 || len(matrix.Accelerators) != 5 {
+	if matrix.Schema != 1 || matrix.MinimumMemoryGiB != 16 || matrix.MaximumMemoryGiB != nil || len(matrix.Systems) != 10 || len(matrix.Accelerators) != 5 {
 		t.Fatalf("bad matrix %+v", matrix)
 	}
 	seen := map[string]bool{}
@@ -30,6 +30,9 @@ func TestSystemIdentityDoesNotCapMemoryOrGuessGPU(t *testing.T) {
 		id    string
 	}{
 		{Facts{Arch: "arm64", Model: "Radxa ROCK 5B+"}, "radxa-rock-5"},
+		{Facts{Arch: "arm64", Model: "NVIDIA Jetson AGX Thor", Tegra: true}, "thor"},
+		{Facts{Arch: "arm64", Model: "Radxa Dragon Q8B"}, "radxa-dragon-q8b"},
+		{Facts{Arch: "arm64", Model: "Radxa ROCK 5 ITX+"}, "radxa-rock-5"},
 		{Facts{Arch: "arm64", Model: "Radxa Orion O6N"}, "radxa-orion-o6n"},
 		{Facts{Arch: "arm64", Model: "Renesas RZ/V2H EVK"}, "renesas-rz-v2h"},
 		{Facts{Arch: "arm64", Model: "Seeed J4012 Orin NX", Tegra: true}, "seeed-j4012"},

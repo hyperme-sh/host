@@ -64,6 +64,10 @@ func SystemID(f Facts) string {
 		switch {
 		case f.Metal:
 			return "apple-silicon"
+		case f.Tegra && strings.Contains(model, "thor"):
+			return "thor"
+		case strings.Contains(model, "radxa") && strings.Contains(model, "q8b"):
+			return "radxa-dragon-q8b"
 		case f.Tegra && strings.Contains(model, "agx"):
 			return "jetson-agx-orin"
 		case f.Tegra && (strings.Contains(model, "orin nx") || strings.Contains(model, "j4012")):

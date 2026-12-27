@@ -17,7 +17,6 @@ import (
 	"time"
 
 	"github.com/FyberLabs/hypermesh-host/internal/api"
-	"github.com/FyberLabs/hypermesh-host/internal/bench"
 	"github.com/FyberLabs/hypermesh-host/internal/hardware"
 	"github.com/FyberLabs/hypermesh-host/internal/logsafe"
 	"github.com/FyberLabs/hypermesh-host/internal/pathb"
@@ -68,10 +67,6 @@ type Agent struct {
 	resultTries     int
 	resultRetryWait time.Duration
 	ownerMu         sync.Mutex
-	// inspectCatalog reads a local repo digest. Nil uses bench.Resolve,
-	// which pulls the workload tag when the image is not already local.
-	inspectCatalog func(ctx context.Context, catalogID string) string
-	digests        map[string]string
 	// certReadyWait bounds how long init waits for the cert container
 	// to answer. Zero uses three minutes. Tests set a short wait.
 	certReadyWait time.Duration
@@ -939,33 +934,6 @@ func (a *Agent) reportScorecard(ctx context.Context, job api.Job, res pathb.Resu
 		ImageRef: job.ImageRef, SampleMs: res.SampleMs,
 		DecodeTokS: res.DecodeTokS, ThermalC: res.ThermalC, Sustained: false,
 	})
-}
-
-func (a *Agent) catalogDigest(ctx context.Context, catalogID string) string {
-	if a.digests != nil {
-		if digest := strings.TrimSpace(a.digests[catalogID]); digest != "" {
-			return digest
-		}
-	}
-	var digest string
-	if a.inspectCatalog != nil {
-		digest = a.inspectCatalog(ctx, catalogID)
-	} else {
-		digest = bench.Resolve(ctx, catalogID)
-	}
-	a.rememberDigest(catalogID, digest)
-	return digest
-}
-
-func (a *Agent) rememberDigest(catalogID, digest string) {
-	digest = strings.TrimSpace(digest)
-	if digest == "" {
-		return
-	}
-	if a.digests == nil {
-		a.digests = map[string]string{}
-	}
-	a.digests[catalogID] = digest
 }
 
 func (a *Agent) postResult(ctx context.Context, jobID, deviceID string, body api.JobResultRequest) error {
