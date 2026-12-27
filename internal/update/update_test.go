@@ -2700,9 +2700,11 @@ func TestTickUsesInstalledOriginForProductionSwitch(t *testing.T) {
 }
 
 func TestHostSigningSource(t *testing.T) {
-	for _, workflow := range []string{"release", "promote", "llama-runtime", "llama-runtime-promote"} {
+	for _, workflow := range []string{"release", "sign-agent-prod", "llama-runtime", "sign-runtime-prod"} {
 		raw, err := os.ReadFile("../../.github/workflows/" + workflow + ".yml")
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		if !strings.Contains(string(raw), "HYPERMESH_RELEASE_KV_NAME: ${{ vars.HYPERMESH_RELEASE_KV_NAME }}") || strings.Contains(string(raw), "kv-fyber-hmhost") {
 			t.Errorf("%s must consume the Infra signing variable without fallback", workflow)
 		}
