@@ -16,6 +16,21 @@ permissions:
   contents: read
 
 jobs:
+  metal-build:
+    if: github.event_name == 'pull_request'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Compile native Metal runtime changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if ! git diff --quiet "$BASE_SHA" HEAD -- packaging/llama-runtime/build-metal.sh packaging/llama-runtime/LLAMA_CPP_*; then
+            bash packaging/llama-runtime/build-metal.sh "$RUNNER_TEMP/metal"
+          fi
   go:
     name: go
     runs-on: ubuntu-24.04
@@ -112,7 +127,7 @@ jobs:
           export PATH="$tmp:$PATH"
           "$tmp/actionlint" -shellcheck="$(command -v shellcheck)" -color
           shellcheck -x packaging/release/publish-agent.sh packaging/release/layout.sh packaging/release/cleanup.sh
-          shellcheck -x packaging/llama-runtime/layout.sh packaging/llama-runtime/registry-tags.sh packaging/llama-runtime/publish-test.sh packaging/llama-runtime/record-test.sh packaging/llama-runtime/advance-test.sh packaging/llama-runtime/sign-image.sh packaging/llama-runtime/variants.sh packaging/llama-runtime/mirror-test.sh packaging/llama-runtime/promote.sh deploy/native-crash/publish-ghcr.sh
+          shellcheck -x packaging/llama-runtime/layout.sh packaging/llama-runtime/registry-tags.sh packaging/llama-runtime/publish-test.sh packaging/llama-runtime/record-test.sh packaging/llama-runtime/advance-test.sh packaging/llama-runtime/sign-image.sh packaging/llama-runtime/variants.sh packaging/llama-runtime/build-metal.sh packaging/llama-runtime/sign-metal.sh packaging/llama-runtime/mirror-test.sh packaging/llama-runtime/promote.sh deploy/native-crash/publish-ghcr.sh
           # azure-cli 2.90.0 is the CLI that rejects --auth-mode on
           # keyvault secret show. The stubbed tests cannot see that.
           # pip --target avoids python3-venv. A PATH wrapper is what
