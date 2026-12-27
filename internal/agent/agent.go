@@ -878,7 +878,7 @@ func (a *Agent) pullAndRun(ctx context.Context) error {
 		if beforeErr != nil || afterErr != nil || before.EnvironmentHash == "" || before.EnvironmentHash != after.EnvironmentHash || (job.EnvironmentHash != "" && job.EnvironmentHash != before.EnvironmentHash) {
 			res.Result = pathb.Result{Passed: false, Reason: "software changed during certification or differs from assigned environment"}
 		} else {
-			if job.EnvironmentHash != "" && (!res.Measured || !res.WorkloadVerified) {
+			if job.EnvironmentHash != "" && (!res.Measured || !res.WorkloadVerified) && (!job.ReviewedFleet() || res.Passed) {
 				res.Result = pathb.Result{Passed: false, Reason: "renewal requires a verified timed workload"}
 			}
 			// Stable inventory also binds genuine workload failures, allowing
@@ -898,10 +898,20 @@ func (a *Agent) pullAndRun(ctx context.Context) error {
 	// Compact-cert band check on the plane needs the scorecard before the
 	// job result greens certification state. A lab soak keeps post-then-scorecard.
 	if job.Kind == api.KindCompactCert {
-		if err := a.reportScorecard(ctx, *job, res.Result); err != nil {
+		body := jobResultBody(job.Kind, res)
+		if job.ReviewedFleet() {
+			body.ImageHash = res.MeasuredGGUFHash
+			if !res.Passed {
+				body.UnbenchableReason = "fleet_workload_failed"
+			} else if err := a.relayFleet(ctx, *job, res.Result); err != nil {
+				body.Passed, res.Passed = false, false
+				body.UnbenchableReason, res.Reason = err.Error(), err.Error()
+			}
+		} else if err := a.reportScorecard(ctx, *job, res.Result); err != nil {
 			res.Result = pathb.Result{EnvironmentHash: res.EnvironmentHash, Passed: false, Reason: "cert scorecard not accepted"}
+			body = jobResultBody(job.Kind, res)
 		}
-		if err := a.postResult(ctx, job.JobID, a.state.DeviceID, jobResultBody(job.Kind, res)); err != nil {
+		if err := a.postResult(ctx, job.JobID, a.state.DeviceID, body); err != nil {
 			// The retry budget is spent. Staying busy would block a
 			// self-update until this process restarts.
 			a.pendingResult.Store(false)

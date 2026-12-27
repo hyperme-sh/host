@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/FyberLabs/hypermesh-host/internal/api"
 	"io"
 	"math"
 	"net/http"
@@ -117,4 +118,83 @@ func (r Runner) measureDecode(ctx context.Context) (DecodeSample, error) {
 		return DecodeSample{}, fmt.Errorf("sustained decode requires complete counts and finite decode timing")
 	}
 	return DecodeSample{DecodeTokens: out.Timings.Tokens, DecodeElapsedMS: int64(math.Ceil(out.Timings.Milliseconds))}, nil
+}
+
+// FleetDecode excludes the warmup and accumulates server-reported decode
+// timings only. Neither the configured duration nor HTTP time earns credit.
+func (r Runner) FleetDecode(ctx context.Context, minimum int) (int, int, float64, error) {
+	if minimum < 1 || minimum > 3600000 {
+		return 0, 0, 0, fmt.Errorf("unsupported fleet window")
+	}
+	if _, err := r.measureDecode(ctx); err != nil {
+		return 0, 0, 0, err
+	}
+	var elapsed int64
+	var tokens, n int
+	for elapsed < int64(minimum) || n < 2 {
+		sample, err := r.measureDecode(ctx)
+		if err != nil {
+			return 0, 0, 0, err
+		}
+		elapsed += sample.DecodeElapsedMS
+		tokens += sample.DecodeTokens
+		n++
+	}
+	return int(elapsed), n, float64(tokens) * 1000 / float64(elapsed), nil
+}
+
+// FleetObservation runs an adapter bundled inside the verified runtime.
+// No credentials or expected rates, backend or version are sent to it.
+func (r Runner) FleetObservation(ctx context.Context, job api.Job) (int, *api.FleetMeasurement, error) {
+	invalid := fmt.Errorf("missing measured fleet observation")
+	if r.VerifiedContainerEndpoint == "" || r.VerifiedContainerEndpoint != r.Endpoint || r.HTTP == nil {
+		return 0, nil, invalid
+	}
+	u, err := url.Parse(r.Endpoint)
+	if err != nil {
+		return 0, nil, invalid
+	}
+	u.Path, u.RawPath, u.RawQuery = "/fleet/observe", "", ""
+	data, err := json.Marshal(map[string]any{"run_id": job.JobID, "task": job.Benchmark.Approval.Task, "model": job.CatalogID, "suite": job.SuiteID, "min_sample_ms": job.Benchmark.Approval.MinMS})
+	if err != nil {
+		return 0, nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, u.String(), bytes.NewReader(data))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	client := *r.HTTP
+	client.Timeout = 0 // bounded by the workload context
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, nil, invalid
+	}
+	defer resp.Body.Close()
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 65537))
+	if err != nil || resp.StatusCode != http.StatusOK || len(raw) > 65536 {
+		return 0, nil, invalid
+	}
+	return decodeObservation(raw, job.JobID)
+}
+
+func decodeObservation(raw []byte, run string) (int, *api.FleetMeasurement, error) {
+	var sample struct {
+		Schema    string  `json:"schema"`
+		RunID     string  `json:"run_id"`
+		MS        int     `json:"sample_ms"`
+		Sustained bool    `json:"sustained"`
+		Stub      *bool   `json:"stub"`
+		Passed    bool    `json:"passed"`
+		Backend   string  `json:"backend"`
+		Version   string  `json:"runner_version"`
+		Metric    string  `json:"metric"`
+		Rate      float64 `json:"rate"`
+		Samples   int     `json:"samples"`
+	}
+	if json.Unmarshal(raw, &sample) != nil || sample.Schema != "fleet-observation-v1" || sample.RunID != run || sample.MS <= 0 || sample.Stub == nil || *sample.Stub || !sample.Passed || !sample.Sustained || sample.Samples <= 0 || sample.Rate <= 0 || sample.Backend == "" || sample.Version == "" || sample.Metric == "" {
+		return 0, nil, fmt.Errorf("invalid fleet observation")
+	}
+	return sample.MS, &api.FleetMeasurement{Runner: sample.Version, Backend: sample.Backend, Metric: sample.Metric, Rate: sample.Rate, Samples: sample.Samples, Passed: true}, nil
 }

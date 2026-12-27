@@ -1,0 +1,102 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/FyberLabs/hypermesh-host/internal/api"
+	"github.com/FyberLabs/hypermesh-host/internal/pathb"
+)
+
+func TestFleetRelay(t *testing.T) {
+	job := api.Job{Kind: api.KindCompactCert, JobID: "job", DeviceID: "box", FileHash: "sha256:" + strings.Repeat("a", 64), EnvironmentHash: "env", Backend: "cuda-jetson", Until: time.Now().Add(time.Minute).Format(time.RFC3339Nano),
+		Benchmark: &api.FleetBenchmark{Revision: "revision", Approval: &api.FleetApproval{Runner: fleetRunner, RuntimeHash: strings.Repeat("f", 64), MinMS: 500, MinRate: 1, Task: "chat"}}}
+	result := pathb.Result{Measured: true, Passed: true, WorkloadVerified: true, EnvironmentHash: "env", MeasuredGGUFHash: job.FileHash, SampleMs: 1000, DecodeTokS: 20,
+		Fleet: &api.FleetMeasurement{FileHash: job.FileHash, Revision: "revision", Backend: job.Backend, Rate: 20, Metric: "tokens_per_second", Samples: 2, Passed: true, Runner: fleetRunner, RuntimeHash: job.Benchmark.Approval.RuntimeHash}}
+	for _, mode := range []string{"pass", "replay", "revision", "missing", "refused", "scorecard", "stub", "expired", "legacy"} {
+		t.Run(mode, func(t *testing.T) {
+			calls := make(chan string, 10)
+			signature := strings.Repeat("ab", 64)
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls <- r.URL.Path
+				if r.Header.Get("Authorization") != "Bearer hm_msi_fixture" {
+					t.Error("unexpected credential")
+				}
+				switch r.URL.Path {
+				case "/api/v1/oracles/fleet/verify":
+					var request map[string]any
+					if json.NewDecoder(r.Body).Decode(&request) != nil || request["job_id"] != "job" || request["purpose"] != "plane-fleet-benchmark-v1" {
+						t.Error("incorrect binding")
+					}
+					if mode == "refused" {
+						w.WriteHeader(403)
+						return
+					}
+					reply := map[string]string{"job_id": "job", "revision_id": "revision", "algorithm": "Ed25519", "signature": signature}
+					if mode == "replay" {
+						reply["job_id"] = "different"
+					}
+					if mode == "revision" {
+						reply["revision_id"] = "different"
+					}
+					if mode == "missing" {
+						delete(reply, "signature")
+					}
+					_ = json.NewEncoder(w).Encode(reply)
+				case api.PathScorecard:
+					var report api.ScorecardReport
+					if json.NewDecoder(r.Body).Decode(&report) != nil || report.Measurement == nil || report.Measurement.Signature != signature || !report.Sustained || report.ImageHash != job.FileHash {
+						t.Error("wrong scorecard")
+					}
+					if mode == "scorecard" {
+						w.WriteHeader(409)
+					}
+				default:
+					t.Error("unexpected path")
+				}
+			}))
+			defer server.Close()
+			c := api.NewClient(server.URL, "tenant")
+			c.DeviceID, c.DeviceSecret, c.HTTP = job.DeviceID, "fixture", server.Client()
+			c.Credential = func(context.Context) (string, error) {
+				if mode == "legacy" {
+					return c.DeviceSecret, nil
+				}
+				return "hm_msi_fixture", nil
+			}
+			a := Agent{client: c}
+			a.state.DeviceID = job.DeviceID
+			j, res := job, result
+			sample := *res.Fleet
+			res.Fleet = &sample
+			if mode == "stub" {
+				sample.Stub = true
+			}
+			if mode == "expired" {
+				j.Until = time.Now().Add(-time.Minute).Format(time.RFC3339Nano)
+			}
+			err := a.relayFleet(context.Background(), j, res)
+			if (err == nil) != (mode == "pass") {
+				t.Fatalf("relay error %v", err)
+			}
+			expected := 1
+			if mode == "pass" || mode == "scorecard" {
+				expected = 2
+			}
+			if mode == "stub" || mode == "expired" || mode == "legacy" {
+				expected = 0
+			}
+			if len(calls) != expected || expected > 0 && <-calls != "/api/v1/oracles/fleet/verify" || expected == 2 && <-calls != api.PathScorecard {
+				t.Error("wrong relay sequence")
+			}
+			if sample.Signature != "" {
+				t.Error("mutated original observation")
+			}
+		})
+	}
+}

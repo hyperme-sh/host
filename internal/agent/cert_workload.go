@@ -84,7 +84,9 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 		}
 	}
 	workloadTimeout := 5 * time.Minute
-	if job.MeasurementProtocol == pathb.SustainedSeriesProtocol {
+	if job.ReviewedFleet() {
+		workloadTimeout = 75 * time.Minute
+	} else if job.MeasurementProtocol == pathb.SustainedSeriesProtocol {
 		workloadTimeout = 15 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(ctx, workloadTimeout)
@@ -231,7 +233,14 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 				return fail("full-context check failed: " + err.Error())
 			}
 		}
-		result = a.requireImageHash(job.Kind, runner.Run(ctx, job))
+		if job.ReviewedFleet() {
+			result = measureFleet(ctx, runner, starter, handle, job, hash)
+			if !result.Passed {
+				return result
+			}
+		} else {
+			result = a.requireImageHash(job.Kind, runner.Run(ctx, job))
+		}
 	}
 	result.ContextFit = fit
 	if !result.Passed || !result.Measured || ctx.Err() != nil {
