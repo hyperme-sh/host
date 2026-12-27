@@ -9,8 +9,8 @@ and TEST secret name come from Infra repository settings.
 
 Runtime promotion targets the selected existing vX.Y.Z tag and checks its
 commit against main before login. The production signer and ACR mirror both
-require the tag identity and an exact reusable workflow on main.
-A main dispatch alone cannot use the production signing material.
+require the tag identity and an immutable reusable workflow revision.
+Infra binds each workflow SHA in the Azure credential. A main dispatch alone cannot use the production signing material.
 
 The standalone bootstrap selects its bundled key by channel. Installed
 production agents retain their current trust. Existing TEST agents need

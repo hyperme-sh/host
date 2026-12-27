@@ -427,7 +427,7 @@ class PublishChannelContract(unittest.TestCase):
         test = (root / ".github/workflows/llama-runtime.yml").read_text()
         prod = (root / ".github/workflows/sign-runtime-prod.yml").read_text()
         caller = (root / ".github/workflows/llama-runtime-promote.yml").read_text()
-        self.assertIn("uses: hyperme-sh/host/.github/workflows/sign-runtime-prod.yml@main", caller)
+        self.assertIn("uses: hyperme-sh/host/.github/workflows/sign-runtime-prod.yml@179969a51760ba5ff2848eedd94df023e5eb3405", caller)
         self.assertIn("Record TEST channel checkpoint", test)
         self.assertNotIn("Record PROD channel checkpoint", test)
         self.assertIn("Record PROD channel checkpoint", prod)

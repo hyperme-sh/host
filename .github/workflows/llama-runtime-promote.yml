@@ -33,7 +33,7 @@ jobs:
       contents: write
       packages: write
       id-token: write
-    uses: hyperme-sh/host/.github/workflows/sign-runtime-prod.yml@main
+    uses: hyperme-sh/host/.github/workflows/sign-runtime-prod.yml@179969a51760ba5ff2848eedd94df023e5eb3405
     with:
       promote_version: ${{ inputs.promote_version }}
       current_prod_version: ${{ inputs.current_prod_version }}
