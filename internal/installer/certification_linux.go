@@ -95,7 +95,12 @@ func certPreflight(ctx context.Context,p certificationPlan,j registrationJournal
  _,err:=registrationPreflight(ctx,p.Agent,j.Request.ClassID);return err
 }
 func certTunnel(ctx context.Context,p certificationPlan,j registrationJournal,c *hostregistration.Client)error{
- receipt,err:=c.PrepareTunnel(ctx,j.Request,j.DeviceID,j.DeviceSecret);if err!=nil{return err}
+ return certTunnelMode(ctx,p,j,c,false)
+}
+func certTunnelMode(ctx context.Context,p certificationPlan,j registrationJournal,c *hostregistration.Client,resume bool)error{
+ prepare:=c.PrepareTunnel
+ if resume{prepare=c.PrepareResumeTunnel}
+ receipt,err:=prepare(ctx,j.Request,j.DeviceID,j.DeviceSecret);if err!=nil{return err}
  _,err=newWireguardProbe().check(ctx,receipt.Tunnel,j.PrivateKey,j.Request.WGPublicKey,p.Agent.Setup.WireGuardMode,p.SHA256)
  return err
 }
@@ -368,7 +373,7 @@ func activateCertifiedMode(ctx context.Context,p certificationPlan,identity regi
   }
  }
  if err=inactiveMemoryServices(ctx,setupSource{});err!=nil{return err}
- if err=certTunnel(ctx,p,identity,c);err!=nil{return err}
+ if err=certTunnelMode(ctx,p,identity,c,resume);err!=nil{return err}
  var permit hostregistration.CertificationRun
  if resume{
   // Maintenance resume is distinct from completing the original enrollment.

@@ -217,16 +217,17 @@ func runMaintenance(ctx context.Context,args []string,out,diagnostic io.Writer,r
    if err==nil{err=activateCertifiedMode(ctx,p.Certification,identity,client,&cert,func(v certificationJournal)error{return saveCertification(certificationStatePath(defaultSetupState,p.Certification.SHA256),v)},diagnostic,true)}
   }
   if err==nil&&!released{
-   var local struct{DeviceID string `json:"device_id"`;SellState string `json:"sell_state"`;Until string `json:"until"`}
+   // Older agents report paused while the matching maintenance marker is held.
+   var local struct{Maintenance bool `json:"maintenance"`;DeviceID string `json:"device_id"`;SellState string `json:"sell_state"`;Until string `json:"until"`}
    err=maintenanceOwner(ctx,"GET","/v0/status",nil,&local)
-   if err==nil&&(local.DeviceID!=identity.DeviceID||local.SellState!="draining"||local.Until!=""){err=fmt.Errorf("resume must retain an maintenance drain")}
+   if err==nil&&(local.DeviceID!=identity.DeviceID||!local.Maintenance||!supportOneOf(local.SellState,"draining","paused")||local.Until!=""){err=fmt.Errorf("resume must retain a maintenance drain")}
   }
   if err==nil&&!released{
    err=maintenanceMarkerMatches(p.SHA256)
   }
   if err==nil&&!released{
    remote,e:=client.CheckDevice(ctx,identity.Request,identity.DeviceID,identity.DeviceSecret)
-   if e!=nil||remote.PathAState!="accepted"||remote.PathBState!="green"||remote.ScheduleHold==nil||*remote.ScheduleHold||remote.SellState!="draining"||remote.LastHeartbeatAt==nil||time.Since(*remote.LastHeartbeatAt)<0||time.Since(*remote.LastHeartbeatAt)>120*time.Second||remote.CheckedAt.Before(time.Now().Add(-30*time.Second))||remote.CheckedAt.After(time.Now().Add(30*time.Second)){err=fmt.Errorf("fresh plane readiness required before releasing the maintenance pause")}
+   if e!=nil||remote.PathAState!="accepted"||remote.PathBState!="green"||remote.ScheduleHold==nil||*remote.ScheduleHold||!supportOneOf(remote.SellState,"draining","paused")||remote.LastHeartbeatAt==nil||time.Since(*remote.LastHeartbeatAt)<0||time.Since(*remote.LastHeartbeatAt)>120*time.Second||remote.CheckedAt.Before(time.Now().Add(-30*time.Second))||remote.CheckedAt.After(time.Now().Add(30*time.Second)){err=fmt.Errorf("fresh plane readiness required before releasing the maintenance pause")}
   }
   if err==nil{err=agent.ConfirmPostRebootReadiness("/var/lib/hypermesh",boot)}
   if err==nil{
@@ -252,9 +253,9 @@ func runMaintenance(ctx context.Context,args []string,out,diagnostic io.Writer,r
     for{
      var local struct{DeviceID string `json:"device_id"`;Maintenance bool `json:"maintenance"`;Pending bool `json:"work_pending"`;SellState string `json:"sell_state"`;Until string `json:"until"`;Lease json.RawMessage `json:"lease"`}
      e:=maintenanceOwner(drain,"GET","/v0/status",nil,&local)
-     if e==nil&&local.DeviceID==identity.DeviceID&&local.Maintenance&&!local.Pending&&local.SellState=="draining"&&local.Until==""&&(len(local.Lease)==0||string(local.Lease)=="null"){
+     if e==nil&&local.DeviceID==identity.DeviceID&&local.Maintenance&&!local.Pending&&supportOneOf(local.SellState,"draining","paused")&&local.Until==""&&(len(local.Lease)==0||string(local.Lease)=="null"){
       remote,e:=client.CheckDevice(drain,identity.Request,identity.DeviceID,identity.DeviceSecret)
-      if e==nil&&remote.SellState=="draining"&&remote.LastHeartbeatAt!=nil&&time.Since(*remote.LastHeartbeatAt)>=0&&time.Since(*remote.LastHeartbeatAt)<120*time.Second&&noMaintenanceContainers(drain)==nil{
+      if e==nil&&remote.SellState==local.SellState&&remote.LastHeartbeatAt!=nil&&time.Since(*remote.LastHeartbeatAt)>=0&&time.Since(*remote.LastHeartbeatAt)<120*time.Second&&noMaintenanceContainers(drain)==nil{
        if _,e=os.Lstat("/var/lib/hypermesh/lease.json");os.IsNotExist(e){return nil}
       }
      }

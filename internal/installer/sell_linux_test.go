@@ -16,9 +16,13 @@ import (
 
 func TestActivationDoesNotMutateSelling(t *testing.T) {
 	raw, err := os.ReadFile("certification_linux.go")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, forbidden := range []string{"sell.json", "sell_pause", "SellPaused", "prepareActivationSell"} {
-		if bytes.Contains(raw, []byte(forbidden)) { t.Fatal(forbidden) }
+		if bytes.Contains(raw, []byte(forbidden)) {
+			t.Fatal(forbidden)
+		}
 	}
 }
 
@@ -120,4 +124,3 @@ func TestSellCommandReportsRefusal(t *testing.T) {
 		t.Fatalf("missing agent code %d", code)
 	}
 }
-
