@@ -36,24 +36,27 @@ reuse_spec.loader.exec_module(validate_proof_reuse)
 
 class PortableImages(unittest.TestCase):
     def test_variant_identity(self):
-        import variants
+        script = str(Path(__file__).with_name("variants.sh"))
         source = "b" * 40
-        with mock.patch.object(variants, "read_json", return_value={"source_sha": source}):
-            self.assertEqual(variants.collect("prod", source), {})
-        with self.assertRaises(ValueError):
-            variants.collect("prod", "--help")
         digest = "sha256:" + "a" * 64
-        with mock.patch.dict(os.environ, {k: digest for k in ("CPU_DIGEST", "VULKAN_DIGEST", "ROCM_DIGEST")}):
-            replies = []
-            for backend, arch in variants.TARGETS.items():
-                labels = {"sh.hyperme.runtime.backend": backend, "org.opencontainers.image.revision": source}
-                replies.extend([{"os": "linux", "architecture": arch, "config": {"Labels": labels}},
-                                {"config": {"digest": digest}}])
-            with mock.patch.object(variants, "read_json", side_effect=replies):
-                self.assertEqual(set(variants.collect("test", source)), set(variants.TARGETS))
-            with mock.patch.object(variants, "read_json", return_value=replies[2]):
-                with self.assertRaises(ValueError):
-                    variants.collect("test", source)
+        stub = r"""
+        gh() { printf '{"source_sha":"%s"}' "$source_sha"; }
+        docker() {
+          if [[ "$4" == --raw ]]; then
+            printf '{"config":{"digest":"%s"}}' "$CPU_DIGEST"
+          else
+            printf '{"os":"linux","architecture":"%s","config":{"Labels":{"sh.hyperme.runtime.backend":"%s","org.opencontainers.image.revision":"%s"}}}' "${WRONG_ARCH:-$arch}" "$backend" "$source_sha"
+          fi
+        }
+        source "$1" "$3" "$2"
+        """
+        env = dict(os.environ, CPU_DIGEST=digest, ROCM_DIGEST=digest, VULKAN_DIGEST=digest)
+        cmd = ["bash", "-c", stub, "_", script, source]
+        self.assertEqual(json.loads(subprocess.check_output(cmd + ["prod"], env=env)), {})
+        images = json.loads(subprocess.check_output(cmd + ["test"], env=env))
+        self.assertEqual(set(images), {"llama-cpp-cpu", "llama-cpp-vulkan", "hip-rocm"})
+        bad = subprocess.run(cmd + ["test"], env=dict(env, WRONG_ARCH="wrong"), capture_output=True)
+        self.assertNotEqual(bad.returncode, 0)
 
 
 class RegistryTagHelpers(unittest.TestCase):

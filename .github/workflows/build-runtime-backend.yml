@@ -10,10 +10,12 @@ on:
         value: ${{ jobs.build.outputs.digest }}
 permissions:
   contents: read
-  packages: write
-  actions: read
 jobs:
   build:
+    permissions:
+      contents: read
+      packages: write
+      actions: read
     runs-on: ${{ inputs.backend == 'llama-cpp-cpu' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     timeout-minutes: 150
     outputs:
