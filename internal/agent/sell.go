@@ -453,6 +453,22 @@ func jobResultBody(kind api.JobKind, res jobOutcome) api.JobResultRequest {
 		Passed:          res.Passed,
 		ImageHash:       res.ImageHash,
 	}
+	if !res.Passed && (kind == api.KindCompactCert || kind == api.KindPathB) {
+		// Never put raw errors, paths or model URLs in a Plane reason code.
+		reason := strings.ToLower(res.Reason)
+		switch {
+		case strings.Contains(reason, "environment"):
+			req.UnbenchableReason = "environment_changed"
+		case strings.Contains(reason, "backend"), strings.Contains(reason, "runtime"):
+			req.UnbenchableReason = "runtime_rejected"
+		case strings.Contains(reason, "catalog"), strings.Contains(reason, "file_hash"):
+			req.UnbenchableReason = "catalog_not_benchable"
+		case strings.Contains(reason, "maintenance"):
+			req.UnbenchableReason = "maintenance"
+		default:
+			req.UnbenchableReason = "model_run_failed"
+		}
+	}
 	if kind == api.KindSellPause {
 		req.SellState = res.SellState
 		req.Until = res.Until

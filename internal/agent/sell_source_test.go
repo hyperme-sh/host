@@ -290,3 +290,21 @@ func TestMaintenancePauseSurvivesConcurrentPostureReads(t *testing.T) {
 		}
 	}
 }
+
+func TestUnbenchableResultPreservesSelling(t *testing.T) {
+	var outcome jobOutcome
+	outcome.Reason = "runtime rejected /private/path"
+	for _, kind := range []api.JobKind{api.KindPathB, api.KindCompactCert} {
+		body := jobResultBody(kind, outcome)
+		if body.UnbenchableReason != "runtime_rejected" || body.SellState != "" {
+			t.Fatalf("failed benchmark %+v", body)
+		}
+	}
+	if jobResultBody(api.KindLeaseStart, outcome).UnbenchableReason != "" {
+		t.Fatal("lease changed certification")
+	}
+	outcome.Passed = true
+	if jobResultBody(api.KindCompactCert, outcome).UnbenchableReason != "" {
+		t.Fatal("successful retry retained failure")
+	}
+}

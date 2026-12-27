@@ -11,3 +11,7 @@ report the resulting state to Plane. November pauses labeled owner cannot be
 distinguished from a human request. Check with the owner before using
 `hypermesh-host sell status` and, if the owner wants to sell,
 `hypermesh-host sell resume` on the host. A restart alone preserves that pause.
+
+Failed compact and Path B job results carry a bounded unbenchable_reason
+code. Plane uses the latest result, so a successful retry clears the indicator.
+The separate sustained endpoint keeps its existing wire format.

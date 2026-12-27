@@ -277,6 +277,7 @@ type ScorecardReport struct {
 // EgressOk / EgressReason are host observations for lab quarantine
 // soaks; omit means unobserved (plane fails closed for admission).
 type JobResultRequest struct {
+	UnbenchableReason string `json:"unbenchable_reason,omitempty"`
 	EnvironmentHash string    `json:"environment_hash,omitempty"`
 	Passed          bool      `json:"passed"`
 	ImageHash       string    `json:"image_hash,omitempty"`
