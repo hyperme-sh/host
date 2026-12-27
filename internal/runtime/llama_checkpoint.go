@@ -18,7 +18,7 @@ type llamaPublishRun struct {
 }
 
 func (r llamaPublishRun) channelSource(channel string) string {
-	if r.HeadBranch != "main" {
+	if r.HeadBranch != "main" && (channel != "prod" || !llamaVersion.MatchString(r.HeadBranch)) {
 		return ""
 	}
 	if channel == "test" && (r.Title == "Llama runtime publish" || r.Title == "Llama runtime TEST") &&
@@ -26,7 +26,7 @@ func (r llamaPublishRun) channelSource(channel string) string {
 		return r.HeadSHA
 	}
 	if channel == "prod" && r.Event == "workflow_dispatch" {
-		if source, ok := strings.CutPrefix(r.Title, "Llama runtime PROD "); ok {
+		if source, ok := strings.CutPrefix(r.Title, "Llama runtime PROD "); ok && (r.HeadBranch == "main" || source == r.HeadSHA) {
 			return source
 		}
 	}

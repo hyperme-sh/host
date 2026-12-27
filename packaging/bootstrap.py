@@ -20,6 +20,37 @@ import urllib.request
 
 # Reviewed trust anchor copied from infra/config/environments/production.yaml.
 # Changes require a reviewed rotation; never learn trust from release storage.
+TEST_FINGERPRINT = "837D84BB906E55403C6F0FBDE9193E75D51BAB31"
+TEST_KEY = b"""-----BEGIN PGP PUBLIC KEY BLOCK-----
+
+mQINBGsxhWQBEAC7BubaCNSOL0wMCaJCN9bzcc5k06YUGHkuWGIJEjdT+cP1wJE0
+O7y+Rl7qbjRrB8pdR3Fa8VY+ee367vX891a2WzKi0qB99k3cnImBfPxZm4vZIoLj
+19VY8KL+2cGlCe80GVpy3Jk1mcXvXVPyUXDbTH+ZPQ5ZLWb9H57NTi6H2c8Ogmb4
+O/lq6hQq4yuHPRgXtNvZf5FdquhzddWRtnaNR8mWamH5kVInk/AezQvIpX1rXI9t
+W5tU8PqsM60Rx4Z+8NuNgc12QaSRCsBq9sKiBb8wgFoju975pUFA61B9XXB47Q+y
+Hoi7k0IkNl4EENTBstacptPcc+qhuDBhxT8l6c4UDnbKTB0uTvc8/T0YYlL89qu3
+w458+58k7eTyYHznleT7bvfRA7M78wiFua0/66l9aul6QSEeLk3/+t/ku4hdt9du
+Xs2C4nSqBGfHjMqJa8QEEvFpc/pphEX2TUtM9FW0HExZyibIdm3Ri0edPG9IdbLh
+NftSJrfihSr1spq36NWeRSZ/Pk2E2VsqcRfadF1DnXfFKBHU1uFacbMQiKusH11v
+Gesn3PvbWoKvaiNUC1LTPi+EuSKPoAOlI4DwEFuQMlve8SCihhtxVsEWRmvnuYPD
+VImBpy80ITVKXw2X9t3uKKV/Z1f2kw/3FQk2ZizoSjkFuc3GmqOCKvpv3wARAQAB
+tBtIeXBlcm1lc2ggSG9zdCBURVNUIFNpZ25pbmeJAlEEEwEKADsWIQSDfYS7kG5V
+QDxvD73pGT511RurMQUCazGFZAIbAwULCQgHAgIiAgYVCgkICwIEFgIDAQIeBwIX
+gAAKCRDpGT511RurMQSpEACp5V+nFIL/fINmnEJs6/pMy+r/Ft+6qSzmEL1KSNUX
+Xv0SppxiPwkXvQXqwbmoOWL80VLIaU0e9qUcCqP6IBU0RKpqQRgkHAz2UT5gRUbY
+CbOVVwvFt9h2bPn6eTUEwMIuFD/ErP1zGPqsbYgUG42VP8GHQgmZh2Lz94bIA2aH
+1dGJ5k1rknUsLNEYpK9kSsBYl/HqpGLtwjdZIKCUS0LVHkeanCoSeClbH2VpXb/l
+cHApVSzIoPqdCe03K+FP5InbN25qaHfaMVOP8kt49N3uv3C3RNLuM4Pi+quIgzA2
+xGLUnksTwklR5GjfL75YJzAz9QzoLQEGjXO/jvo928RrZTuVj4eUYB6FX3BUmqtD
+QAm492zVGNSVfBmJ/3ErD6ZRzwjpTvKwrowidjYyEfv6SokvvRCPhE/2yxC6E7Cq
+D8FiGXIgyQ7C9MDo2Zc0b9/cmFUhNa2yJh2IWJKyysIsuXUxV/1n558EvWzV0zk3
+hyK0YZfV8SnML5NoRGvqTXloC9v4W15eLbILKsibsKNL4yHQ1UmMvZ6ulWiGNfIi
+rXMJU3kFxhZwKoC3LBCuOsPfTb03dAp9Em4RNiEEW4Ja72Ajiqkgl+gvH+8qrPsf
+u/bW7v3dqPAN2xX44Fs7hyxhKMcr2c7JnQafe3/vNub2JM8j2DKq+I4hi917ANYp
+ng==
+=vzXi
+-----END PGP PUBLIC KEY BLOCK-----
+"""
 TRUSTED_FINGERPRINT = "1540ED8CD1EC4BDF72949FC78D741FF786A369FD"
 TRUSTED_KEY = b"""-----BEGIN PGP PUBLIC KEY BLOCK-----
 
@@ -313,7 +344,7 @@ def main():
     parser.add_argument("--os", choices=["linux", "darwin"], help="default: detect Linux or macOS")
     parser.add_argument("--arch", choices=["arm64", "amd64"], help="default: detect this processor")
     parser.add_argument("--trusted-key", type=Path, help="explicit trust override; default is the bundled reviewed key")
-    parser.add_argument("--fingerprint", default=TRUSTED_FINGERPRINT)
+    parser.add_argument("--fingerprint")
     parser.add_argument("--output", default=Path("./hypermesh-host"), type=Path)
     parser.add_argument("--key-output", type=Path, help="save bundled/selected public trust for subsequent plans")
     parser.add_argument("--overwrite", action="store_true", help="replace existing installer, public key and receipt after successful verification")
@@ -334,7 +365,9 @@ def main():
         if args.release_url is None:
             args.release_url, selected = discover_release(args.channel)
             args.min_build = max(args.min_build, selected["build"])
-        key = TRUSTED_KEY
+        key = TEST_KEY if args.channel == "test" else TRUSTED_KEY
+        if args.fingerprint is None:
+            args.fingerprint = TEST_FINGERPRINT if args.channel == "test" else TRUSTED_FINGERPRINT
         if args.trusted_key:
             with args.trusted_key.open("rb") as stream:
                 key = stream.read((1 << 20) + 1)

@@ -54,6 +54,8 @@ class ReleaseAuthTests(unittest.TestCase):
 
     def test_merge_and_test_dispatch_never_promote_to_production(self):
         promotion = (ROOT / '.github/workflows/promote.yml').read_text()
+        self.assertIn('uses: hyperme-sh/host/.github/workflows/sign-agent-prod.yml@1118223c7a8f4ebddcb9759d72519ea93acfb4c1', promotion)
+        promotion += (ROOT / '.github/workflows/sign-agent-prod.yml').read_text()
         self.assertNotIn('HYPERMESH_HOST_RELEASE_PROD_CLIENT_ID', WORKFLOW)
         self.assertNotIn('Explicitly promote successful main', WORKFLOW)
         self.assertNotIn('schedule:', promotion)

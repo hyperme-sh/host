@@ -224,9 +224,9 @@ jobs:
         env:
           IMAGE_DIGEST: ${{ needs.test-publish.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
-          HYPERMESH_RELEASE_KV_NAME: ${{ vars.HYPERMESH_RELEASE_KV_NAME || 'kv-fyber-hmhost' }}
-          HYPERMESH_RELEASE_GPG_KEY_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_KEY_SECRET || 'hypermesh-host-release-gpg-private-key' }}
-          HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET: ${{ vars.HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET || 'hypermesh-host-release-gpg-passphrase' }}
+          HYPERMESH_RELEASE_KV_NAME: ${{ vars.HYPERMESH_RELEASE_KV_NAME }}
+          HYPERMESH_RELEASE_GPG_KEY_SECRET: ${{ vars.HOST_TEST_GPG_KEY_NAME }}
+          HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET: 'unprotected-test'
         run: bash packaging/llama-runtime/advance-test.sh
 
       - name: Record TEST channel checkpoint

@@ -155,18 +155,18 @@ class PublishSourceContract(unittest.TestCase):
         self.assertLess(clone, verify)
         self.assertLess(verify, compile_source)
 
-    def test_promotion_uses_main_before_registry_credentials(self):
+    def test_promotion_uses_version_tag_before_registry_credentials(self):
         root = Path(__file__).resolve().parents[2]
-        workflow = (root / ".github/workflows/llama-runtime-promote.yml").read_text()
+        workflow = (root / ".github/workflows/sign-runtime-prod.yml").read_text()
         promote = workflow.split("\n  promote:\n", 1)[1]
         condition = promote.split("    if: >-", 1)[1].split("    runs-on:", 1)[0]
-        self.assertIn("github.ref == 'refs/heads/main' &&", condition)
-        checkout = promote.split("      - name: Checkout main dispatch commit", 1)[1]
-        checkout, verify = checkout.split("      - name: Verify main dispatch checkout", 1)
+        self.assertIn("startsWith(github.ref, 'refs/tags/v') &&", condition)
+        checkout = promote.split("      - name: Checkout version tag dispatch commit", 1)[1]
+        checkout, verify = checkout.split("      - name: Verify version tag dispatch checkout", 1)
         self.assertIn("ref: ${{ github.sha }}", checkout)
         self.assertIn("fetch-depth: 0", checkout)
         pre_login = verify.split("      - name: Log in to GHCR", 1)[0]
-        self.assertIn('[ "$GITHUB_REF" != refs/heads/main ]', pre_login)
+        self.assertIn('[ "$GITHUB_REF" != "refs/tags/$VERSION" ]', pre_login)
         self.assertIn('[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]', pre_login)
 
 
@@ -204,18 +204,18 @@ class PromotionContract(unittest.TestCase):
 
     def test_production_mirror_has_its_own_credential_and_verifies_ghcr_first(self):
         root = Path(__file__).resolve().parents[2]
-        publisher = (root / ".github/workflows/llama-runtime-promote.yml").read_text()
+        publisher = (root / ".github/workflows/sign-runtime-prod.yml").read_text()
         canonical, mirror_job = publisher.split("\n  mirror:\n", 1)
         self.assertNotIn("ACR_", canonical)
         self.assertNotIn("HYPERMESH_HOST_RUNTIME_PROD_CLIENT_ID", canonical)
         self.assertIn("Record PROD channel checkpoint", canonical)
         self.assertIn("needs: promote", mirror_job)
         self.assertIn("digest: ${{ needs.promote.outputs.digest }}", mirror_job)
-        self.assertIn("uses: ./.github/workflows/llama-runtime-mirror-prod.yml\n", mirror_job)
+        self.assertIn("uses: hyperme-sh/host/.github/workflows/llama-runtime-mirror-prod.yml@26a1e53389ddfac50ce92c0baf820df05811ab51\n", mirror_job)
 
         mirror = (root / ".github/workflows/llama-runtime-mirror-prod.yml").read_text()
         self.assertIn("github.event_name == 'workflow_dispatch'", mirror)
-        self.assertIn("github.workflow_ref == 'hyperme-sh/host/.github/workflows/llama-runtime-promote.yml@refs/heads/main'", mirror)
+        self.assertIn("github.workflow_ref == format('hyperme-sh/host/.github/workflows/llama-runtime-promote.yml@{0}', github.ref)", mirror)
         self.assertIn("client-id: ${{ vars.HYPERMESH_HOST_RUNTIME_PROD_CLIENT_ID }}", mirror)
         self.assertIn('resolve_registry_ref_for_digest "$IMAGE_DIGEST"', mirror)
         self.assertIn('$GHCR_IMAGE:prod', mirror)
@@ -425,12 +425,14 @@ class PublishChannelContract(unittest.TestCase):
     def test_channel_workflows_have_distinct_histories_and_serialize_writes(self):
         root = Path(__file__).resolve().parents[2]
         test = (root / ".github/workflows/llama-runtime.yml").read_text()
-        prod = (root / ".github/workflows/llama-runtime-promote.yml").read_text()
+        prod = (root / ".github/workflows/sign-runtime-prod.yml").read_text()
+        caller = (root / ".github/workflows/llama-runtime-promote.yml").read_text()
+        self.assertIn("uses: hyperme-sh/host/.github/workflows/sign-runtime-prod.yml@179969a51760ba5ff2848eedd94df023e5eb3405", caller)
         self.assertIn("Record TEST channel checkpoint", test)
         self.assertNotIn("Record PROD channel checkpoint", test)
         self.assertIn("Record PROD channel checkpoint", prod)
         self.assertNotIn("    branches:", prod)
-        for workflow in (test, prod):
+        for workflow in (test, caller):
             self.assertIn("group: llama-runtime-publish", workflow)
 
     def test_signed_pointer_update_compares_the_snapshot_it_will_replace(self):

@@ -871,7 +871,11 @@ func TestReleaseWorkflowContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	prod := string(promote)
+	signedJob, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "sign-agent-prod.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	prod := string(promote) + string(signedJob)
 	if strings.Contains(text, "HYPERMESH_HOST_RELEASE_PROD_CLIENT_ID") ||
 		strings.Contains(text, "publish-agent.sh prod") || strings.Contains(prod, "schedule:") {
 		t.Fatal("only an explicit promotion dispatch may use the prod publisher")
@@ -916,9 +920,9 @@ func TestReleaseWorkflowContract(t *testing.T) {
 		"uses: actions/setup-go@",
 		"go-version-file: go.mod",
 		"uses: azure/login@",
-		"kv-fyber-hmhost",
-		"hypermesh-host-release-gpg-private-key",
-		"hypermesh-host-release-gpg-passphrase",
+		"vars.HYPERMESH_RELEASE_KV_NAME }}",
+		"vars.HOST_TEST_GPG_KEY_NAME",
+		"unprotected-test",
 		"storage-blob-preview",
 		"1.0.0b3",
 		"extension.use_dynamic_install=no",
@@ -1053,7 +1057,7 @@ func TestReleaseWorkflowContract(t *testing.T) {
 		"inherit_errexit",
 		"load_signing_material",
 		"wipe_gnupg_home",
-		"HYPERMESH_RELEASE_KV_NAME",
+		"HYPERMESH_RELEASE_KV_NAME:?",
 		"HYPERMESH_RELEASE_GPG_KEY_SECRET",
 		"HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET",
 		"prod_pointer_relation",
@@ -1104,7 +1108,6 @@ func TestReleaseWorkflowContract(t *testing.T) {
 		"channel_for_ref",
 		"refs/heads/main",
 		"refs/tags/v*",
-		"kv-fyber-hmhost",
 		"hypermesh-host-release-gpg-private-key",
 		"hypermesh-host-release-gpg-passphrase",
 		"channel_write_allowed",
@@ -2693,5 +2696,17 @@ func TestTickUsesInstalledOriginForProductionSwitch(t *testing.T) {
 				t.Fatalf("%+v installed=%v restarted=%v", p, installed, restarted)
 			}
 		})
+	}
+}
+
+func TestHostSigningSource(t *testing.T) {
+	for _, workflow := range []string{"release", "sign-agent-prod", "llama-runtime", "sign-runtime-prod"} {
+		raw, err := os.ReadFile("../../.github/workflows/" + workflow + ".yml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), "HYPERMESH_RELEASE_KV_NAME: ${{ vars.HYPERMESH_RELEASE_KV_NAME }}") || strings.Contains(string(raw), "kv-fyber-hmhost") {
+			t.Errorf("%s must consume the Infra signing variable without fallback", workflow)
+		}
 	}
 }

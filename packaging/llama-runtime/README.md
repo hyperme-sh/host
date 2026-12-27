@@ -10,6 +10,6 @@ The same run can record attestation, signed image proof, and the runtime channel
 
 ## Production (`promote.sh`)
 
-The **Promote Llama runtime** workflow on `main` retags a qualified TEST build to the selected `vX.Y.Z` using immutable digests and version tags only. Promotion resolves the source image from the TEST record, `sha-<revision>`, `latest`, or historical `:test` / `:prod` registry tags (read-only). It verifies attestation, applies the minor-line rule when a production version already exists, and mirrors the version tag to ACR when configured.
+The **Promote Llama runtime** workflow dispatched on the matching version tag retags a qualified TEST build to the selected `vX.Y.Z` using immutable digests and version tags only. Promotion resolves the source image from the TEST record, `sha-<revision>`, `latest`, or historical `:test` / `:prod` registry tags (read-only). It verifies attestation, applies the minor-line rule when a production version already exists, and mirrors the version tag to ACR when configured.
 
 See [hyperme-sh/docs](https://github.com/hyperme-sh/docs) for org-wide deployment policy.

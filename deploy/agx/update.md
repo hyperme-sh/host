@@ -199,7 +199,7 @@ Checks run at most once an hour (`HYPERMESH_UPDATE_EVERY`), including while a re
 
 ## Before the first release
 
-The release maintainer generates the signing key offline and stores it in Key Vault `kv-fyber-hmhost` (`rg-fyber`) as `hypermesh-host-release-gpg-private-key` and `hypermesh-host-release-gpg-passphrase`. This repo does not create the vault, the storage account, the container, the app registration, or the role. The release job does not use a GitHub Environment and does not read GitHub environment secrets.
+Infra recovers the original signing identity in Key Vault `kv-fyber-hmhost` (`rg-fyber`) as `hypermesh-host-release-gpg-private-key` and `hypermesh-host-release-gpg-passphrase`. This repo does not create the vault, the storage account, the container, the app registration, or the role. The release job does not use a GitHub Environment and does not read GitHub environment secrets.
 
 The publish script exits before uploading when the Key Vault name or secret names are empty, when the key secret is empty, or when the storage account and container variables are empty.
 
@@ -228,7 +228,7 @@ Keep `hypermesh-release.priv.asc` offline. `hypermesh-release.pub` is what hosts
 
 ### 2. Repository variables
 
-On `hyperme-sh/hypermesh-host`, a repo admin sets repository variables. Do not create a GitHub Environment, and do not put the signing key in GitHub. The key is already named in Key Vault `kv-fyber-hmhost`: secrets `hypermesh-host-release-gpg-private-key` and `hypermesh-host-release-gpg-passphrase`.
+Infra sync supplies Host repository variables. Do not create a GitHub Environment, and do not put the signing key in GitHub. The key is already named in Key Vault `kv-fyber-hmhost`: secrets `hypermesh-host-release-gpg-private-key` and `hypermesh-host-release-gpg-passphrase`.
 
 | Name | Value |
 |---|---|
@@ -238,7 +238,7 @@ On `hyperme-sh/hypermesh-host`, a repo admin sets repository variables. Do not c
 | `AZURE_SUBSCRIPTION_ID` | Subscription id. Output `hypermesh_host_github_subscription_id` |
 | `AZURE_STORAGE_ACCOUNT` | Storage account name. Output `hypermesh_host_storage_account_name`. Lowercase, 3–24 letters and digits |
 | `AZURE_STORAGE_CONTAINER` | Private container name. Output `hypermesh_host_container_name` |
-| `HYPERMESH_RELEASE_KV_NAME` | Optional. Default `kv-fyber-hmhost` in `rg-fyber` |
+| `HYPERMESH_RELEASE_KV_NAME` | Required. Infra config maps the recovered `kv-fyber-hmhost` in `rg-fyber` |
 | `HYPERMESH_RELEASE_GPG_KEY_SECRET` | Optional. Default `hypermesh-host-release-gpg-private-key` |
 | `HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET` | Optional. Default `hypermesh-host-release-gpg-passphrase`. The secret value may be empty when the key has none |
 

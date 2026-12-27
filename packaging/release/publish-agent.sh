@@ -73,8 +73,8 @@
 #
 # Signing reads the private key and passphrase from Key Vault after
 # azure/login. The command is az keyvault secret show --vault-name
-# kv-fyber-hmhost --name <secret> --query value -o tsv. That command
-# has no --auth-mode. The vault is kv-fyber-hmhost in rg-fyber. The
+# $HYPERMESH_RELEASE_KV_NAME --name <secret> --query value -o tsv. That command
+# has no --auth-mode. The vault is $HYPERMESH_RELEASE_KV_NAME in rg-fyber. The
 # secrets are hypermesh-host-release-gpg-private-key and
 # hypermesh-host-release-gpg-passphrase. Repository variables of the
 # same names override those defaults. The script refuses to upload
@@ -105,8 +105,11 @@ esac
 : "${GITHUB_SHA:?}"
 : "${GITHUB_REPOSITORY:?}"
 : "${GH_TOKEN:?}"
-# Default resource names. A non-empty repository variable replaces a default.
-: "${HYPERMESH_RELEASE_KV_NAME:=kv-fyber-hmhost}"
+if [[ "$channel" == test ]]; then
+  : "${HYPERMESH_RELEASE_GPG_KEY_SECRET:?TEST key required}"
+  : "${HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET:?TEST key mode required}"
+fi
+: "${HYPERMESH_RELEASE_KV_NAME:?Infra Host signing vault required}"
 : "${HYPERMESH_RELEASE_GPG_KEY_SECRET:=hypermesh-host-release-gpg-private-key}"
 : "${HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET:=hypermesh-host-release-gpg-passphrase}"
 if [[ -z "${AZURE_STORAGE_ACCOUNT:-}" ]] || [[ -z "${AZURE_STORAGE_CONTAINER:-}" ]]; then
@@ -257,6 +260,7 @@ load_signing_material \
   "$HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET"
 gnupg=${GNUPGHOME:?}
 fpr=$signing_fpr
+check_channel_signer "$channel" "$fpr"
 
 if [[ "$reuse" == 1 ]]; then
   # The stored checksums stay signed by the original signature.
