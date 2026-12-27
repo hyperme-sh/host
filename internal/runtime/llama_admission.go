@@ -329,7 +329,7 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 
 // llamaWorkloadRunner creates the tagged container without executing it, then
 // verifies the exact image Docker selected before starting that container by ID.
-func llamaWorkloadRunner(ref string, run DockerRunner, verify WorkloadImageVerifier) DockerRunner {
+func llamaWorkloadRunner(ref, backend, arch string, run DockerRunner, verify WorkloadImageVerifier) DockerRunner {
 	if _, ok := llamaChannelTag(ref); !ok {
 		return run
 	}
@@ -367,9 +367,21 @@ func llamaWorkloadRunner(ref string, run DockerRunner, verify WorkloadImageVerif
 			return nil, err
 		}
 		raw, err := run(ctx, "image", "inspect", "--format",
-			`{{ index .Config.Labels "org.opencontainers.image.revision" }}`, imageID)
-		source := strings.TrimSpace(string(raw))
-		if err != nil || !fullSourceRevision.MatchString(source) {
+			`{{.Os}}/{{.Architecture}}|{{ index .Config.Labels "sh.hyperme.runtime.backend" }}|{{ index .Config.Labels "org.opencontainers.image.revision" }}`, imageID)
+		parts := strings.Split(strings.TrimSpace(string(raw)), "|")
+		if err != nil || len(parts) != 3 || parts[0] != "linux/"+arch {
+			return nil, errors.New("llama runtime platform mismatch")
+		}
+		// The original signed ARM64 channel predates labels and only built Jetson CUDA.
+		actual := parts[1]
+		if actual == "" && arch == "arm64" {
+			actual = BackendCUDAJetson
+		}
+		if actual == "" || actual != NormalizeBackend(backend) {
+			return nil, errors.New("llama runtime backend mismatch")
+		}
+		source := parts[2]
+		if !fullSourceRevision.MatchString(source) {
 			return nil, errors.New("llama runtime source label unavailable")
 		}
 		if err := verify(ctx, ref, imageID, source); err != nil {

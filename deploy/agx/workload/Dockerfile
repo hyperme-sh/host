@@ -36,6 +36,8 @@
 
 FROM nvcr.io/nvidia/cuda:13.5.1-devel-ubuntu24.04
 
+LABEL sh.hyperme.runtime.backend="cuda-jetson"
+
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -66,7 +68,7 @@ WORKDIR /src
 # llama.cpp v0.5.0 defaults BUILD_SHARED_LIBS=ON. CMAKE_LIBRARY_OUTPUT_DIRECTORY
 # is build/bin (same dir as llama-server). cmake --install of the whole
 # tree also install()s every tool RUNTIME that was not built
-# (--target llama-server only), so copy the shared libs cmake actually wrote.
+# (--target llama-server llama-bench), so copy the shared libs cmake actually wrote.
 # the AGX live image that only installed the binary then rm -rf /src had
 # empty /usr/local/lib and Exit 127 (libllama.so not found) — keep the copy.
 # v0.5.0 vs b4689 build changes:
@@ -104,12 +106,14 @@ RUN ln -sf "${CUDA_HOME}/lib64/stubs/libcuda.so" "${CUDA_HOME}/lib64/stubs/libcu
         -DLLAMA_BUILD_TESTS=OFF \
         -DCMAKE_EXE_LINKER_FLAGS="-L${CUDA_HOME}/lib64/stubs -Wl,-rpath-link,${CUDA_HOME}/lib64/stubs" \
         -DCMAKE_SHARED_LINKER_FLAGS="-L${CUDA_HOME}/lib64/stubs -Wl,-rpath-link,${CUDA_HOME}/lib64/stubs" \
-    && cmake --build build -j"$(nproc)" --target llama-server \
+    && cmake --build build -j"$(nproc)" --target llama-server llama-bench \
     && install -m 0755 build/bin/llama-server /usr/local/bin/llama-server \
+    && install -m 0755 build/bin/llama-bench /usr/local/bin/llama-bench \
     && mkdir -p /usr/local/lib \
     && cp -a build/bin/lib*.so* /usr/local/lib/ \
     && ldconfig \
     && ! (ldd /usr/local/bin/llama-server | grep -v 'libcuda.so' | grep 'not found') \
+    && ! (ldd /usr/local/bin/llama-bench | grep -v 'libcuda.so' | grep 'not found') \
     && rm -rf /src
 
 # Weights stay on the host. Catalog id stays llama-3.1-8b-q4.
