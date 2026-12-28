@@ -55,3 +55,36 @@ Browser profiles require register-agent with fresh owner approval. Verify
 tenant membership and terms first. Reconfirm lab authority with the network
 admin separately. Registration never grants lab authority. Keep production
 profiles and the shared physical capacity reservation independent.
+
+### TEST rebuild handoff (Host #389)
+
+The empty Plane inventory cannot establish the running signed build, owner or
+local identity of any box. Record each independently from normal service reports.
+
+| Alias | Expected path | Build / surviving UUID / heartbeat / poll |
+|---|---|---|
+| agx64-1 | primary TEST host-owner, shared managed | unverified |
+| j4012-1 | primary TEST host-owner, shared managed | unverified |
+| macmini-1 | primary TEST host-owner, shared managed | unverified |
+| halo395-1 | confirm owner and browser registration | unverified |
+| halo495-1 | confirm owner and browser registration | unverified |
+
+Reuse working profiles. For a surviving managed UUID use scoped recovery.
+For a missing UUID the owner must reconcile the old lease and selling choice,
+stop the old TEST agent, verify the [binding](https://github.com/FyberLabs/infra/issues/5480)
+and obtain a new grant for the same tenant and alias. Leave production and
+shared capacity accounting intact. Browser profiles require owner registration.
+
+Configure the new managed UUID, fresh protected enrollment token, dedicated
+WireGuard interface and **absent sibling** HYPERMESH_STATE_DIR under a trusted
+private parent. With normal terms acceptance, the owner runs
+`hypermesh-agent enroll --replace-test-profile /absolute/path/to/previous`.
+This reserves an empty profile once. A conflicting lease, pause, missing
+posture or occupied destination stops the handoff. Keep both directories.
+After interrupted enrollment verify the reservation and retry ordinary
+`hypermesh-agent enroll` with the same new configuration and grant so staged
+keys survive a lost reply. Never redirect an existing service at unrelated state.
+Start only the replacement TEST profile after enrollment. It starts unadvertised.
+Have the owner review selling and the network admin review lab designation.
+Record signed build, registration, fresh heartbeat and poll per alias before
+closing #389. A release tag alone proves none of them.
