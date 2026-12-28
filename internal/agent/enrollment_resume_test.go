@@ -53,6 +53,11 @@ func TestResumeSyntheticEnrollment(t *testing.T) {
 			if _, err = a.enrollManaged(ctx, dir, pub); err == nil {
 				t.Fatal("unexpected confirmation")
 			}
+			journalPath := filepath.Join(cfg.StateDir, pendingTest)
+			journal, err := privateBytes(journalPath)
+			if err != nil || strings.Contains(string(journal), cfg.EnrollToken) {
+				t.Fatal("missing or plaintext staging")
+			}
 			cfg.EnrollToken = ""
 			b := &Agent{cfg: cfg, client: client}
 			count := calls
@@ -98,10 +103,40 @@ func TestResumeSyntheticEnrollment(t *testing.T) {
 					t.Fatal("staging retained")
 				}
 			}
+			// Simulate a crash after publication and before staging cleanup.
+			st, err := b.loadState()
+			if err != nil || writeJSON0600(filepath.Join(dir, "managed-device-secret.json"), st.DeviceSecret) != nil || os.WriteFile(journalPath, journal, 0600) != nil {
+				t.Fatal("stage cleanup fixture")
+			}
 			launch := &Agent{cfg: cfg, client: client, log: slog.Default()}
 			if err := launch.ensureEnrolled(ctx); err != nil || launch.keyDir != dir || calls != count {
 				t.Fatal("launch did not reuse registration")
 			}
+			if _, err := os.Stat(journalPath); !os.IsNotExist(err) {
+				t.Fatal("restart left staging")
+			}
 		})
+	}
+}
+
+func TestStagingUnderSystemAlias(t *testing.T) {
+	parent := t.TempDir()
+	alias := filepath.Join(t.TempDir(), "var")
+	if err := os.Symlink(parent, alias); err != nil {
+		t.Skip(err)
+	}
+	dir := filepath.Join(alias, "slot", "enrollment-keys", "digest")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if !ordinaryKeyDirs(dir) {
+		t.Fatal("blocked parent alias")
+	}
+	link := filepath.Join(filepath.Dir(dir), "other")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Fatal(err)
+	}
+	if ordinaryKeyDirs(link) {
+		t.Fatal("followed staged key link")
 	}
 }

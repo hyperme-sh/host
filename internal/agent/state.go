@@ -15,7 +15,7 @@ const (
 )
 
 // State is persisted after enroll at mode 0600.
-// The enroll token is never stored. DeviceSecret is shown once by enroll.
+// Device state contains only the enrollment token hash. DeviceSecret is shown once by enroll.
 type State struct {
 	SyntheticTermsVersion string `json:"synthetic_terms_version,omitempty"`
 	ManagedScope     *managedScope `json:"managed_scope,omitempty"`

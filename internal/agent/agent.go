@@ -419,6 +419,9 @@ func (a *Agent) ensureEnrolled(ctx context.Context) error {
 	}
 	if strings.TrimSpace(st.DeviceID) != "" && strings.TrimSpace(st.DeviceSecret) != "" &&
 		!(a.cfg.Reenroll && strings.TrimSpace(a.cfg.EnrollToken) != "" && st.EnrollTokenHash != tokenHash) {
+		if a.cfg.syntheticLab() {
+			a.clearTest(st)
+		}
 		st, err = a.recoverRegistration(ctx, st, tokenHash)
 		if err != nil {
 			return err

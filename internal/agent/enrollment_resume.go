@@ -2,7 +2,10 @@ package agent
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,10 +39,59 @@ func privateBytes(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
+// A journal alone must not disclose a usable grant. Its key is derived
+// from the independently generated private staging credential.
+type testJournal struct {
+	Digest string
+	Sealed []byte
+}
+
+func journalCipher(secret string) (cipher.AEAD, error) {
+	key := sha256.Sum256([]byte("hypermesh/test-enrollment/v1\x00" + secret))
+	block, err := aes.NewCipher(key[:])
+	if err != nil {
+		return nil, err
+	}
+	return cipher.NewGCMWithRandomNonce(block)
+}
+
+// The trusted parent may use a system alias such as /var on macOS.
+// Check the slot itself, enrollment-keys and its digest without following links.
+func ordinaryKeyDirs(dir string) bool {
+	for range 3 {
+		info, err := os.Lstat(dir)
+		if err != nil || !info.IsDir() {
+			return false
+		}
+		dir = filepath.Dir(dir)
+	}
+	return true
+}
+
 func (a *Agent) pendingRequest() (pendingRequest, error) {
 	var p pendingRequest
+	var journal testJournal
 	raw, err := privateBytes(filepath.Join(a.cfg.StateDir, pendingTest))
-	if err != nil || json.Unmarshal(raw, &p) != nil || p.Scope != *a.cfg.scope() || p.Request.SyntheticTermsVersion != a.cfg.TestFixtureTerms || p.Request.EnrollToken == "" {
+	if err != nil || json.Unmarshal(raw, &journal) != nil || len(journal.Digest) != 64 {
+		return p, errRecoveryBlocked
+	}
+	if _, err := hex.DecodeString(journal.Digest); err != nil {
+		return p, errRecoveryBlocked
+	}
+	dir := filepath.Join(a.cfg.StateDir, "enrollment-keys", journal.Digest)
+	if !ordinaryKeyDirs(dir) {
+		return p, errRecoveryBlocked
+	}
+	secret, err := readCredential(dir)
+	if err != nil {
+		return p, errRecoveryBlocked
+	}
+	box, err := journalCipher(secret)
+	if err != nil {
+		return p, errRecoveryBlocked
+	}
+	plain, err := box.Open(nil, nil, journal.Sealed, []byte(journal.Digest))
+	if err != nil || json.Unmarshal(plain, &p) != nil || p.digest() != journal.Digest || p.Scope != *a.cfg.scope() || p.Request.SyntheticTermsVersion != a.cfg.TestFixtureTerms || p.Request.EnrollToken == "" {
 		return p, errRecoveryBlocked
 	}
 	return p, nil
@@ -55,14 +107,24 @@ func (a *Agent) stageTest(public, secret string) error {
 			return errRecoveryBlocked
 		}
 	}
-	return writeJSON0600(path, next)
+	box, err := journalCipher(secret)
+	if err != nil {
+		return errRecoveryBlocked
+	}
+	raw, err := json.Marshal(next)
+	if err != nil {
+		return errRecoveryBlocked
+	}
+	digest := next.digest()
+	return writeJSON0600(path, testJournal{digest, box.Seal(nil, nil, raw, []byte(digest))})
 }
 
 func (a *Agent) clearTest(st State) {
 	p, err := a.pendingRequest()
-	if err == nil && p.digest() == st.EnrollTokenHash && st.WGKeyDir == filepath.Join(a.cfg.StateDir, "enrollment-keys", p.digest()) {
-		_ = os.Remove(filepath.Join(st.WGKeyDir, "managed-device-secret.json"))
-		_ = os.Remove(filepath.Join(a.cfg.StateDir, pendingTest))
+	if err == nil && st.SyntheticTermsVersion == p.Request.SyntheticTermsVersion && p.Request.DeviceSecretSHA256 == fmt.Sprintf("%x", sha256.Sum256([]byte(st.DeviceSecret))) && p.digest() == st.EnrollTokenHash && st.WGKeyDir == filepath.Join(a.cfg.StateDir, "enrollment-keys", p.digest()) {
+		if os.Remove(filepath.Join(a.cfg.StateDir, pendingTest)) == nil {
+			_ = os.Remove(filepath.Join(st.WGKeyDir, "managed-device-secret.json"))
+		}
 	}
 }
 
@@ -81,7 +143,8 @@ func (a *Agent) resumeTest(ctx context.Context) error {
 	if !a.cfg.syntheticLab() {
 		return errRecoveryBlocked
 	}
-	if a.cfg.SyntheticLabReceiptCurrent() {
+	if st, ok := readDeviceState(a.cfg.StateDir); ok && st.SyntheticTermsVersion == a.cfg.TestFixtureTerms && a.cfg.validateStateScope(st) == nil {
+		a.clearTest(st)
 		return nil
 	}
 	p, err := a.pendingRequest()
@@ -89,7 +152,7 @@ func (a *Agent) resumeTest(ctx context.Context) error {
 		return errRecoveryBlocked
 	}
 	dir := filepath.Join(a.cfg.StateDir, "enrollment-keys", p.digest())
-	if real, err := filepath.EvalSymlinks(dir); err != nil || real != dir {
+	if !ordinaryKeyDirs(dir) {
 		return errRecoveryBlocked
 	}
 	key, err := privateBytes(filepath.Join(dir, "hypermesh.key"))

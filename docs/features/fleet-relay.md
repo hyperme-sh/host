@@ -161,7 +161,7 @@ This is a local measurement format. It does not register or approve a catalog ro
 
 The signed owner sweep can run `hypermesh-agent enroll --resume-test-profile`
 in the original dedicated slot with no new token. Host keeps the exact request
-(including its one-time grant) in private mode 0600 pending-enrollment.json
+(sealed using the private staged credential) in mode 0600 pending-enrollment.json
 until device.json is durable. Exclude the entire slot from diagnostics and
 backups. Host checks the original staged keys and neutral posture and requires
 Plane to confirm the current synthetic Terms for that exact binding again.
