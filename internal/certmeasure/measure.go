@@ -327,7 +327,7 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 			}
 			report.Batches = append(report.Batches, BatchReading{phase, reps, elapsed.Milliseconds(), thermal})
 			if warming {
-				reps = nextBatch(elapsed, reps, o.timeout)
+				reps = nextBatch(elapsed, durations, o.timeout)
 				continue
 			}
 			for _, duration := range durations[reps-o.samples:] {
@@ -351,11 +351,21 @@ func sameInput(path string, original os.FileInfo) bool {
 	return err == nil && current.Mode().IsRegular() && os.SameFile(original, current) && original.Size() == current.Size() && original.ModTime().Equal(current.ModTime())
 }
 
-// Target two minutes of work per load, allowing for slower subsequent runs.
-func nextBatch(elapsed time.Duration, reps int, timeout time.Duration) int {
-	per := max(elapsed/time.Duration(reps), time.Nanosecond)
-	target := min(2*time.Minute, timeout/2)
-	return max(1, min(4096, int(target/per)))
+// Loading and prefill are paid once per process. Reserve their observed
+// cost, then budget decode using the slowest validated repetition.
+func nextBatch(elapsed time.Duration, durations []time.Duration, timeout time.Duration) int {
+	overhead := elapsed
+	var slowest time.Duration
+	for _, duration := range durations {
+		overhead -= duration
+		slowest = max(slowest, duration)
+	}
+	remaining := timeout - overhead
+	if slowest <= 0 || remaining <= slowest {
+		return 1
+	}
+	target := min(2*time.Minute, remaining-remaining/10)
+	return int(max(1, min(4096, target/slowest)))
 }
 
 func batchArguments(o options, reps int) []string {

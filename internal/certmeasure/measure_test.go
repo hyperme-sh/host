@@ -235,12 +235,32 @@ func TestAutoDoesNotFallBackToCPU(t *testing.T) {
 }
 
 func TestSustainedNativeDecode(t *testing.T) {
+	for _, load := range []time.Duration{2 * time.Second, 60 * time.Second, 90 * time.Second} {
+		t.Run(load.String(), func(t *testing.T) { checkNativeBatch(t, load) })
+	}
+}
+
+func TestBatchDeadlineAfterPrefill(t *testing.T) {
+	durations := []time.Duration{800 * time.Millisecond, time.Second}
+	if got := nextBatch(90*time.Second+1800*time.Millisecond, durations, 100*time.Second); got != 9 {
+		t.Fatal(got)
+	}
+	if got := nextBatch(90*time.Second+1800*time.Millisecond, durations, 10*time.Minute); got != 120 {
+		t.Fatal(got)
+	}
+}
+
+func checkNativeBatch(t *testing.T, load time.Duration) {
 	args, deps, out, _ := fixture(t)
+	args = append(args, "--context-tokens", "16384")
 	original := deps.execute
 	calls := 0
 	deps.execute = func(ctx context.Context, path string, argv []string) ([]byte, time.Duration, error) {
 		calls++
 		raw, _, err := original(ctx, path, argv)
+		if err != nil {
+			t.Fatal(err)
+		}
 		reps, err := strconv.Atoi(argv[slices.Index(argv, "-r")+1])
 		if err != nil {
 			t.Fatal(err)
@@ -249,7 +269,11 @@ func TestSustainedNativeDecode(t *testing.T) {
 		if err = json.Unmarshal(raw, &rows); err != nil {
 			t.Fatal(err)
 		}
-		// 32 tokens at 40 tokens/s. Loading costs another two seconds.
+		// 32 tokens at 40 tokens/s with a long prefilled context.
+		if argv[slices.Index(argv, "-d")+1] != "16352" {
+			t.Fatal(argv)
+		}
+		rows[0]["n_depth"] = 16352
 		times := make([]int64, reps)
 		for i := range times {
 			times[i] = 800000000
@@ -257,7 +281,7 @@ func TestSustainedNativeDecode(t *testing.T) {
 		rows[0]["samples_ns"] = times
 		rows[0]["avg_ns"] = 800000000
 		raw, err = json.Marshal(rows)
-		return raw, 2*time.Second + time.Duration(reps)*800*time.Millisecond, err
+		return raw, load + time.Duration(reps)*800*time.Millisecond, err
 	}
 	if run(context.Background(), append(args, "--sustained"), out, &bytes.Buffer{}, deps) != 0 {
 		t.Fatal(out.String())

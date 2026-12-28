@@ -157,8 +157,10 @@ Model loading and idle time do not count. The report records `warmup_runs`
 and `warmup_decode_ms`, then collects the requested number of separate samples.
 This is a local measurement format. It does not register or approve a catalog row.
 
-Sustained mode sizes each warmup batch from the previous process duration,
-targeting up to two minutes per model load. Full input hashes are checked at
+Sustained mode subtracts measured decode time from process time to estimate
+loading and prefill overhead. It budgets up to two minutes of decode per load
+using the slowest repetition and reserves 10% of the remaining timeout for
+variation. Full input hashes are checked at
 initial pinning, after the warmup and after sampling. Between batches Host
 checks file identity, size and modification time. The final process runs an additional
 excluded batch of priming repetitions and all measured repetitions on the same load.
