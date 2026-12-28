@@ -156,3 +156,15 @@ silicon. It repeats native loads until verified decode time reaches 600 seconds.
 Model loading and idle time do not count. The report records `warmup_runs`
 and `warmup_decode_ms`, then collects the requested number of separate samples.
 This is a local measurement format. It does not register or approve a catalog row.
+
+### Interrupted synthetic TEST enrollment
+
+The signed owner sweep can run `hypermesh-agent enroll --resume-test-profile`
+in the original dedicated slot with no new token. Host keeps the exact request
+(sealed using the private staged credential) in mode 0600 pending-enrollment.json
+until device.json is durable. Exclude the entire slot from diagnostics and
+backups. Host checks the original staged keys and neutral posture and requires
+Plane to confirm the current synthetic Terms for that exact binding again.
+Exit 75 means confirmation is uncertain. Other failures block publication.
+A legacy slot without its request cannot be reconstructed from inventory.
+Only Plane heartbeat evidence establishes liveness.

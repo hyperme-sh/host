@@ -12,6 +12,7 @@ import (
 func RunEnrollCLI(ctx context.Context, cfg Config, args []string) error {
 	fs := flag.NewFlagSet("enroll", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
+	resume := fs.Bool("resume-test-profile", false, "finish an interrupted synthetic TEST enrollment")
 	previous := fs.String("replace-test-profile", "", "reserve a fresh sibling for an owner-approved TEST UUID change")
 	license := fs.String("license", "", "accept the Hypermesh Terms; the only value is accept")
 	fs.Bool("yes", false, "ignored; does not accept the Hypermesh Terms")
@@ -20,6 +21,9 @@ func RunEnrollCLI(ctx context.Context, cfg Config, args []string) error {
 	}
 	if fs.NArg() != 0 {
 		return fmt.Errorf("hypermesh: enroll does not take arguments")
+	}
+	if *resume && (*license != "" || *previous != "" || cfg.EnrollToken != "" || cfg.Reenroll || cfg.DeviceSecret != "" || !cfg.syntheticLab()) {
+		return errRecoveryBlocked
 	}
 	if err := ApplyLicenseFlag(&cfg, *license); err != nil {
 		return err
@@ -34,6 +38,12 @@ func RunEnrollCLI(ctx context.Context, cfg Config, args []string) error {
 			replace = true
 		}
 	})
+	if *resume {
+		if replace {
+			return errRecoveryBlocked
+		}
+		return a.resumeTest(ctx)
+	}
 	if replace {
 		if err := cfg.reserveReplacement(*previous); err != nil {
 			return err
