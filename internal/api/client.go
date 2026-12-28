@@ -12,11 +12,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"net"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -59,10 +62,27 @@ func (c *Client) EnrollManaged(ctx context.Context, id string, req ManagedEnroll
 	transport.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	scoped.HTTP = &transport
 	if req.SyntheticTermsVersion != "" {
+		return scoped.enrollTestFixture(ctx, PathEnroll+"/"+url.PathEscape(id), req)
+	}
+	err := scoped.doJSON(ctx, http.MethodPost, PathEnroll+"/"+url.PathEscape(id), nil, req, http.StatusNoContent, nil, false)
+	if err == errNoContent {
+		return nil
+	}
+	return err
+}
+
+// Plane accepts an identical submission after commit. Keep the retry inside
+// this call so neither the grant nor the pending key material has to change.
+func (c *Client) enrollTestFixture(ctx context.Context, path string, req ManagedEnrollRequest) error {
+	for attempt := 0; ; attempt++ {
 		var receipt struct {
 			Version string `json:"synthetic_terms_version"`
 		}
-		if err := scoped.doJSON(ctx, http.MethodPost, PathEnroll+"/"+url.PathEscape(id), nil, req, http.StatusOK, &receipt, false); err != nil {
+		err := c.doJSON(ctx, http.MethodPost, path, nil, req, http.StatusOK, &receipt, false)
+		if err != nil {
+			if attempt == 0 && ctx.Err() == nil && lostFixtureResponse(err) {
+				continue
+			}
 			return err
 		}
 		if receipt.Version != req.SyntheticTermsVersion {
@@ -70,11 +90,12 @@ func (c *Client) EnrollManaged(ctx context.Context, id string, req ManagedEnroll
 		}
 		return nil
 	}
-	err := scoped.doJSON(ctx, http.MethodPost, PathEnroll+"/"+url.PathEscape(id), nil, req, http.StatusNoContent, nil, false)
-	if err == errNoContent {
-		return nil
-	}
-	return err
+}
+
+func lostFixtureResponse(err error) bool {
+	var network net.Error
+	return errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) ||
+		errors.Is(err, syscall.ECONNRESET) || (errors.As(err, &network) && network.Timeout())
 }
 
 // Heartbeat reports device liveness. Requires Bearer. uptime_s must be >= 0.
@@ -246,7 +267,10 @@ func (c *Client) doJSONAttempt(ctx context.Context, method, path string, query u
   if err=c.InvalidateCredential(ctx,token);err!=nil{return err}
   return c.doJSONAttempt(ctx,method,path,query,body,want,dest,bearer,false)
  }
- payload, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	payload, readErr := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if enrollment, ok := body.(ManagedEnrollRequest); ok && enrollment.SyntheticTermsVersion != "" && resp.StatusCode == want && readErr != nil {
+		return readErr
+	}
 
 	if resp.StatusCode == http.StatusNoContent {
 		return errNoContent

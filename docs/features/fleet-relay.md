@@ -119,6 +119,12 @@ dedicated interface and TEST update channel, the lab profile may specify
 `HYPERMESH_TEST_FIXTURE_TERMS` matching the bundled version. The
 [Plane controller contract](https://github.com/hyperme-sh/plane/blob/main/docs/features/host-setup.md)
 requires the grant for that pending slot and a matching database fixture.
+If the connection drops or times out while waiting for the receipt, the
+agent retries once within the same enrollment call while its context is live.
+Plane can acknowledge an identical committed request. The retry keeps the
+same device, grant, WireGuard key and credential verifier. An explicit refusal
+or a mismatched receipt ends the attempt. This cannot recover a process exit
+before local state is saved.
 Only a successful versioned response persists `synthetic_terms_version`.
 It leaves the ordinary acceptance timestamp, version and hash empty.
 The supervisor recognizes this marker only on the same managed scope
