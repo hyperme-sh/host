@@ -123,3 +123,11 @@ Only a successful versioned response persists `synthetic_terms_version`.
 It leaves the ordinary acceptance timestamp, version and hash empty.
 The supervisor recognizes this marker only on the same managed scope
 with the matching version. Other installations use ordinary enrollment.
+
+## Adapter backend names
+
+For container observations, Host checks the measured backend against the
+assigned runner before reporting to Plane. Bench reports `hip-rocm` for Plane
+`rocm` and `llama-cpp-cpu` for Plane `cpu`. The corresponding Plane name is
+also valid. A different runner returns `fleet_backend_mismatch` and supplies
+no sample to the verifier.
