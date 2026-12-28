@@ -118,3 +118,37 @@ func retryFleetUpload(ctx context.Context, err error) bool {
 	var network net.Error
 	return errors.As(err, &network) && network.Timeout()
 }
+
+// fleetExecution maps Plane's fleet vocabulary only at the local runner boundary.
+// The original job remains the identity used for verification and reporting.
+func fleetExecution(job api.Job) (api.Job, bool) {
+	if job.Kind != api.KindCompactCert || job.Benchmark == nil {
+		return job, true
+	}
+	if raw := strings.TrimSpace(string(job.Benchmark.Artifact)); raw != "" && raw != "null" {
+		// A GGUF runner cannot execute a compiled vendor bundle.
+		return job, false
+	}
+	switch job.Backend {
+	case "cpu":
+		if job.Runtime != "cpu" {
+			return job, false
+		}
+		job.Backend, job.Runtime = runtime.BackendLlamaCppCPU, "runc"
+	case "rocm":
+		if job.Runtime != "rocm" {
+			return job, false
+		}
+		job.Backend, job.Runtime = runtime.BackendHIPROCm, "runc"
+	case runtime.BackendLlamaCppVulkan:
+		if job.Runtime != "vulkan" && job.Runtime != "runc" {
+			return job, false
+		}
+		job.Runtime = "runc"
+	case runtime.BackendCUDAJetson:
+		return job, job.Runtime == "nvidia"
+	default:
+		return job, false
+	}
+	return job, true
+}

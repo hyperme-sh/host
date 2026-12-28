@@ -77,7 +77,11 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 	if err != nil || job.FileHash == "" {
 		return fail("certification requires pinned file_hash")
 	}
-	backend, _ := runtime.ResolveBackend(job.Backend)
+	local, supported := fleetExecution(job)
+	if !supported {
+		return fail("unsupported_fleet_runner")
+	}
+	backend, _ := runtime.ResolveBackend(local.Backend)
 	// Container backends all bind the verified GGUF and catalog alias.
 	// Native Metal still needs its own pinned service lifecycle.
 	if (backend != runtime.NVIDIAContainer && backend != runtime.HIPROCm && backend != runtime.CPUContainer && backend != runtime.VulkanContainer) || (backend == runtime.NVIDIAContainer && job.Runtime != "nvidia") {
@@ -87,7 +91,7 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 		return fail("certification refused while a lease is recorded")
 	}
 	if job.SourceRef != "" && a.certModelPath == "" {
-		if err := a.checkDemandFit(ctx, job.SizeBytes, job.Backend); err != nil {
+		if err := a.checkDemandFit(ctx, job.SizeBytes, local.Backend); err != nil {
 			return fail(err.Error())
 		}
 		result := a.labPull(ctx, artifactPullJob(job))
@@ -138,7 +142,7 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 	starter := a.starterFor(backend)
 	handle, err := starter.Start(ctx, runtime.Spec{
 		LeaseID: certLeaseID + "-" + job.JobID, CatalogID: job.CatalogID,
-		ImageRef: job.ImageRef, Runtime: job.Runtime, Backend: job.Backend,
+		ImageRef: job.ImageRef, Runtime: local.Runtime, Backend: local.Backend,
 		HostPort: a.cfg.PublishPort(), GGUFPath: gguf,
 		// Certification is local only; it never publishes on the host LAN or tunnel.
 		BindAddress: "127.0.0.1",

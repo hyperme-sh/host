@@ -21,3 +21,9 @@ Plane verifies the signature against its pinned key before publication.
 Host never has the signing key. Scorecard acceptance precedes success.
 Refusal or missing infrastructure yields a failed job. One transient upload retry reuses the signed sample. Result retries reuse
 the same verdict. Exploratory and ordinary certification keep their own paths.
+
+Plane fleet jobs use cpu and rocm as backend names. Host maps these to
+llama-cpp-cpu and hip-rocm for local resource and container selection.
+Vulkan uses the managed runc path. Reports retain the assigned backend and
+runtime. Compiled bundles cannot run through these GGUF paths. An unsupported
+assignment returns a failed result without changing the owner's selling state.

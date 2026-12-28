@@ -1038,7 +1038,11 @@ func (a *Agent) runJob(ctx context.Context, job api.Job) jobOutcome {
 	_ = a.effectiveSell()
 	switch job.Kind {
 	case api.KindPathB, api.KindInstanceCheck, api.KindCompactCert:
-		if res, stub := a.backendStub(job); stub {
+		local, supported := fleetExecution(job)
+		if !supported {
+			return jobOutcome{Result: pathb.Result{Reason: "unsupported_fleet_runner"}}
+		}
+		if res, stub := a.backendStub(local); stub {
 			return jobOutcome{Result: res}
 		}
 		if job.Kind == api.KindCompactCert || (job.Kind == api.KindPathB && strings.TrimSpace(job.CatalogID) != "") {

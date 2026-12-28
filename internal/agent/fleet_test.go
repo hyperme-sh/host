@@ -151,3 +151,32 @@ func TestFleetRejectsTamperingAndFailedObservations(t *testing.T) {
 		}
 	}
 }
+
+func TestFleetRunnerNamesStayLocal(t *testing.T) {
+	for _, tc := range []struct{ backend, engine, local, engineLocal string }{
+		{"cpu", "cpu", "llama-cpp-cpu", "runc"},
+		{"rocm", "rocm", "hip-rocm", "runc"},
+		{"llama-cpp-vulkan", "vulkan", "llama-cpp-vulkan", "runc"},
+		{"cuda-jetson", "nvidia", "cuda-jetson", "nvidia"},
+	} {
+		job := api.Job{Kind: api.KindCompactCert, Backend: tc.backend, Runtime: tc.engine, Benchmark: &api.FleetBenchmark{}}
+		local, ok := fleetExecution(job)
+		if !ok || local.Backend != tc.local || local.Runtime != tc.engineLocal || job.Backend != tc.backend || job.Runtime != tc.engine {
+			t.Fatal(tc, local)
+		}
+		job.Benchmark.Artifact = json.RawMessage(`{"backend":"rkllm"}`)
+		if _, ok := fleetExecution(job); ok {
+			t.Fatal("compiled bundle routed to GGUF")
+		}
+	}
+	for _, backend := range []string{"", "cpu", "metal", "rknn"} {
+		job := api.Job{Kind: api.KindCompactCert, Backend: backend, Runtime: "rocm", Benchmark: &api.FleetBenchmark{}}
+		if _, ok := fleetExecution(job); ok {
+			t.Fatal("runtime mismatch allowed", backend)
+		}
+		job.Benchmark = nil
+		if local, ok := fleetExecution(job); !ok || local.Backend != backend {
+			t.Fatal("non-fleet job changed")
+		}
+	}
+}
