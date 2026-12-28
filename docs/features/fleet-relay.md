@@ -168,3 +168,11 @@ Plane to confirm the current synthetic Terms for that exact binding again.
 Exit 75 means confirmation is uncertain. Other failures block publication.
 A legacy slot without its request cannot be reconstructed from inventory.
 Only Plane heartbeat evidence establishes liveness.
+
+If the recovery CLI exits 1 with a configuration error, correct all named
+settings in the dedicated TEST profile. The diagnostic lists setting names
+only. Supply the fixture Terms, TEST channel and Plane URL, tenant, managed
+device UUID, host alias, dedicated WireGuard interface and separate state
+directory explicitly. Recovery rejects fresh enrollment credentials, forced
+reenrollment and supervisor mode. Exit 75 remains reserved for uncertain
+confirmation.

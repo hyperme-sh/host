@@ -50,6 +50,8 @@ type Config struct {
 	HostName                string
 	Reenroll                bool
 	ControlPlaneURL         string
+	defaultedPlane          bool
+	defaultedChannel        bool
 	TenantID                string
 	EnrollToken             string
 	ManagedDeviceID         string
@@ -178,7 +180,8 @@ func FromEnv() Config {
 	}
 	managedID := strings.TrimSpace(os.Getenv("HYPERMESH_MANAGED_DEVICE_ID"))
 	plane := strings.TrimSpace(os.Getenv("HYPERMESH_CONTROL_PLANE_URL"))
-	if plane == "" && managedID == "" {
+	defaultedPlane := plane == "" && managedID == ""
+	if defaultedPlane {
 		plane = defaultControlPlane
 	}
 	modelPath := os.Getenv("HYPERMESH_GGUF_PATH")
@@ -187,6 +190,8 @@ func FromEnv() Config {
 	}
 	return Config{
 		ControlPlaneURL:           plane,
+		defaultedPlane:            defaultedPlane,
+		defaultedChannel:          !configured,
 		TenantID:                  os.Getenv("HYPERMESH_TENANT_ID"),
 		TrustedMeterBundle:        os.Getenv("HYPERMESH_TRUSTED_METER_BUNDLE"),
 		EnrollToken:               os.Getenv("HYPERMESH_ENROLL_TOKEN"),
