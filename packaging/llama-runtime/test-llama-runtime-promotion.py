@@ -430,7 +430,7 @@ class PublishChannelContract(unittest.TestCase):
         self.assertLess(workflow.index("Attest the published TEST image"), workflow.index("Record the signed GHCR TEST image"))
         self.assertLess(workflow.index("Record the signed GHCR TEST image"), workflow.index("Sign the image identity and advance TEST"))
 
-    def test_both_registries_must_verify_before_infra_dispatch(self):
+    def test_both_registries_verify_without_infra_dispatch(self):
         root = Path(__file__).resolve().parents[2]
         workflow = (root / ".github/workflows/llama-runtime.yml").read_text()
         trigger, jobs = workflow.split("jobs:", 1)
@@ -439,9 +439,9 @@ class PublishChannelContract(unittest.TestCase):
         self.assertIn("tags:", trigger)
         self.assertIn("queue: max", trigger)
         self.assertIn("needs: [version, test-publish, evidence, installed-host-proof]", jobs)
-        self.assertIn("needs: [version, test-mirror]", jobs)
-        self.assertIn("needs.test-mirror.outputs.advanced == 'true'", jobs)
-        self.assertIn("event_type=service-tag-published", jobs)
+        self.assertIn("bash packaging/llama-runtime/mirror-test-image.sh", jobs)
+        self.assertNotIn("repos/FyberLabs/infra/dispatches", jobs)
+        self.assertNotIn("INFRA_TEST_DISPATCH_TOKEN", jobs)
         mirror = (Path(__file__).with_name("mirror-test-image.sh")).read_text()
         self.assertLess(mirror.index('ensure_version "$target_ref:$immutable_tag"'), mirror.index('copy "$target_ref:latest"'))
         self.assertIn('refs/tags/v*', mirror)

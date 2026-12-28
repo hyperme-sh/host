@@ -138,8 +138,6 @@ jobs:
     name: mirror ACR TEST
     needs: [version, test-publish, evidence, installed-host-proof]
     if: ${{ github.ref == 'refs/heads/main' && !cancelled() && needs.evidence.result == 'success' }}
-    outputs:
-      advanced: ${{ steps.mirror.outputs.advanced }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     permissions:
@@ -179,7 +177,6 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Mirror the runtime image and advance latest
-        id: mirror
         env:
           GH_TOKEN: ${{ github.token }}
           ACR_NAME: ${{ vars.ACR_NAME }}
@@ -196,22 +193,6 @@ jobs:
           export ACR_IMAGE="$ACR_LOGIN_SERVER/llama-runtime"
           export DOCKER_CONFIG=${DOCKER_CONFIG:-$HOME/.docker}
           bash packaging/llama-runtime/mirror-test-image.sh
-  dispatch:
-    needs: [version, test-mirror]
-    if: github.ref == 'refs/heads/main' && needs.test-mirror.outputs.advanced == 'true'
-    runs-on: ubuntu-24.04
-    steps:
-      - name: Notify Infra of the publication
-        env:
-          GH_TOKEN: ${{ secrets.INFRA_TEST_DISPATCH_TOKEN }}
-          VERSION_TAG: ${{ needs.version.outputs.version }}
-        run: |
-          set -euo pipefail
-          : "${GH_TOKEN:?Configure the Infra TEST repository dispatch credential}"
-          gh api --method POST repos/FyberLabs/infra/dispatches \
-            -f event_type=service-tag-published \
-            -f "client_payload[repo]=$GITHUB_REPOSITORY" \
-            -f "client_payload[tag]=$VERSION_TAG"
   installed-host-proof:
     if: >-
       always() && !cancelled() && needs.test-publish.result == 'success' &&
