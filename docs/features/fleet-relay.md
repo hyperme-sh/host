@@ -119,3 +119,11 @@ assigned runner before reporting to Plane. Bench reports `hip-rocm` for Plane
 `rocm` and `llama-cpp-cpu` for Plane `cpu`. The corresponding Plane name is
 also valid. A different runner returns `fleet_backend_mismatch` and supplies
 no sample to the verifier.
+
+## Direct chat warmup
+
+For reviewed direct chat jobs using `thin-v1`, Host repeatedly runs decode
+requests for the 600-second hot window used by Bench. Only subsequent samples
+count toward the assigned duration and throughput. A failed warmup returns no
+measurement. Compact `pack-v1` retains one warmup request. Adapter jobs
+continue to use their own sustained collectors.

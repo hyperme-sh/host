@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 )
 
 func TestMeasuredAdapter(t *testing.T) {
@@ -36,5 +37,43 @@ func TestSpeechAdapterWithoutChat(t *testing.T) {
 	_, m, err := r.FleetObservation(context.Background(), api.Job{JobID: "job", Benchmark: &api.FleetBenchmark{Approval: &api.FleetApproval{Task: "speech"}}})
 	if err != nil || m.Metric != "audio_seconds_per_second" {
 		t.Fatal(err)
+	}
+}
+
+func TestFleetDecodeHotWindow(t *testing.T) {
+	for _, tc := range []struct {
+		suite   string
+		warmups int
+	}{{SuiteThinV1, 6}, {SuitePackV1, 1}} {
+		t.Run(tc.suite, func(t *testing.T) {
+			var calls int
+			now := func() time.Time { return time.Unix(int64(calls*100), 0) }
+			measure := func(context.Context) (DecodeSample, error) {
+				calls++
+				if calls <= tc.warmups {
+					return DecodeSample{DecodeTokens: 64, DecodeElapsedMS: 100000}, nil
+				}
+				return DecodeSample{DecodeTokens: 64, DecodeElapsedMS: 500}, nil
+			}
+			ms, n, rate, err := fleetDecode(context.Background(), tc.suite, 1000, now, measure)
+			if err != nil || calls != tc.warmups+2 || ms != 1000 || n != 2 || rate != 128 {
+				t.Fatal(calls, ms, n, rate, err)
+			}
+		})
+	}
+}
+
+func TestFleetInterruptedHotWindow(t *testing.T) {
+	calls := 0
+	measure := func(context.Context) (DecodeSample, error) {
+		calls++
+		if calls == 2 {
+			return DecodeSample{}, context.Canceled
+		}
+		return DecodeSample{DecodeTokens: 64, DecodeElapsedMS: 1000}, nil
+	}
+	ms, n, rate, err := fleetDecode(context.Background(), SuiteThinV1, 1000, time.Now, measure)
+	if err != context.Canceled || ms != 0 || n != 0 || rate != 0 {
+		t.Fatal(ms, n, rate, err)
 	}
 }
