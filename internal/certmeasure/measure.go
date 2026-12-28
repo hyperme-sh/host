@@ -31,30 +31,37 @@ type Sample struct {
 	TokensPerSecond float64         `json:"tokens_per_second"`
 	Raw             json.RawMessage `json:"raw"`
 }
+type BatchReading struct {
+	Phase       string   `json:"phase"`
+	Repetitions int      `json:"repetitions"`
+	ElapsedMS   int64    `json:"elapsed_ms"`
+	ThermalC    *float64 `json:"thermal_c,omitempty"`
+}
 type Report struct {
-	CollectorCommit    string    `json:"collector_commit"`
-	Device             string    `json:"device,omitempty"`
-	RuntimeImage       string    `json:"runtime_image,omitempty"`
-	EnvironmentHash    string    `json:"environment_hash"`
-	Schema             string    `json:"schema"`
-	RunID              string    `json:"run_id"`
-	StartedAt          time.Time `json:"started_at"`
-	CompletedAt        time.Time `json:"completed_at,omitempty"`
-	OS                 string    `json:"os"`
-	Arch               string    `json:"arch"`
-	Hardware           string    `json:"hardware_fingerprint"`
-	Backend            string    `json:"backend"`
-	ModelSHA256        string    `json:"model_sha256"`
-	RuntimeSHA256      string    `json:"runtime_sha256"`
-	ContextTokens      int       `json:"context_tokens"`
-	GeneratedTokens    int       `json:"generated_tokens"`
-	WarmupDecodeMS     int64     `json:"warmup_decode_ms,omitempty"`
-	WarmupRuns         int       `json:"warmup_runs,omitempty"`
-	Samples            []Sample  `json:"samples"`
-	MeasurementState   string    `json:"measurement_state"`
-	FailureCode        string    `json:"failure_code,omitempty"`
-	CertificationState string    `json:"certification_state"`
-	PhysicalAcceptance bool      `json:"physical_acceptance"`
+	Batches            []BatchReading `json:"batches,omitempty"`
+	CollectorCommit    string         `json:"collector_commit"`
+	Device             string         `json:"device,omitempty"`
+	RuntimeImage       string         `json:"runtime_image,omitempty"`
+	EnvironmentHash    string         `json:"environment_hash"`
+	Schema             string         `json:"schema"`
+	RunID              string         `json:"run_id"`
+	StartedAt          time.Time      `json:"started_at"`
+	CompletedAt        time.Time      `json:"completed_at,omitempty"`
+	OS                 string         `json:"os"`
+	Arch               string         `json:"arch"`
+	Hardware           string         `json:"hardware_fingerprint"`
+	Backend            string         `json:"backend"`
+	ModelSHA256        string         `json:"model_sha256"`
+	RuntimeSHA256      string         `json:"runtime_sha256"`
+	ContextTokens      int            `json:"context_tokens"`
+	GeneratedTokens    int            `json:"generated_tokens"`
+	WarmupDecodeMS     int64          `json:"warmup_decode_ms,omitempty"`
+	WarmupRuns         int            `json:"warmup_runs,omitempty"`
+	Samples            []Sample       `json:"samples"`
+	MeasurementState   string         `json:"measurement_state"`
+	FailureCode        string         `json:"failure_code,omitempty"`
+	CertificationState string         `json:"certification_state"`
+	PhysicalAcceptance bool           `json:"physical_acceptance"`
 }
 type options struct {
 	model, binary, modelPin, runtimePin, backend, dir, state, image, device string
@@ -62,7 +69,7 @@ type options struct {
 	timeout                                                                 time.Duration
 }
 type dependencies struct {
-	inventory func(context.Context) string
+	inventory func(context.Context) (string, *float64)
 	detect    func(context.Context) hardware.Profile
 	execute   func(context.Context, string, []string) ([]byte, time.Duration, error)
 }
@@ -70,12 +77,12 @@ type dependencies struct {
 // Run retains a report even when inputs are missing or a sample fails. No
 // network credential or trusted reference is needed to collect local evidence.
 func Run(ctx context.Context, args []string, out, diagnostic io.Writer) int {
-	return run(ctx, args, out, diagnostic, dependencies{inventory: func(ctx context.Context) string {
+	return run(ctx, args, out, diagnostic, dependencies{inventory: func(ctx context.Context) (string, *float64) {
 		snapshot, err := telem.Default().Collect(ctx)
 		if err != nil {
-			return ""
+			return "", nil
 		}
-		return snapshot.EnvironmentHash
+		return snapshot.EnvironmentHash, snapshot.ThermalC
 	}, detect: hardware.Detect, execute: execute})
 }
 func run(ctx context.Context, args []string, out, diagnostic io.Writer, d dependencies) int {
@@ -138,7 +145,7 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 		return 1
 	}
 	profile := d.detect(ctx)
-	environment := d.inventory(ctx)
+	environment, _ := d.inventory(ctx)
 	explicitCPU := o.backend == "cpu"
 	if o.backend == "auto" {
 		o.backend = profile.Backend
@@ -218,6 +225,20 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 		return finish("insufficient_observed_memory")
 	}
 	var warmup time.Duration
+	reps := 1
+	var binaryInfo os.FileInfo
+	if binary != nil {
+		binaryInfo, err = binary.Stat()
+		if err != nil {
+			return finish("input_drift")
+		}
+	}
+	stable := func(full bool) bool {
+		if !sustained || full {
+			return unchanged(model, o.model, o.modelPin) && (binary == nil || unchanged(binary, o.binary, o.runtimePin))
+		}
+		return sameInput(o.model, modelInfo) && sameInput(o.binary, binaryInfo)
+	}
 	for len(report.Samples) < o.samples {
 		i := len(report.Samples)
 		warming := sustained && warmup < 600*time.Second
@@ -229,11 +250,18 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 		} else if !errors.Is(err, os.ErrNotExist) {
 			return finish("lease_state_unavailable")
 		}
-		if !unchanged(model, o.model, o.modelPin) || (binary != nil && !unchanged(binary, o.binary, o.runtimePin)) {
+		if !stable(false) {
 			return finish("input_drift")
 		}
+		budget := o.timeout
+		if sustained && !warming {
+			// Prime the final load with another adaptive batch, then measure in this same process.
+			// One batch budget for priming, plus the original per-sample deadlines.
+			budget += time.Duration(o.samples) * o.timeout
+			reps += o.samples
+		}
 		captured := time.Now().UTC()
-		sampleCtx, cancel := context.WithTimeout(ctx, o.timeout)
+		sampleCtx, cancel := context.WithTimeout(ctx, budget)
 		var raw []byte
 		var elapsed time.Duration
 		var rate float64
@@ -243,41 +271,71 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 				report.RuntimeSHA256 = o.runtimePin
 			}
 		} else {
-			raw, elapsed, err = d.execute(sampleCtx, o.binary, arguments(o))
+			raw, elapsed, err = d.execute(sampleCtx, o.binary, batchArguments(o, reps))
 		}
 		cancel()
-		if err != nil {
-			if ctx.Err() != nil {
-				return finish("interrupted")
+		if sustained {
+			name := fmt.Sprintf("warmup-%04d.stdout", len(report.Batches)+1)
+			if !warming {
+				name = "measured.stdout"
 			}
+			if writeErr := os.WriteFile(filepath.Join(dir, name), raw, 0600); writeErr != nil {
+				return finish("output_write_failed")
+			}
+		}
+		if ctx.Err() != nil {
+			return finish("interrupted")
+		}
+		if err != nil {
 			return finish("workload_failed_or_timeout")
 		}
-		if !warming {
+		if !sustained {
 			if writeErr := os.WriteFile(filepath.Join(dir, fmt.Sprintf("sample-%02d.stdout", i+1)), raw, 0600); writeErr != nil {
-				fmt.Fprintln(diagnostic, writeErr)
-				return 1
+				return finish("output_write_failed")
 			}
 		}
-		var decodeNS float64
+		var durations []time.Duration
 		if o.image == "" {
-			decodeNS, err = decodeNanoseconds(raw, o, elapsed)
-			if err == nil {
-				rate = float64(o.generated) * 1e9 / decodeNS
+			durations, err = decodeBatch(raw, o, elapsed, reps)
+			if err != nil {
+				return finish("invalid_measurement")
 			}
-		}
-		if err != nil {
-			return finish("invalid_measurement")
-		}
-		if !unchanged(model, o.model, o.modelPin) || (binary != nil && !unchanged(binary, o.binary, o.runtimePin)) || d.detect(ctx).Fingerprint != profile.Fingerprint || environment == "" || d.inventory(ctx) != environment {
-			return finish("input_or_hardware_drift")
+			rate = float64(o.generated) / durations[0].Seconds()
 		}
 		if warming {
-			warmup += time.Duration(decodeNS)
+			for _, duration := range durations {
+				warmup += duration
+			}
 			report.WarmupDecodeMS = warmup.Milliseconds()
-			report.WarmupRuns++
-			continue
+			report.WarmupRuns += reps
 		}
-		report.Samples = append(report.Samples, Sample{captured, elapsed.Milliseconds(), rate, append(json.RawMessage(nil), raw...)})
+		if sustained {
+			if _, leaseErr := os.Stat(filepath.Join(o.state, "lease.json")); leaseErr == nil {
+				return finish("active_lease")
+			} else if !errors.Is(leaseErr, os.ErrNotExist) {
+				return finish("lease_state_unavailable")
+			}
+		}
+		env, thermal := d.inventory(ctx)
+		if !stable(!warming || warmup >= 600*time.Second) || d.detect(ctx).Fingerprint != profile.Fingerprint || environment == "" || env != environment {
+			return finish("input_or_hardware_drift")
+		}
+		if sustained {
+			phase := "measured"
+			if warming {
+				phase = "warmup"
+			}
+			report.Batches = append(report.Batches, BatchReading{phase, reps, elapsed.Milliseconds(), thermal})
+			if warming {
+				reps = nextBatch(elapsed, durations, o.timeout)
+				continue
+			}
+			for _, duration := range durations[reps-o.samples:] {
+				report.Samples = append(report.Samples, Sample{captured, duration.Milliseconds(), float64(o.generated) / duration.Seconds(), raw})
+			}
+		} else {
+			report.Samples = append(report.Samples, Sample{captured, elapsed.Milliseconds(), rate, raw})
+		}
 		if err = save(); err != nil {
 			fmt.Fprintln(diagnostic, err)
 			return 1
@@ -288,12 +346,34 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 func supportedBackend(s string) bool {
 	return s == "cpu" || s == "metal" || s == "cuda" || s == "hip" || s == "vulkan"
 }
-func arguments(o options) []string {
+func sameInput(path string, original os.FileInfo) bool {
+	current, err := os.Lstat(path)
+	return err == nil && current.Mode().IsRegular() && os.SameFile(original, current) && original.Size() == current.Size() && original.ModTime().Equal(current.ModTime())
+}
+
+// Loading and prefill are paid once per process. Reserve their observed
+// cost, then budget decode using the slowest validated repetition.
+func nextBatch(elapsed time.Duration, durations []time.Duration, timeout time.Duration) int {
+	overhead := elapsed
+	var slowest time.Duration
+	for _, duration := range durations {
+		overhead -= duration
+		slowest = max(slowest, duration)
+	}
+	remaining := timeout - overhead
+	if slowest <= 0 || remaining <= slowest {
+		return 1
+	}
+	target := min(2*time.Minute, remaining-remaining/10)
+	return int(max(1, min(4096, target/slowest)))
+}
+
+func batchArguments(o options, reps int) []string {
 	layers := "99"
 	if o.backend == "cpu" {
 		layers = "0"
 	}
-	args := []string{"-m", o.model, "-p", "0", "-n", strconv.Itoa(o.generated), "-d", strconv.Itoa(o.context - o.generated), "-ngl", layers, "-dev", selectedDevice(o), "-r", "1", "-o", "json"}
+	args := []string{"-m", o.model, "-p", "0", "-n", strconv.Itoa(o.generated), "-d", strconv.Itoa(o.context - o.generated), "-ngl", layers, "-dev", selectedDevice(o), "-r", strconv.Itoa(reps), "-o", "json"}
 	if o.backend == "cpu" {
 		args = append(args, "-nkvo", "1", "-nopo", "1")
 	}
@@ -339,7 +419,7 @@ func unchanged(f *os.File, path, want string) bool {
 	}
 	return hex.EncodeToString(h.Sum(nil)) == want
 }
-func decodeNanoseconds(raw []byte, o options, elapsed time.Duration) (float64, error) {
+func decodeBatch(raw []byte, o options, elapsed time.Duration, reps int) ([]time.Duration, error) {
 	var rows []struct {
 		Model     string    `json:"model_filename"`
 		Prompt    *int      `json:"n_prompt"`
@@ -352,15 +432,15 @@ func decodeNanoseconds(raw []byte, o options, elapsed time.Duration) (float64, e
 		Samples   []float64 `json:"samples_ns"`
 	}
 	if err := json.Unmarshal(raw, &rows); err != nil || len(rows) != 1 {
-		return 0, errors.New("require one benchmark")
+		return nil, errors.New("require one benchmark")
 	}
 	r := rows[0]
 	layers := 99
 	if o.backend == "cpu" {
 		layers = 0
 	}
-	if r.Devices != selectedDevice(o) || r.Model != o.model || r.Prompt == nil || *r.Prompt != 0 || r.Generated == nil || *r.Generated != o.generated || r.Depth == nil || *r.Depth != o.context-o.generated || r.Layers == nil || *r.Layers != layers || r.Average < 1 || math.IsNaN(r.Average) || math.IsInf(r.Average, 0) || len(r.Samples) != 1 || r.Samples[0] != r.Average || r.Average > float64(elapsed.Nanoseconds()) {
-		return 0, errors.New("benchmark differs from requested load")
+	if r.Devices != selectedDevice(o) || r.Model != o.model || r.Prompt == nil || *r.Prompt != 0 || r.Generated == nil || *r.Generated != o.generated || r.Depth == nil || *r.Depth != o.context-o.generated || r.Layers == nil || *r.Layers != layers || r.Average < 1 || math.IsNaN(r.Average) || math.IsInf(r.Average, 0) || reps < 1 || len(r.Samples) != reps || r.Average > float64(elapsed.Nanoseconds()) {
+		return nil, errors.New("benchmark differs from requested load")
 	}
 	backend := o.backend
 	if backend == "metal" {
@@ -370,9 +450,21 @@ func decodeNanoseconds(raw []byte, o options, elapsed time.Duration) (float64, e
 		backend = "rocm"
 	}
 	if o.backend != "cpu" && !(strings.Contains(strings.ToLower(r.Backends), backend) || (o.backend == "metal" && strings.Contains(strings.ToLower(r.Backends), "metal"))) {
-		return 0, errors.New("accelerator backend not reported")
+		return nil, errors.New("accelerator backend not reported")
 	}
-	return r.Average, nil
+	var total time.Duration
+	durations := make([]time.Duration, reps)
+	for i, ns := range r.Samples {
+		if ns < 1 || ns != math.Trunc(ns) || ns > float64(elapsed-total) {
+			return nil, errors.New("invalid repetition timing")
+		}
+		durations[i] = time.Duration(ns)
+		total += durations[i]
+	}
+	if math.Abs(float64(total)/float64(reps)-r.Average) >= 1 {
+		return nil, errors.New("inconsistent average timing")
+	}
+	return durations, nil
 }
 
 // A registered backend is not proof it executed the workload. Bind execution
