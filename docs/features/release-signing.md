@@ -16,3 +16,7 @@ The standalone bootstrap selects its bundled key by channel. Installed
 production agents retain their current trust. Existing TEST agents need
 the TEST public key and fingerprint provisioned through trusted setup before
 accepting the new channel. Never obtain that trust from a release being verified.
+
+The TEST runtime workflow signs the GHCR image identities and records its
+channel checkpoint before advancing the ACR mirror. Infra pulls updates
+under R20. Host requires no cross-repository dispatch credential.
