@@ -64,6 +64,10 @@ func SystemID(f Facts) string {
 		switch {
 		case f.Metal:
 			return "apple-silicon"
+		case f.Tegra && strings.Contains(model, "thor"):
+			return "thor"
+		case strings.Contains(model, "radxa") && strings.Contains(model, "q8b"):
+			return "radxa-dragon-q8b"
 		case f.Tegra && strings.Contains(model, "agx"):
 			return "jetson-agx-orin"
 		case f.Tegra && (strings.Contains(model, "orin nx") || strings.Contains(model, "j4012")):
@@ -91,6 +95,16 @@ func hasCPUWord(cpu, word string) bool {
 	for _, field := range strings.Fields(cpu) {
 		if field == word {
 			return true
+		}
+	}
+	return false
+}
+
+// LinuxCPUBaseline keeps pending accelerators out of installer defaults.
+func LinuxCPUBaseline(id string) bool {
+	for _, s := range Systems().Systems {
+		if s.ID == id {
+			return s.OS == "linux" && s.Arch == "arm64" && s.Backend == "llama-cpp-cpu"
 		}
 	}
 	return false

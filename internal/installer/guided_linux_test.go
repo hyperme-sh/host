@@ -309,3 +309,16 @@ func TestGuidedCompletedCursorRetriesActivationWithSavedConsent(t *testing.T) {
   })
  }
 }
+
+func TestDragonCPUSetupWithPendingVulkan(t *testing.T) {
+	p := hardware.Recommend(hardware.Facts{Arch: "arm64", Model: "Radxa Dragon Q8B", Vulkan: true})
+	mode, _, _ := guidedDefaults(p)
+	if p.Backend != "cpu" || mode != "cpu" {
+		t.Fatal(p.Backend, mode)
+	}
+	plan := Plan{Hardware: p, Resources: ResourceReport{MemoryMode: mode, Resources: Resources{CPU: true}}}
+	profile, err := selectSetupProfile(plan, SetupPlatform{OS: "debian", Version: "12"}, "auto")
+	if err != nil || profile.ID != "debian-arm64-cpu" {
+		t.Fatal(profile, err)
+	}
+}

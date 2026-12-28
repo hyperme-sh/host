@@ -87,7 +87,7 @@ func Recommend(f Facts) Profile {
         p.Backend = "metal"
         p.Libraries = []string{"llama.cpp Metal", "Accelerate"}
         p.Setup = []string{"Xcode command-line tools", "CMake -DGGML_METAL=ON"}
-    case f.Vulkan && p.SystemID!="radxa-rock-5" && p.SystemID!="radxa-orion-o6n" && p.SystemID!="renesas-rz-v2h":
+    case f.Vulkan && !LinuxCPUBaseline(p.SystemID):
         p.Backend = "vulkan"
         p.Libraries = []string{"llama.cpp Vulkan"}
         p.Setup = []string{"Vendor Vulkan driver and SDK", "CMake -DGGML_VULKAN=ON"}

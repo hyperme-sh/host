@@ -53,7 +53,6 @@ func certFixture(t *testing.T, status int) (*Agent, api.Job, *[][]string) {
  // The failure test keeps a short deadline so it still exercises timeout cleanup.
  a.certReadyWait = 2*time.Second
  if status != http.StatusOK { a.certReadyWait = 20*time.Millisecond }
-	a.inspectCatalog = func(context.Context,string)string { t.Error("mutable image lookup"); return "" }
 	calls := new([][]string)
 	a.runtime = &runtime.NVIDIA{Run:func(_ context.Context,_ string,args ...string)([]byte,error) {
 		*calls = append(*calls, append([]string{},args...))

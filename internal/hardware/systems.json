@@ -100,6 +100,30 @@
       ],
       "acceptance": "pending",
       "runtime_status": "native Metal service lifecycle and setup policy pending"
+    },
+    {
+      "id": "thor",
+      "name": "Jetson AGX Thor T5000",
+      "os": "linux",
+      "arch": "arm64",
+      "backend": "cuda-jetson",
+      "accelerators_pending": [],
+      "acceptance": "pending",
+      "runtime_status": "Requires signed runtime and physical benchmark"
+    },
+    {
+      "id": "radxa-dragon-q8b",
+      "name": "Radxa Dragon Q8B SC8280XP",
+      "os": "linux",
+      "arch": "arm64",
+      "backend": "llama-cpp-cpu",
+      "accelerators_pending": [
+        "Vulkan",
+        "QNN Genie",
+        "QNN ONNX"
+      ],
+      "acceptance": "pending",
+      "runtime_status": "Requires signed runtime and physical benchmark"
     }
   ],
   "accelerators": [
