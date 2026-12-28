@@ -46,6 +46,7 @@ if [[ ! "$image_id" =~ ^sha256:[a-f0-9]{64}$ ]]; then
   exit 1
 fi
 
+variants=$(bash "$root/packaging/llama-runtime/variants.sh" "$channel" "$SOURCE_SHA")
 proof_dir=$(mktemp -d)
 trap 'wipe_gnupg_home "${GNUPGHOME:-}"; rm -rf -- "$proof_dir"' EXIT
 unset GNUPGHOME GITHUB_ENV
@@ -53,10 +54,11 @@ load_signing_material "${HYPERMESH_RELEASE_KV_NAME:?}" "${HYPERMESH_RELEASE_GPG_
   "${HYPERMESH_RELEASE_GPG_PASSPHRASE_SECRET:?}"
 check_channel_signer "$channel" "$signing_fpr"
 
-jq -n --arg channel "ghcr.io/hyperme-sh/llama-runtime:$registry_channel" --arg version "$version_tag" \
+jq -n --argjson variants "$variants" --arg channel "ghcr.io/hyperme-sh/llama-runtime:$registry_channel" --arg version "$version_tag" \
   --arg source "$SOURCE_SHA" --arg image "$image_id" \
-  '{schema:1,channel:$channel,version:$version,source_sha:$source,image_id:$image}' > "$proof_dir/$asset"
+  '{schema:1,channel:$channel,version:$version,source_sha:$source,image_id:$image,variants:$variants}' > "$proof_dir/$asset"
 
+bash "$root/packaging/llama-runtime/sign-metal.sh" "$channel" "$SOURCE_SHA" "$signing_fpr"
 assets=$(gh release view "$record" --json assets --jq '.assets[].name')
 for name in "$asset" "$asset.sig"; do
   if grep -Fxq "$name" <<<"$assets"; then
@@ -66,7 +68,7 @@ for name in "$asset" "$asset.sig"; do
 done
 if [[ -f "$proof_dir/existing/$asset" ]]; then
   if python3 "$root/packaging/llama-runtime/validate-proof-reuse.py" \
-      "$channel" "$version_tag" "$SOURCE_SHA" "$image_id" < "$proof_dir/existing/$asset"; then
+      "$channel" "$version_tag" "$SOURCE_SHA" "$image_id" "$variants" < "$proof_dir/existing/$asset"; then
     cp "$proof_dir/existing/$asset" "$proof_dir/$asset"
   elif ! cmp -s "$proof_dir/$asset" "$proof_dir/existing/$asset"; then
     echo "llama-runtime: retained proof is incompatible with current publication" >&2
@@ -93,7 +95,7 @@ else
     --local-user "$signing_fpr" --output "$proof_dir/$asset.sig" --detach-sign "$proof_dir/signed-input"
   gh release upload "$record" "$proof_dir/$asset.sig"
 fi
-jq -n --arg channel "$channel" --arg source "$SOURCE_SHA" --argjson id "$asset_id" \
+jq -n --argjson variants "$variants" --arg channel "$channel" --arg source "$SOURCE_SHA" --argjson id "$asset_id" \
   --argjson run "${GITHUB_RUN_NUMBER:?}" \
   '{channel:$channel,source_sha:$source,asset_id:$id,run_number:$run}' > "$proof_dir/pointer-payload"
 printf 'hypermesh-llama-channel-pointer-v1\n' > "$proof_dir/signed-pointer"

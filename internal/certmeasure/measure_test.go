@@ -197,3 +197,14 @@ func TestDeviceSelectionRejectsWrongAccelerator(t *testing.T) {
 		t.Fatal(joined)
 	}
 }
+
+func TestMetalBenchRejectsMissingSignature(t *testing.T) {
+	f, err := os.CreateTemp(t.TempDir(), "metal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	if verifyMetalBench(f, "not-signed") == nil {
+		t.Fatal("accepted unsigned Metal runtime")
+	}
+}

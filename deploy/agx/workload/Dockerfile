@@ -23,7 +23,7 @@
 # Runtime: docker run --runtime=nvidia \
 #   -v "$HOME"/hypermesh/workload/model.gguf:/models/model.gguf:ro ...
 # (not x86 --gpus). Host driver supplies the real libcuda.so.1.
-# Arch: sm_87, cmake -DCMAKE_CUDA_ARCHITECTURES=87
+# Orin sm_87 and Thor sm_110 share this Jetson image.
 #
 # Fallback only if 13.2.1 driver-allowlist rejects on-box:
 #   FROM nvcr.io/nvidia/cuda:13.0.0-devel-ubuntu24.04
@@ -35,6 +35,8 @@
 # from repo.download.nvidia.com/jetson r39.2 if a workload needs them.
 
 FROM nvcr.io/nvidia/cuda:13.5.1-devel-ubuntu24.04
+
+LABEL sh.hyperme.runtime.backend="cuda-jetson"
 
 ENV DEBIAN_FRONTEND=noninteractive
 
@@ -66,7 +68,7 @@ WORKDIR /src
 # llama.cpp v0.5.0 defaults BUILD_SHARED_LIBS=ON. CMAKE_LIBRARY_OUTPUT_DIRECTORY
 # is build/bin (same dir as llama-server). cmake --install of the whole
 # tree also install()s every tool RUNTIME that was not built
-# (--target llama-server only), so copy the shared libs cmake actually wrote.
+# (--target llama-server llama-bench), so copy the shared libs cmake actually wrote.
 # the AGX live image that only installed the binary then rm -rf /src had
 # empty /usr/local/lib and Exit 127 (libllama.so not found) — keep the copy.
 # v0.5.0 vs b4689 build changes:
@@ -76,7 +78,7 @@ WORKDIR /src
 #     libllama.so* libggml*.so* list (that list would Exit 127 again).
 #     The ldd guard below fails the build if anything but libcuda is missing.
 #   - GGML_CUDA is the CUDA switch (LLAMA_CUBLAS is a FATAL_ERROR; we
-#     already used GGML_CUDA). CMAKE_CUDA_ARCHITECTURES=87 unchanged.
+#     already used GGML_CUDA).
 #   - LLAMA_CURL is deprecated/ignored; HTTPS is LLAMA_OPENSSL. The jailed
 #     workload has no egress and never downloads models, so OPENSSL=OFF and
 #     libcurl4-openssl-dev is dropped.
@@ -97,19 +99,21 @@ RUN ln -sf "${CUDA_HOME}/lib64/stubs/libcuda.so" "${CUDA_HOME}/lib64/stubs/libcu
     && test "$(git -C llama.cpp rev-parse HEAD)" = "${LLAMA_CPP_COMMIT}" \
     && cmake -S llama.cpp -B build \
         -DGGML_CUDA=ON \
-        -DCMAKE_CUDA_ARCHITECTURES=87 \
+        -DCMAKE_CUDA_ARCHITECTURES="87;110" \
         -DLLAMA_BUILD_IS_DEV=OFF \
         -DLLAMA_OPENSSL=OFF \
         -DLLAMA_USE_PREBUILT_UI=OFF \
         -DLLAMA_BUILD_TESTS=OFF \
         -DCMAKE_EXE_LINKER_FLAGS="-L${CUDA_HOME}/lib64/stubs -Wl,-rpath-link,${CUDA_HOME}/lib64/stubs" \
         -DCMAKE_SHARED_LINKER_FLAGS="-L${CUDA_HOME}/lib64/stubs -Wl,-rpath-link,${CUDA_HOME}/lib64/stubs" \
-    && cmake --build build -j"$(nproc)" --target llama-server \
+    && cmake --build build -j"$(nproc)" --target llama-server llama-bench \
     && install -m 0755 build/bin/llama-server /usr/local/bin/llama-server \
+    && install -m 0755 build/bin/llama-bench /usr/local/bin/llama-bench \
     && mkdir -p /usr/local/lib \
     && cp -a build/bin/lib*.so* /usr/local/lib/ \
     && ldconfig \
     && ! (ldd /usr/local/bin/llama-server | grep -v 'libcuda.so' | grep 'not found') \
+    && ! (ldd /usr/local/bin/llama-bench | grep -v 'libcuda.so' | grep 'not found') \
     && rm -rf /src
 
 # Weights stay on the host. Catalog id stays llama-3.1-8b-q4.

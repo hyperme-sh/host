@@ -15,6 +15,7 @@ import (
 	"github.com/FyberLabs/hypermesh-host/internal/trustedmeter"
 	"log"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 	"unicode"
@@ -87,7 +88,7 @@ type Handle struct {
 	CatalogID                 string
 	// ImageRef uses the existing key in lease.json.
 	ImageRef    string `json:"ImageDigest"`
-	ContainerID               string
+	ContainerID string
 	// FileHash is sha256 of the mounted GGUF. lease_start POSTs this as
 	// image_hash. Distinct from ImageRef (OCI repo@digest).
 	FileHash string `json:"file_hash,omitempty"`
@@ -224,6 +225,7 @@ func StartArgs(spec Spec, ref string) []string {
 
 func containerStartArgs(spec Spec, ref, command string, runtimeArgs ...string) []string {
 	args := append([]string{"run", "-d"}, runtimeArgs...)
+	args = append(args, portableAccess(ref, spec.GGUFPath, spec.Backend, runtimeArgs...)...)
 	args = append(args,
 		"-p", publishSpec(spec.HostPort, spec.BindAddress),
 		"-v", ggufBind(spec.GGUFPath),
@@ -297,7 +299,7 @@ func (n *NVIDIA) start(ctx context.Context, spec Spec, vulkanRender string) (*Ha
 	if err := ensureWorkloadNetwork(ctx, n.run); err != nil {
 		return nil, err
 	}
-	run := llamaWorkloadRunner(ref, n.run, n.VerifyWorkloadImage)
+	run := llamaWorkloadRunner(ref, spec.Backend, runtime.GOARCH, n.run, n.VerifyWorkloadImage)
 	var out []byte
 	if n.Capture != nil {
 		out, err = n.Capture.Start(ctx, run, args)

@@ -27,6 +27,58 @@ jobs:
           # shellcheck source=packaging/llama-runtime/layout.sh
           source packaging/llama-runtime/layout.sh
           printf 'version=%s\n' "$(version_for_ref "$PWD" "$GITHUB_REF")" >> "$GITHUB_OUTPUT"
+  metal:
+    needs: version
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: bash packaging/llama-runtime/build-metal.sh "$RUNNER_TEMP/metal"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-path: ${{ runner.temp }}/metal/*-darwin-arm64
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: metal-${{ github.run_id }}
+          path: ${{ runner.temp }}/metal
+          overwrite: true
+          if-no-files-found: error
+  cpu:
+    needs: version
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    uses: ./.github/workflows/build-runtime-backend.yml
+    with:
+      backend: llama-cpp-cpu
+  vulkan:
+    needs: version
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    uses: ./.github/workflows/build-runtime-backend.yml
+    with:
+      backend: llama-cpp-vulkan
+  rocm:
+    needs: version
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    uses: ./.github/workflows/build-runtime-backend.yml
+    with:
+      backend: hip-rocm
   test-publish:
     needs: version
     runs-on: ubuntu-24.04-arm
@@ -161,8 +213,12 @@ jobs:
             -f "client_payload[repo]=$GITHUB_REPOSITORY" \
             -f "client_payload[tag]=$VERSION_TAG"
   installed-host-proof:
-    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
-    needs: [version, test-publish]
+    if: >-
+      always() && !cancelled() && needs.test-publish.result == 'success' &&
+      (startsWith(github.ref, 'refs/tags/v') ||
+       (github.ref == 'refs/heads/main' && needs.metal.result == 'success' && needs.cpu.result == 'success' &&
+        needs.vulkan.result == 'success' && needs.rocm.result == 'success'))
+    needs: [version, test-publish, cpu, vulkan, rocm, metal]
     outputs:
       advanced: ${{ steps.advance.outputs.published }}
     runs-on: ubuntu-24.04
@@ -198,6 +254,24 @@ jobs:
           subject-name: ghcr.io/hyperme-sh/llama-runtime
           subject-digest: ${{ needs.test-publish.outputs.digest }}
 
+      - name: Attest llama-cpp-cpu
+        if: github.ref == 'refs/heads/main'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ghcr.io/hyperme-sh/llama-runtime
+          subject-digest: ${{ needs.cpu.outputs.digest }}
+      - name: Attest llama-cpp-vulkan
+        if: github.ref == 'refs/heads/main'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ghcr.io/hyperme-sh/llama-runtime
+          subject-digest: ${{ needs.vulkan.outputs.digest }}
+      - name: Attest hip-rocm
+        if: github.ref == 'refs/heads/main'
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8
+        with:
+          subject-name: ghcr.io/hyperme-sh/llama-runtime
+          subject-digest: ${{ needs.rocm.outputs.digest }}
       - name: Record the signed GHCR TEST image
         env:
           GH_TOKEN: ${{ github.token }}
@@ -207,6 +281,12 @@ jobs:
           CUDA_BASE_IMAGE: ${{ needs.test-publish.outputs.cuda_base_image }}
           CUDA_BASE_DIGEST: ${{ needs.test-publish.outputs.cuda_base_digest }}
         run: bash packaging/llama-runtime/record-test.sh
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        if: github.ref == 'refs/heads/main'
+        with:
+          name: metal-${{ github.run_id }}
+          path: ${{ runner.temp }}/metal
 
       - name: Azure login (Host TEST signer)
         if: github.ref == 'refs/heads/main'
@@ -222,6 +302,9 @@ jobs:
         id: advance
         if: github.ref == 'refs/heads/main'
         env:
+          CPU_DIGEST: ${{ needs.cpu.outputs.digest }}
+          VULKAN_DIGEST: ${{ needs.vulkan.outputs.digest }}
+          ROCM_DIGEST: ${{ needs.rocm.outputs.digest }}
           IMAGE_DIGEST: ${{ needs.test-publish.outputs.digest }}
           GH_TOKEN: ${{ github.token }}
           HYPERMESH_RELEASE_KV_NAME: ${{ vars.HYPERMESH_RELEASE_KV_NAME }}

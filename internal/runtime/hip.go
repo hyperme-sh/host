@@ -7,6 +7,7 @@ import (
 	"log"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 )
@@ -70,6 +71,7 @@ func HIPStartArgs(spec Spec, ref string) []string {
 		"-p", publishSpec(spec.HostPort, spec.BindAddress),
 		"-v", ggufBind(spec.GGUFPath),
 	}
+	args = append(args, portableAccess(ref, spec.GGUFPath, BackendHIPROCm)...)
 	args = append(args, JailArgs()...)
 	if name := ContainerName(spec.LeaseID); name != "hypermesh-" {
 		args = append(args, "--name", name)
@@ -126,7 +128,7 @@ func (h *HIP) Start(ctx context.Context, spec Spec) (*Handle, error) {
 	if err := ensureWorkloadNetwork(ctx, h.run); err != nil {
 		return nil, err
 	}
-	run := llamaWorkloadRunner(ref, h.run, h.VerifyWorkloadImage)
+	run := llamaWorkloadRunner(ref, BackendHIPROCm, runtime.GOARCH, h.run, h.VerifyWorkloadImage)
 	var out []byte
 	if h.Capture != nil {
 		out, err = h.Capture.Start(ctx, run, args)

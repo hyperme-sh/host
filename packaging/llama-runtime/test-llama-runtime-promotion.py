@@ -34,6 +34,31 @@ validate_proof_reuse = importlib.util.module_from_spec(reuse_spec)
 reuse_spec.loader.exec_module(validate_proof_reuse)
 
 
+class PortableImages(unittest.TestCase):
+    def test_variant_identity(self):
+        script = str(Path(__file__).with_name("variants.sh"))
+        source = "b" * 40
+        digest = "sha256:" + "a" * 64
+        stub = r"""
+        gh() { printf '{"source_sha":"%s"}' "$source_sha"; }
+        docker() {
+          if [[ "$4" == --raw ]]; then
+            printf '{"config":{"digest":"%s"}}' "$CPU_DIGEST"
+          else
+            printf '{"os":"linux","architecture":"%s","config":{"Labels":{"sh.hyperme.runtime.backend":"%s","org.opencontainers.image.revision":"%s"}}}' "${WRONG_ARCH:-$arch}" "$backend" "$source_sha"
+          fi
+        }
+        source "$1" "$3" "$2"
+        """
+        env = dict(os.environ, CPU_DIGEST=digest, ROCM_DIGEST=digest, VULKAN_DIGEST=digest)
+        cmd = ["bash", "-c", stub, "_", script, source]
+        self.assertEqual(json.loads(subprocess.check_output(cmd + ["prod"], env=env)), {})
+        images = json.loads(subprocess.check_output(cmd + ["test"], env=env))
+        self.assertEqual(set(images), {"llama-cpp-cpu", "llama-cpp-vulkan", "hip-rocm"})
+        bad = subprocess.run(cmd + ["test"], env=dict(env, WRONG_ARCH="wrong"), capture_output=True)
+        self.assertNotEqual(bad.returncode, 0)
+
+
 class RegistryTagHelpers(unittest.TestCase):
     def test_remote_config_digest_parses_raw_oci_manifest(self):
         registry = (Path(__file__).with_name("registry-tags.sh")).read_text()
@@ -143,6 +168,8 @@ class PublishSourceContract(unittest.TestCase):
         packaging = Path(__file__).resolve().parent
         root = packaging.parent.parent
         dockerfile = (root / "deploy/agx/workload/Dockerfile").read_text()
+        self.assertIn('-DCMAKE_CUDA_ARCHITECTURES="87;110"', dockerfile)
+        self.assertIn("--target llama-server llama-bench", dockerfile)
         publish = (packaging / "publish-test.sh").read_text()
         self.assertIn('--build-arg "LLAMA_CPP_COMMIT=${llama_cpp_commit}"', publish)
         self.assertIn(
@@ -335,7 +362,7 @@ class PublishChannelContract(unittest.TestCase):
         registry, proof = workflow.split("  installed-host-proof:", 1)
         self.assertNotIn("record-test.sh", registry)
         self.assertIn("startsWith(github.ref, 'refs/tags/v')", proof.split("  test-mirror:", 1)[0])
-        self.assertIn("needs: [version, test-publish]", proof)
+        self.assertIn("needs: [version, test-publish, cpu, vulkan, rocm, metal]", proof)
         self.assertIn("record-test.sh", proof)
         self.assertIn("if: github.ref == 'refs/heads/main'", proof)
 

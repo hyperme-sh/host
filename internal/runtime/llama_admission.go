@@ -61,7 +61,7 @@ func NewLlamaImageVerifier(keyPath string, fingerprints []string, stateDir strin
 		if err != nil || len(fingerprints) == 0 {
 			return errors.New("llama runtime signing trust is unavailable")
 		}
-		if llamaVersion.MatchString(tag) {
+		if llamaVersion.MatchString(tag) || containerImageID.MatchString(tag) {
 			var release llamaRelease
 			err := readLlamaJSON(ctx, client, llamaReleaseAPI+"/tags/test-"+source, "application/vnd.github+json", &release)
 			if err != nil {
@@ -230,9 +230,12 @@ func readLlamaJSON(ctx context.Context, client *http.Client, url, accept string,
 }
 
 func llamaChannelTag(ref string) (string, bool) {
-	repository, tag, ok := strings.Cut(ref, ":")
-	if !ok || strings.Contains(ref, "@") {
-		return "", false
+	name, digest, pinned := strings.Cut(ref, "@")
+	repository, tag, _ := strings.Cut(name, ":")
+	if pinned {
+		// Docker resolves the digest. Verify the created container's exact
+		// configuration against the signed release for its source revision.
+		tag = digest
 	}
 	registry := strings.TrimSuffix(repository, "/llama-runtime")
 	return tag, repository == llamaRepository ||
@@ -312,14 +315,32 @@ func fetchLlamaProof(ctx context.Context, client *http.Client, url string) ([]by
 
 func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error {
 	var manifest struct {
-		Schema  int    `json:"schema"`
-		Channel string `json:"channel"`
-		Version string `json:"version"`
-		Source  string `json:"source_sha"`
-		ImageID string `json:"image_id"`
+		Schema   int    `json:"schema"`
+		Channel  string `json:"channel"`
+		Version  string `json:"version"`
+		Source   string `json:"source_sha"`
+		ImageID  string `json:"image_id"`
+		Variants map[string]struct {
+			Digest  string `json:"digest"`
+			ImageID string `json:"image_id"`
+		} `json:"variants"`
+	}
+	if json.Unmarshal(raw, &manifest) != nil {
+		return errors.New("invalid signed llama runtime manifest")
+	}
+	if containerImageID.MatchString(tag) {
+		// A digest pin selects an additional backend only when both its
+		// registry manifest and its local image configuration agree.
+		for _, variant := range manifest.Variants {
+			if variant.Digest == tag && variant.ImageID == imageID {
+				manifest.ImageID = variant.ImageID
+				break
+			}
+		}
+		tag = manifest.Version
 	}
 	allowedChannels := expectedManifestChannels(channel, tag)
-	if json.Unmarshal(raw, &manifest) != nil || manifest.Schema != 1 || len(allowedChannels) == 0 ||
+	if manifest.Schema != 1 || len(allowedChannels) == 0 ||
 		!slices.Contains(allowedChannels, manifest.Channel) || manifest.Source != source || manifest.ImageID != imageID ||
 		!llamaVersion.MatchString(manifest.Version) || (llamaVersion.MatchString(tag) && manifest.Version != tag) {
 		return errors.New("signed llama runtime manifest does not match the created container")
@@ -329,7 +350,7 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 
 // llamaWorkloadRunner creates the tagged container without executing it, then
 // verifies the exact image Docker selected before starting that container by ID.
-func llamaWorkloadRunner(ref string, run DockerRunner, verify WorkloadImageVerifier) DockerRunner {
+func llamaWorkloadRunner(ref, backend, arch string, run DockerRunner, verify WorkloadImageVerifier) DockerRunner {
 	if _, ok := llamaChannelTag(ref); !ok {
 		return run
 	}
@@ -367,9 +388,21 @@ func llamaWorkloadRunner(ref string, run DockerRunner, verify WorkloadImageVerif
 			return nil, err
 		}
 		raw, err := run(ctx, "image", "inspect", "--format",
-			`{{ index .Config.Labels "org.opencontainers.image.revision" }}`, imageID)
-		source := strings.TrimSpace(string(raw))
-		if err != nil || !fullSourceRevision.MatchString(source) {
+			`{{.Os}}/{{.Architecture}}|{{ index .Config.Labels "sh.hyperme.runtime.backend" }}|{{ index .Config.Labels "org.opencontainers.image.revision" }}`, imageID)
+		parts := strings.Split(strings.TrimSpace(string(raw)), "|")
+		if err != nil || len(parts) != 3 || parts[0] != "linux/"+arch {
+			return nil, errors.New("llama runtime platform mismatch")
+		}
+		// The original signed ARM64 channel predates labels and only built Jetson CUDA.
+		actual := parts[1]
+		if actual == "" && arch == "arm64" {
+			actual = BackendCUDAJetson
+		}
+		if actual == "" || actual != NormalizeBackend(backend) {
+			return nil, errors.New("llama runtime backend mismatch")
+		}
+		source := parts[2]
+		if !fullSourceRevision.MatchString(source) {
 			return nil, errors.New("llama runtime source label unavailable")
 		}
 		if err := verify(ctx, ref, imageID, source); err != nil {

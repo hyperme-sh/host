@@ -31,6 +31,8 @@ def manifest_compatible(manifest: dict, logical: str, version_tag: str, source: 
 def main() -> None:
     logical, version_tag, source, image_id = sys.argv[1:5]
     manifest = json.load(sys.stdin)
+    if manifest.get("variants", {}) != (json.loads(sys.argv[5]) if len(sys.argv) > 5 else {}):
+        raise SystemExit("llama-runtime: retained backend configurations differ")
     if manifest_compatible(manifest, logical, version_tag, source, image_id):
         return
     raise SystemExit("llama-runtime: retained proof is incompatible with current publication")

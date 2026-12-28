@@ -1,0 +1,69 @@
+name: Build Linux llama backend
+on:
+  workflow_call:
+    inputs:
+      backend:
+        type: string
+        required: true
+    outputs:
+      digest:
+        value: ${{ jobs.build.outputs.digest }}
+permissions:
+  contents: read
+jobs:
+  build:
+    permissions:
+      contents: read
+      packages: write
+      actions: read
+    runs-on: ${{ inputs.backend == 'llama-cpp-cpu' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 150
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: recover
+        if: github.run_attempt > 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GHCR_IMAGE: ghcr.io/hyperme-sh/llama-runtime
+          PUBLICATION_JOB_NAME: Published ${{ inputs.backend }}
+          RECOVER_BY_DIGEST: "true"
+        run: bash packaging/llama-runtime/recover-version-image.sh
+      - id: build
+        env:
+          BACKEND: ${{ inputs.backend }}
+          RECOVERED: ${{ steps.recover.outputs.digest }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$RECOVERED" ]]; then
+            echo "digest=$RECOVERED" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          docker buildx build --build-arg BACKEND \
+            --build-arg "LLAMA_CPP_REF=$(cat packaging/llama-runtime/LLAMA_CPP_REF)" \
+            --build-arg "LLAMA_CPP_COMMIT=$(cat packaging/llama-runtime/LLAMA_CPP_COMMIT)" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --metadata-file "$RUNNER_TEMP/meta.json" --provenance=false \
+            --output type=image,name=ghcr.io/hyperme-sh/llama-runtime,push=true,push-by-digest=true deploy/portable
+          digest=$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/meta.json")
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+  published:
+    needs: build
+    name: Published ${{ inputs.backend }} ${{ needs.build.outputs.digest }}
+    runs-on: ubuntu-24.04
+    permissions: {}
+    steps:
+      - env:
+          DIGEST: ${{ needs.build.outputs.digest }}
+        run: '[[ "$DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]'

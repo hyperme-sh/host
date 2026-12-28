@@ -1,0 +1,27 @@
+# Jetson runtime admission
+
+[System design](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md)
+
+The Jetson publisher builds llama-server and llama-bench from the same pinned
+source and labels the image with the cuda-jetson backend. Model weights stay on
+the host. The default entry point serves requests. The benchmark tool is
+installed at /usr/local/bin/llama-bench.
+
+For official tagged llama-runtime images, Host creates the container without
+starting it, inspects the selected image by ID and checks Linux, the host CPU
+architecture, the requested backend and the source revision. Signature
+verification binds the selected image ID to the publisher before Docker starts
+the container. A mismatch removes the unstarted container.
+
+For compatibility with previously signed Jetson releases, a missing backend
+label on ARM64 means cuda-jetson only. Other backends require their own label.
+The cuda-sm87 alias resolves to cuda-jetson.
+Digest-only references to the official repository use the signed release at
+the selected revision. Each additional Linux image has its own digest and
+configuration ID in the same signed manifest. Plane selects the digest for
+the backend. Jetson keeps the latest channel. Native binaries are separate.
+
+Portable images default to UID and GID 65532. For private model files Host
+runs the isolated process as the file owner so a root-owned 0600 model
+remains readable without broadening host permissions. Docker still drops
+all capabilities. AMD devices use the numeric render groups from the host.

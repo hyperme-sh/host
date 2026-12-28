@@ -191,6 +191,9 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 			return finish("runtime_unavailable_or_pin_mismatch")
 		}
 		defer binary.Close()
+		if o.backend == "metal" && verifyMetalBench(binary, o.runtimePin) != nil {
+			return finish("metal_runtime_signature_or_architecture_invalid")
+		}
 	} else if err = validateContainer(o); err != nil {
 		return finish("unsupported_container_request")
 	}

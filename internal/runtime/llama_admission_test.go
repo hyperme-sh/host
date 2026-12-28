@@ -46,7 +46,7 @@ func TestLlamaTestStartsOnlyTheVerifiedContainer(t *testing.T) {
 					if args[len(args)-1] != imageID {
 						t.Fatalf("inspected a tag instead of the selected image: %q", args)
 					}
-					return []byte(source), nil
+					return []byte("linux/arm64|cuda-jetson|" + source), nil
 				case "start", "rm":
 					return nil, nil
 				default:
@@ -60,7 +60,7 @@ func TestLlamaTestStartsOnlyTheVerifiedContainer(t *testing.T) {
 				}
 				return tc.verifyErr
 			}
-			launch := llamaWorkloadRunner(llamaTestImage, run, verify)
+			launch := llamaWorkloadRunner(llamaTestImage, BackendCUDAJetson, "arm64", run, verify)
 			out, err := launch(context.Background(), "run", "--cidfile", "/test", "-d", llamaTestImage, "-c", "llama-server")
 			if !errors.Is(err, tc.verifyErr) || len(calls) != 4 || !reflect.DeepEqual(calls[3], tc.last) ||
 				(tc.verifyErr == nil && string(out) != id) {
@@ -111,13 +111,16 @@ func TestAllOfficialLlamaTagsRequireVerification(t *testing.T) {
 	for _, ref := range []string{
 		llamaTestImage, llamaRepository + ":prod", llamaRepository + ":latest", llamaRepository + ":v0.1.0",
 		"registry.example.azurecr.io/llama-runtime:prod",
+		llamaRepository + "@sha256:" + strings.Repeat("a", 64),
+		llamaTestImage + "@sha256:" + strings.Repeat("b", 64),
+		"registry.example.azurecr.io/llama-runtime@sha256:" + strings.Repeat("c", 64),
 	} {
 		t.Run(ref, func(t *testing.T) {
 			raw := func(context.Context, ...string) ([]byte, error) {
 				t.Fatal("ran the container without a verifier")
 				return nil, nil
 			}
-			if _, err := llamaWorkloadRunner(ref, raw, nil)(context.Background(), "run", "-d", ref); err == nil {
+			if _, err := llamaWorkloadRunner(ref, BackendCUDAJetson, "arm64", raw, nil)(context.Background(), "run", "-d", ref); err == nil {
 				t.Fatal("accepted a missing verifier")
 			}
 		})
@@ -134,7 +137,7 @@ func TestLlamaLatestRequiresVerificationBeforeStart(t *testing.T) {
 		t.Fatal("latest must not start a workload without verification")
 		return nil, nil
 	}
-	if _, err := llamaWorkloadRunner(ref, run, nil)(context.Background(), "run", "-d", ref); err == nil {
+	if _, err := llamaWorkloadRunner(ref, BackendCUDAJetson, "arm64", run, nil)(context.Background(), "run", "-d", ref); err == nil {
 		t.Fatal("accepted a missing verifier for latest")
 	}
 }
@@ -244,5 +247,66 @@ func TestLlamaChannelFloorPersistsAcrossCalls(t *testing.T) {
 	}
 	if err := advanceLlamaChannelFloor(dir, "prod", 22); err == nil {
 		t.Fatal("accepted an invalid stored floor")
+	}
+}
+
+func TestLlamaRuntimeMismatchNeverStarts(t *testing.T) {
+	for _, metadata := range []string{"linux/amd64|cuda-jetson", "linux/arm64|hip-rocm", "darwin/arm64|cuda-jetson"} {
+		t.Run(metadata, func(t *testing.T) {
+			id := strings.Repeat("a", 64)
+			removed := false
+			run := func(_ context.Context, args ...string) ([]byte, error) {
+				switch args[0] {
+				case "create":
+					return []byte(id), nil
+				case "container":
+					return []byte("sha256:" + id), nil
+				case "image":
+					return []byte(metadata + "|" + strings.Repeat("c", 40)), nil
+				case "rm":
+					removed = args[len(args)-1] == id
+				default:
+					t.Fatalf("unexpected %v", args)
+				}
+				return nil, nil
+			}
+			verify := func(context.Context, string, string, string) error { return nil }
+			launch := llamaWorkloadRunner(llamaTestImage, BackendCUDAJetson, "arm64", run, verify)
+			if _, err := launch(context.Background(), "run", "-d", llamaTestImage); err == nil || !removed {
+				t.Fatalf("expected mismatch and cleanup: %v", err)
+			}
+		})
+	}
+}
+
+func TestPinnedLlamaReleaseIdentity(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("a", 64)
+	tag, ok := llamaChannelTag(llamaRepository + "@" + digest)
+	if !ok || tag != digest {
+		t.Fatal("lost pinned reference")
+	}
+	raw := []byte(`{"schema":1,"version":"v1.2.3","channel":"ghcr.io/hyperme-sh/llama-runtime:v1.2.3","source_sha":"source","image_id":"selected"}`)
+	if err := matchLlamaManifest(raw, "prod", tag, "selected", "source"); err != nil {
+		t.Fatal(err)
+	}
+	if err := matchLlamaManifest(raw, "prod", tag, "other", "source"); err == nil {
+		t.Fatal("accepted a different image configuration")
+	}
+}
+
+func TestPortableImagesRequireBothSignedDigests(t *testing.T) {
+	digest := "sha256:" + strings.Repeat("a", 64)
+	raw := []byte(`{"schema":1,"version":"v1.2.3","channel":"ghcr.io/hyperme-sh/llama-runtime:latest","source_sha":"source","image_id":"jetson","variants":{"hip-rocm":{"digest":"` + digest + `","image_id":"hip"}}}`)
+	tag, ok := llamaChannelTag(llamaTestImage + "@" + digest)
+	if !ok || tag != digest {
+		t.Fatal("tag masked pinned digest")
+	}
+	if err := matchLlamaManifest(raw, "test", tag, "hip", "source"); err != nil {
+		t.Fatal(err)
+	}
+	for _, other := range []string{"latest", "v1.2.3", "sha256:" + strings.Repeat("b", 64)} {
+		if matchLlamaManifest(raw, "test", other, "hip", "source") == nil {
+			t.Fatal("wrong digest selected a backend variant")
+		}
 	}
 }
