@@ -22,8 +22,22 @@ func RunEnrollCLI(ctx context.Context, cfg Config, args []string) error {
 	if fs.NArg() != 0 {
 		return fmt.Errorf("hypermesh: enroll does not take arguments")
 	}
-	if *resume && (*license != "" || *previous != "" || cfg.EnrollToken != "" || cfg.Reenroll || cfg.DeviceSecret != "" || !cfg.syntheticLab()) {
-		return errRecoveryBlocked
+	if *resume {
+		// Explicit global flags override FromEnv defaults.
+		flag.Visit(func(f *flag.Flag) {
+			switch f.Name {
+			case "control-plane-url":
+				cfg.defaultedPlane = false
+			case "update-channel":
+				cfg.defaultedChannel = false
+			}
+		})
+		if err := cfg.validateResumeConfig(); err != nil {
+			return err
+		}
+		if *license != "" || *previous != "" {
+			return errRecoveryBlocked
+		}
 	}
 	if err := ApplyLicenseFlag(&cfg, *license); err != nil {
 		return err

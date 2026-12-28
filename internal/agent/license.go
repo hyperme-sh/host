@@ -264,12 +264,17 @@ func readAcceptReader(ctx context.Context, in io.Reader) (string, error) {
 	}
 }
 
+const (
+	labPlane  = "https://api.test.hyperme.sh"
+	labTenant = "8f8e8d8c-7b6a-4a59-8c3d-2e1f0a9b8c7d"
+)
+
 // syntheticLab identifies disposable managed slots. Plane must acknowledge
 // the exact fixture version before a synthetic state can be persisted.
 func (c Config) syntheticLab() bool {
 	return c.TestFixtureTerms == terms.Version && c.UpdateChannel == "test" &&
-		c.ControlPlaneURL == "https://api.test.hyperme.sh" &&
-		c.TenantID == "8f8e8d8c-7b6a-4a59-8c3d-2e1f0a9b8c7d" &&
+		c.ControlPlaneURL == labPlane &&
+		c.TenantID == labTenant &&
 		c.ManagedDeviceID != "" && c.validateManagedRuntime() == nil
 }
 
