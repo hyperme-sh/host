@@ -37,6 +37,7 @@ type WorkloadPreflight struct {
 }
 
 type WorkloadReceipt struct {
+	RuntimeSHA256   string            `json:"runtime_sha256,omitempty"`
 	Request         WorkloadPreflight `json:"request"`
 	HostImageHash   string            `json:"host_image_hash"`
 	SampleMS        int               `json:"sample_ms"`
@@ -75,6 +76,21 @@ func RunWorkloadPreflightWithTrust(ctx context.Context, r WorkloadPreflight, sta
 
 func runLocalWorkloadPreflight(ctx context.Context, r WorkloadPreflight, state string,
 	run func(context.Context, string, ...string) ([]byte, error), endpoint, trustEnv string) (WorkloadReceipt, error) {
+	return runPinnedWorkload(ctx, r, state, run, endpoint, trustEnv, nil)
+}
+
+// RunMeasurementPreflight checks the image selected by Docker before starting
+// each standalone measurement. Installer preflights retain their own policy.
+func RunMeasurementPreflight(ctx context.Context, r WorkloadPreflight, state string,
+	run func(context.Context, string, ...string) ([]byte, error), expected string) (WorkloadReceipt, error) {
+	if !runtime.ManagedLlamaImage(r.ImageRef) || (expected != "" && !workloadPlanRE.MatchString(expected)) {
+		return WorkloadReceipt{}, runtime.ErrFleetIdentity
+	}
+	return runPinnedWorkload(ctx, r, state, run, "", DefaultEnvFile, &expected)
+}
+
+func runPinnedWorkload(ctx context.Context, r WorkloadPreflight, state string,
+	run func(context.Context, string, ...string) ([]byte, error), endpoint, trustEnv string, expected *string) (WorkloadReceipt, error) {
 	if err := ValidateWorkloadPreflight(r); err != nil {
 		return WorkloadReceipt{}, err
 	}
@@ -90,14 +106,19 @@ func runLocalWorkloadPreflight(ctx context.Context, r WorkloadPreflight, state s
 	src.ImageHashFile = ""
 	// This local check needs filesystem telemetry only, never an inherited executable.
 	src.LookPath = func(string) (string, error) { return "", os.ErrNotExist }
+	var measured string
+	verify := runtime.WorkloadImageVerifier(func(ctx context.Context, ref, imageID, source string) error {
+		return verifyInstalledLlamaImage(ctx, state, trustEnv, ref, imageID, source)
+	})
+	if expected != nil {
+		verify = measurementVerifier(*expected, &measured, verify)
+	}
 	a := &Agent{
 		cfg: Config{StateDir: state, GGUFPath: r.ModelPath, ListenPort: "18080",
 			LlamaCtxSize: strconv.Itoa(r.ContextTokens), LlamaTimeout: "120", LlamaJinja: "1"},
 		pathb: pathb.Runner{Collector: src},
 		runtime: &runtime.NVIDIA{
-			Docker: "/usr/bin/docker", Run: run, VerifyWorkloadImage: func(ctx context.Context, ref, imageID, source string) error {
-				return verifyInstalledLlamaImage(ctx, state, trustEnv, ref, imageID, source)
-			},
+			Docker: "/usr/bin/docker", Run: run, VerifyWorkloadImage: verify,
 		},
 		log:           slog.New(slog.NewTextHandler(io.Discard, nil)),
 		certModelPath: r.ModelPath, certEndpoint: endpoint,
@@ -117,7 +138,23 @@ func runLocalWorkloadPreflight(ctx context.Context, r WorkloadPreflight, state s
 	if !res.Passed || !res.WorkloadVerified || !res.Measured {
 		return WorkloadReceipt{}, &WorkloadFailure{Reason: res.Reason}
 	}
-	return WorkloadReceipt{Request: r, HostImageHash: res.ImageHash, SampleMS: res.SampleMs, TokensPerSecond: res.DecodeTokS, CleanupComplete: true, ContextFit: res.ContextFit, ThermalC: res.ThermalC}, nil
+	if expected != nil && measured == "" {
+		return WorkloadReceipt{}, runtime.ErrFleetIdentity
+	}
+	return WorkloadReceipt{RuntimeSHA256: measured, Request: r, HostImageHash: res.ImageHash, SampleMS: res.SampleMs, TokensPerSecond: res.DecodeTokS, CleanupComplete: true, ContextFit: res.ContextFit, ThermalC: res.ThermalC}, nil
+}
+
+func measurementVerifier(expected string, measured *string, verify runtime.WorkloadImageVerifier) runtime.WorkloadImageVerifier {
+	return func(ctx context.Context, ref, imageID, source string) error {
+		if expected != "" && imageID != "sha256:"+expected {
+			return runtime.ErrFleetIdentity
+		}
+		if err := verify(ctx, ref, imageID, source); err != nil {
+			return err
+		}
+		*measured = strings.TrimPrefix(imageID, "sha256:")
+		return nil
+	}
 }
 
 func verifyInstalledLlamaImage(ctx context.Context, state, trustEnv, ref, imageID, source string) error {

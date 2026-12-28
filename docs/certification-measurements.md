@@ -50,7 +50,7 @@ Use the existing pinned isolated runtime without requiring a class baseline:
 sudo hypermesh-host measure-certification \
   --model-file /var/lib/hypermesh/models/cache/MODEL.gguf \
   --model-sha256 MODEL_HEX \
-  --runtime-image REGISTRY/IMAGE@sha256:DIGEST \
+  --runtime-image ghcr.io/hyperme-sh/llama-runtime@sha256:DIGEST \
   --backend cuda --context-tokens 16384 --samples 3 \
   --artifact-dir /private/path/evidence
 ```
