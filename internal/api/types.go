@@ -220,6 +220,7 @@ type ModelConfiguration struct {
 }
 
 type Job struct {
+	Benchmark *FleetBenchmark `json:"benchmark,omitempty"`
 	MeasurementProtocol        string                `json:"measurement_protocol,omitempty"`
 	ReportRuntimeIdentity      bool                  `json:"report_runtime_identity,omitempty"`
 	TrustedMeter               *trustedmeter.Binding `json:"trusted_meter,omitempty"`
@@ -256,6 +257,7 @@ type Job struct {
 // DecodeTokS is omitted unless the probe returned completion_tokens.
 // Sustained stays false for one sample. Prompt text is not a field.
 type ScorecardReport struct {
+	Measurement *FleetMeasurement `json:"measurement,omitempty"`
 	CertificationJobID string   `json:"certification_job_id,omitempty"`
 	EnvironmentHash    string   `json:"environment_hash,omitempty"`
 	DeviceID           string   `json:"device_id"`
@@ -277,6 +279,7 @@ type ScorecardReport struct {
 // EgressOk / EgressReason are host observations for lab quarantine
 // soaks; omit means unobserved (plane fails closed for admission).
 type JobResultRequest struct {
+	UnbenchableReason string `json:"unbenchable_reason,omitempty"`
 	EnvironmentHash string    `json:"environment_hash,omitempty"`
 	Passed          bool      `json:"passed"`
 	ImageHash       string    `json:"image_hash,omitempty"`

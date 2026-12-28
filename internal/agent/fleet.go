@@ -1,0 +1,120 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"math"
+	"net"
+	"strings"
+	"time"
+
+	"github.com/FyberLabs/hypermesh-host/internal/api"
+	"github.com/FyberLabs/hypermesh-host/internal/pathb"
+	"github.com/FyberLabs/hypermesh-host/internal/runtime"
+)
+
+const fleetRunner = "host-fleet-decode-v1"
+
+type fleetInspector interface {
+	CertificationImageID(context.Context, *runtime.Handle) (string, error)
+}
+
+func measureFleet(ctx context.Context, runner pathb.Runner, starter any, handle *runtime.Handle, job api.Job, hash string) pathb.Result {
+	inspector, ok := starter.(fleetInspector)
+	if !ok {
+		return pathb.Result{Reason: "runtime_identity_unavailable"}
+	}
+	identity, err := inspector.CertificationImageID(ctx, handle)
+	approval := job.Benchmark.Approval
+	digest := strings.TrimPrefix(identity, "sha256:")
+	if err != nil || identity != "sha256:"+digest || len(digest) != 64 || digest != approval.RuntimeHash {
+		return pathb.Result{Reason: "runtime_identity_mismatch"}
+	}
+	if len(job.Benchmark.Artifact) > 0 && string(job.Benchmark.Artifact) != "null" {
+		return pathb.Result{Reason: "unsupported_fleet_runner"}
+	}
+	if usesFleetAdapter(job) {
+		ms, m, err := runner.FleetObservation(ctx, job)
+		if err != nil {
+			return pathb.Result{Reason: "unsupported_fleet_runner"}
+		}
+		m.Revision, m.RuntimeHash, m.FileHash = job.Benchmark.Revision, digest, hash
+		res := pathb.Result{Passed: true, Measured: true, ImageHash: hash, SampleMs: ms, Fleet: m}
+		if approval.Task == "chat" {
+			res.DecodeTokS = m.Rate
+		}
+		return res
+	}
+	ms, count, rate, err := runner.FleetDecode(ctx, approval.MinMS)
+	if err != nil {
+		return pathb.Result{Reason: "fleet_measurement_failed"}
+	}
+	observation := &api.FleetMeasurement{Revision: job.Benchmark.Revision, FileHash: hash, Runner: fleetRunner,
+		RuntimeHash: digest, Backend: job.Backend, Metric: "tokens_per_second", Rate: rate, Samples: count, Passed: true}
+	return pathb.Result{Passed: true, Measured: true, ImageHash: hash, SampleMs: ms, DecodeTokS: rate, Fleet: observation}
+}
+
+func fleetEligible(job api.Job, res pathb.Result) bool {
+	if !job.ReviewedFleet() || job.Kind != api.KindCompactCert || !res.Passed || !res.Measured || !res.WorkloadVerified || res.Fleet == nil {
+		return false
+	}
+	m, p := res.Fleet, job.Benchmark.Approval
+	metric := map[string]string{"chat": "tokens_per_second", "speech": "audio_seconds_per_second", "vision": "frames_per_second", "embedding": "embeddings_per_second"}[p.Task]
+	return job.EnvironmentHash != "" && job.EnvironmentHash == res.EnvironmentHash &&
+		job.FileHash != "" && job.FileHash == res.MeasuredGGUFHash && m.FileHash == job.FileHash &&
+		m.Revision != "" && m.Revision == job.Benchmark.Revision && m.Runner == p.Runner && m.RuntimeHash == p.RuntimeHash &&
+		m.Backend == job.Backend && metric != "" && m.Metric == metric && m.Samples > 0 && !m.Stub && m.Passed &&
+		m.Signature == "" && res.SampleMs > 0 && res.SampleMs >= p.MinMS && m.Rate >= p.MinRate && m.Rate > 0 &&
+		!math.IsInf(m.Rate, 0) && (p.Task != "chat" || m.Rate == res.DecodeTokS)
+}
+
+func (a *Agent) relayFleet(ctx context.Context, job api.Job, res pathb.Result) error {
+	if !fleetEligible(job, res) || job.DeviceID != a.state.DeviceID {
+		return errors.New("unverified_fleet_measurement")
+	}
+	until, err := time.Parse(time.RFC3339Nano, job.Until)
+	if err != nil || !until.After(a.clock()) {
+		return errors.New("expired_fleet_assignment")
+	}
+	ctx, cancel := context.WithDeadline(ctx, until)
+	defer cancel()
+	sample := *res.Fleet
+	report := api.ScorecardReport{Measurement: &sample, CertificationJobID: job.JobID,
+		DeviceID: job.DeviceID, CatalogID: job.CatalogID, EnvironmentHash: res.EnvironmentHash,
+		ImageHash: res.MeasuredGGUFHash, Runtime: job.Runtime, PromptPack: job.SuiteID, ImageRef: job.ImageRef,
+		SampleMs: res.SampleMs, DecodeTokS: res.DecodeTokS, ThermalC: res.ThermalC, Sustained: true}
+	signature, err := a.client.VerifyFleet(ctx, job, report)
+	if err != nil {
+		return errors.New("fleet_verifier_rejected")
+	}
+	sample.Signature = signature
+	err = a.client.PostScorecard(ctx, report)
+	if retryFleetUpload(ctx, err) {
+		// The verifier has already signed this exact immutable sample.
+		err = a.client.PostScorecard(ctx, report)
+	}
+	if err != nil {
+		return errors.New("fleet_scorecard_rejected")
+	}
+	return nil
+}
+
+func usesFleetAdapter(job api.Job) bool {
+	return job.ReviewedFleet() && (job.Benchmark.Approval.Task != "chat" || job.Benchmark.Approval.Runner != fleetRunner)
+}
+
+func conflictingFleet(job api.Job) bool {
+	return job.ReviewedFleet() && (job.Kind != api.KindCompactCert || job.MeasurementProtocol != "" || pathb.IsSustainedProtocol(job.SuiteID))
+}
+
+func retryFleetUpload(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil {
+		return false
+	}
+	var status *api.StatusError
+	if errors.As(err, &status) {
+		return status.StatusCode >= 500 && !status.HasRetryAfter
+	}
+	var network net.Error
+	return errors.As(err, &network) && network.Timeout()
+}

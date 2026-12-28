@@ -33,6 +33,18 @@ func validCertificationImage(value string) bool {
 // cannot be turned into a certification sample. No service activation,
 // model download, lease creation or sell-state change happens here.
 func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(context.Context)) (result pathb.Result) {
+	if conflictingFleet(job) {
+		return pathb.Result{Reason: "conflicting_fleet_protocol"}
+	}
+	if job.ReviewedFleet() {
+		deadline, err := time.Parse(time.RFC3339Nano, job.Until)
+		if err != nil || !deadline.After(a.clock()) {
+			return pathb.Result{Reason: "expired_fleet_assignment"}
+		}
+		bounded, cancel := context.WithDeadline(ctx, deadline)
+		defer cancel()
+		ctx = bounded
+	}
 	sustained := pathb.IsSustainedProtocol(job.MeasurementProtocol)
 	if job.MeasurementProtocol != "" && !sustained {
 		return pathb.Result{Reason: "unsupported measurement protocol"}
@@ -84,7 +96,9 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 		}
 	}
 	workloadTimeout := 5 * time.Minute
-	if job.MeasurementProtocol == pathb.SustainedSeriesProtocol {
+	if job.ReviewedFleet() {
+		workloadTimeout = 75 * time.Minute
+	} else if job.MeasurementProtocol == pathb.SustainedSeriesProtocol {
 		workloadTimeout = 15 * time.Minute
 	}
 	ctx, cancel := context.WithTimeout(ctx, workloadTimeout)
@@ -172,15 +186,20 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 	}
 	ready, done := context.WithTimeout(ctx, wait)
 	defer done()
-	for !runner.Probe(ready) {
+	probe := runner.Probe
+	adapter := usesFleetAdapter(job)
+	if adapter {
+		probe = runner.FleetReady
+	}
+	for !probe(ready) {
 		if ready.Err() != nil {
-			return fail("certification completions not ready")
+			return fail("certification runtime not ready")
 		}
 		timer := time.NewTimer(250 * time.Millisecond)
 		select {
 		case <-ready.Done():
 			timer.Stop()
-			return fail("certification completions not ready")
+			return fail("certification runtime not ready")
 		case <-timer.C:
 		}
 	}
@@ -225,13 +244,20 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 			result.DecodeTokS = float64(measurement.DecodeTokens) * 1000 / float64(measurement.DecodeElapsedMS)
 		}
 	} else {
-		if contextWindow > 0 {
+		if contextWindow > 0 && !adapter {
 			fit, err = runner.CheckContextFit(ctx, contextWindow)
 			if err != nil {
 				return fail("full-context check failed: " + err.Error())
 			}
 		}
-		result = a.requireImageHash(job.Kind, runner.Run(ctx, job))
+		if job.ReviewedFleet() {
+			result = measureFleet(ctx, runner, starter, handle, job, hash)
+			if !result.Passed {
+				return result
+			}
+		} else {
+			result = a.requireImageHash(job.Kind, runner.Run(ctx, job))
+		}
 	}
 	result.ContextFit = fit
 	if !result.Passed || !result.Measured || ctx.Err() != nil {

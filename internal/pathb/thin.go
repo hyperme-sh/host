@@ -41,6 +41,7 @@ const probeText = "Reply with the single word ready."
 // Measured / SampleMs / DecodeTokS are a separate scorecard report.
 // They stay unset unless the completion body included usage.completion_tokens.
 type Result struct {
+	Fleet *api.FleetMeasurement
 	Measurement         *DecodeMeasurement
 	MeasurementProtocol string
 	EnvironmentHash     string
