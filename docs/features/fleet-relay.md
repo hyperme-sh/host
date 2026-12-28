@@ -160,8 +160,8 @@ This is a local measurement format. It does not register or approve a catalog ro
 Sustained mode sizes each warmup batch from the previous process duration,
 targeting up to two minutes per model load. Full input hashes are checked at
 initial pinning, after the warmup and after sampling. Between batches Host
-checks file identity, size and modification time. The final process runs one
-excluded priming repetition and all measured repetitions on the same load.
+checks file identity, size and modification time. The final process runs an additional
+excluded batch of priming repetitions and all measured repetitions on the same load.
 For these samples the capture time is the batch start and elapsed time is
 the individual decode duration. The raw JSON is shared by the batch.
 The report includes batch durations and thermal readings where available.

@@ -254,8 +254,8 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 			return finish("input_drift")
 		}
 		if sustained && !warming {
-			// Prime the newly loaded context once, then measure in this same process.
-			reps = o.samples + 1
+			// Prime the final load with another adaptive batch, then measure in this same process.
+			reps += o.samples
 		}
 		captured := time.Now().UTC()
 		sampleCtx, cancel := context.WithTimeout(ctx, o.timeout)
@@ -306,6 +306,13 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 			report.WarmupDecodeMS = warmup.Milliseconds()
 			report.WarmupRuns += reps
 		}
+		if sustained {
+			if _, leaseErr := os.Stat(filepath.Join(o.state, "lease.json")); leaseErr == nil {
+				return finish("active_lease")
+			} else if !errors.Is(leaseErr, os.ErrNotExist) {
+				return finish("lease_state_unavailable")
+			}
+		}
 		env, thermal := d.inventory(ctx)
 		if !stable(!warming || warmup >= 600*time.Second) || d.detect(ctx).Fingerprint != profile.Fingerprint || environment == "" || env != environment {
 			return finish("input_or_hardware_drift")
@@ -317,10 +324,10 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 			}
 			report.Batches = append(report.Batches, BatchReading{phase, reps, elapsed.Milliseconds(), thermal})
 			if warming {
-				reps = nextBatch(elapsed, reps, o.timeout, 600*time.Second-warmup)
+				reps = nextBatch(elapsed, reps, o.timeout)
 				continue
 			}
-			for _, duration := range durations[1:] {
+			for _, duration := range durations[reps-o.samples:] {
 				report.Samples = append(report.Samples, Sample{captured, duration.Milliseconds(), float64(o.generated) / duration.Seconds(), raw})
 			}
 		} else {
@@ -342,10 +349,10 @@ func sameInput(path string, original os.FileInfo) bool {
 }
 
 // Target two minutes of work per load, allowing for slower subsequent runs.
-func nextBatch(elapsed time.Duration, reps int, timeout, remaining time.Duration) int {
+func nextBatch(elapsed time.Duration, reps int, timeout time.Duration) int {
 	per := max(elapsed/time.Duration(reps), time.Nanosecond)
 	target := min(2*time.Minute, timeout/2)
-	return max(1, min(4096, int(target/per), int(remaining/per)+1))
+	return max(1, min(4096, int(target/per)))
 }
 
 func batchArguments(o options, reps int) []string {

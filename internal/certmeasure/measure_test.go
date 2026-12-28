@@ -267,7 +267,7 @@ func TestSustainedNativeDecode(t *testing.T) {
 		t.Fatalf("calls=%d warmup=%d samples=%d", calls, r.WarmupDecodeMS, len(r.Samples))
 	}
 	last := r.Batches[len(r.Batches)-1]
-	if last.Phase != "measured" || last.Repetitions != 4 || last.ThermalC == nil || *last.ThermalC != 62.5 {
+	if last.Phase != "measured" || last.Repetitions < 100 || last.ThermalC == nil || *last.ThermalC != 62.5 {
 		t.Fatal(last)
 	}
 }
@@ -301,5 +301,19 @@ func TestSustainedInterruptedBeforeSampling(t *testing.T) {
 	r := readReport(t, out)
 	if len(r.Samples) != 0 || r.FailureCode != "interrupted" {
 		t.Fatalf("%+v", r)
+	}
+}
+
+func TestSustainedRejectsLeaseDuringBatch(t *testing.T) {
+	args, deps, out, _ := fixture(t)
+	original := deps.execute
+	deps.execute = func(ctx context.Context, path string, argv []string) ([]byte, time.Duration, error) {
+		if err := os.WriteFile(filepath.Join(args[11], "lease.json"), []byte("active"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		return original(ctx, path, argv)
+	}
+	if run(context.Background(), append(args, "--sustained"), out, &bytes.Buffer{}, deps) != 1 || readReport(t, out).FailureCode != "active_lease" {
+		t.Fatal(out.String())
 	}
 }
