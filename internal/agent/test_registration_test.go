@@ -16,7 +16,7 @@ import (
 )
 
 func TestScopedRecovery(t *testing.T) {
-	for _, mode := range []string{"accepted", "unchanged", "denied", "conflict", "browser", "lease", "production", "interrupted"} {
+	for _, mode := range []string{"accepted", "unchanged", "denied", "conflict", "browser", "lease", "production", "interrupted", "pending"} {
 		t.Run(mode, func(t *testing.T) {
 			cfg := Config{StateDir: t.TempDir(), ControlPlaneURL: defaultControlPlane, TenantID: "4592ac2e-5786-4100-a324-c06ceaff6211", ManagedDeviceID: "cbb164d9-6b66-4d2f-b302-b62fd354e263", HostName: "test-host", EnrollToken: "fresh-owner-grant"}
 			if mode == "production" {
@@ -42,6 +42,12 @@ func TestScopedRecovery(t *testing.T) {
 			}
 			if err := a.saveSell(SellPosture{SellState: api.SellPaused}); err != nil {
 				t.Fatal(err)
+			}
+			if mode == "pending" {
+				checkpoint := fmt.Sprintf(`{"schema":1,"base":%q,"tenant_id":%q,"device_id":%q,"request_id":%q,"pending":"rotation"}`, cfg.ControlPlaneURL, cfg.TenantID, st.DeviceID, st.DeviceID)
+				if err := os.WriteFile(machineIdentityPath(cfg), []byte(checkpoint), 0600); err != nil {
+					t.Fatal(err)
+				}
 			}
 			before, _ := os.ReadFile(a.sellPath())
 			calls := 0

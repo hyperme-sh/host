@@ -543,9 +543,9 @@ func identityPath(path string) string {
 	return path
 }
 
-// ResetManagedBinding follows successful scoped enrollment. Keep the installed
-// signing key, but bind it using the replacement credential on the next call.
-func (p Provider) ResetManagedBinding(ctx context.Context, base, tenant, device string) error {
+// ReplaceManagedBinding serializes eligibility, the scoped exchange and
+// local rebind with normal rotations. No key changes on rejected enrollment.
+func (p Provider) ReplaceManagedBinding(ctx context.Context, base, tenant, device string, submit func() error) error {
 	path := identityPath(p.Path)
 	unlock, err := lock(ctx, path)
 	if err != nil {
@@ -554,13 +554,26 @@ func (p Provider) ResetManagedBinding(ctx context.Context, base, tenant, device 
 	defer unlock()
 	s, err := read(path)
 	if os.IsNotExist(err) {
-		return nil
+		retired, err := retiredDevice(path, device)
+		if err != nil {
+			return err
+		}
+		if retired {
+			return fmt.Errorf("managed identity retired")
+		}
+		return submit()
 	}
 	if err != nil {
 		return err
 	}
-	if s.Base != base || s.Tenant != tenant || s.Device != device || s.Request != device || s.Pending != "" {
+	if s.Base != base || s.Tenant != tenant || s.Device != device || s.Request != device || s.Pending != "" || s.Schema != 1 {
 		return fmt.Errorf("check managed signing identity scope or pending rotation before recovery")
+	}
+	if _, err = private(s.Key); err != nil {
+		return err
+	}
+	if err = submit(); err != nil {
+		return err
 	}
 	s.Bound = false
 	s.Token = ""

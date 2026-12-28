@@ -7,6 +7,6 @@ import (
 	"fmt"
 )
 
-func resetManagedBinding(context.Context, Config) error {
+func replaceManagedBinding(context.Context, Config, func() error) error {
 	return fmt.Errorf("managed recovery requires Linux or macOS")
 }

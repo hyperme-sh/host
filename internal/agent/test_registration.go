@@ -42,7 +42,20 @@ func (a *Agent) recoverRegistration(ctx context.Context, st State, digest string
 		return st, err
 	}
 	for attempt := 1; attempt <= 3; attempt++ {
-		err = a.submitManaged(ctx, public, secret)
+		submitted := false
+		err = replaceManagedBinding(ctx, a.cfg, func() error {
+			submitted = true
+			return a.submitManaged(ctx, public, secret)
+		})
+		if !submitted {
+			if attempt > 1 {
+				return st, fmt.Errorf("TEST enrollment outcome uncertain: %w", err)
+			}
+			if a.log != nil {
+				a.log.Warn("TEST replacement deferred; check signing scope or pending rotation")
+			}
+			return st, nil
+		}
 		if err == nil {
 			break
 		}
@@ -56,10 +69,7 @@ func (a *Agent) recoverRegistration(ctx context.Context, st State, digest string
 			return st, nil
 		}
 		if attempt == 3 {
-			if a.log != nil {
-				a.log.Warn("TEST registration service unavailable after three attempts; retaining existing enrollment")
-			}
-			return st, nil
+			return st, fmt.Errorf("TEST replacement outcome uncertain after three attempts, retry staged enrollment: %w", err)
 		}
 		select {
 		case <-ctx.Done():
@@ -72,9 +82,6 @@ func (a *Agent) recoverRegistration(ctx context.Context, st State, digest string
 	next.CredentialPrefix = secret[len("hm_dev_") : len("hm_dev_")+8]
 	next.EnrollTokenHash = digest
 	next.WGKeyDir = dir
-	if err := resetManagedBinding(ctx, a.cfg); err != nil {
-		return st, err
-	}
 	if err := a.saveState(next); err != nil {
 		return st, err
 	}
