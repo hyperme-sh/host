@@ -56,6 +56,7 @@ jq -n --argjson variants "$variants" --arg channel "ghcr.io/hyperme-sh/llama-run
   --arg source "$SOURCE_SHA" --arg image "$image_id" \
   '{schema:1,channel:$channel,version:$version,source_sha:$source,image_id:$image,variants:$variants}' > "$proof_dir/$asset"
 
+bash "$root/packaging/llama-runtime/sign-metal.sh" "$channel" "$SOURCE_SHA" "$signing_fpr"
 assets=$(gh release view "$record" --json assets --jq '.assets[].name')
 for name in "$asset" "$asset.sig"; do
   if grep -Fxq "$name" <<<"$assets"; then

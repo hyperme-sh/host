@@ -362,7 +362,7 @@ class PublishChannelContract(unittest.TestCase):
         registry, proof = workflow.split("  installed-host-proof:", 1)
         self.assertNotIn("record-test.sh", registry)
         self.assertIn("startsWith(github.ref, 'refs/tags/v')", proof.split("  test-mirror:", 1)[0])
-        self.assertIn("needs: [version, test-publish, cpu, vulkan, rocm]", proof)
+        self.assertIn("needs: [version, test-publish, cpu, vulkan, rocm, metal]", proof)
         self.assertIn("record-test.sh", proof)
         self.assertIn("if: github.ref == 'refs/heads/main'", proof)
 
