@@ -10,7 +10,7 @@ import (
 )
 
 func TestPrepareTunnelBindsSavedIdentityAndAllocation(t *testing.T){
- for _,bad:=range []string{"","green","nonce","peer","route","lease","endpoint","selling","capability"}{t.Run(bad,func(t *testing.T){
+ for _,bad:=range []string{"","green","nonce","peer","route","lease","endpoint","selling","retry","resume","capability"}{t.Run(bad,func(t *testing.T){
   r:=fixture(t);secret:="hm_dev_"+strings.Repeat("s",32)
   server:=httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter,req *http.Request){
    if req.URL.Path!="/api/v1/hypermesh/agent/onboarding/tunnel"||req.Header.Get("Authorization")!="Bearer "+secret{t.Error("wrong authenticated operation")}
@@ -27,6 +27,8 @@ func TestPrepareTunnelBindsSavedIdentityAndAllocation(t *testing.T){
    case "lease":lease:=r.RequestID;peer.LeaseID=&lease
    case "endpoint":peer.Endpoint="wg.example\nPostUp=bad:51820"
    case "selling":s.SellState="selling"
+   case "retry":s.PathBState="green";s.SellState="selling"
+   case "resume":s.PathBState="green";s.SellState="draining"
    case "capability":s.Capabilities=s.Capabilities[:len(s.Capabilities)-1]
    }
    _=json.NewEncoder(w).Encode(TunnelReceipt{s,peer})
@@ -34,5 +36,10 @@ func TestPrepareTunnelBindsSavedIdentityAndAllocation(t *testing.T){
   c,_:=New(server.URL,testTenant);c.http=server.Client()
   _,err:=c.PrepareTunnel(context.Background(),r,r.RequestID,secret)
   if (err==nil)!=(bad==""||bad=="green"){t.Fatalf("bad=%q err=%v",bad,err)}
+  if bad=="retry"||bad=="resume"{
+   _,retryErr:=c.PrepareActivationRetryTunnel(context.Background(),r,r.RequestID,secret)
+   _,resumeErr:=c.PrepareResumeTunnel(context.Background(),r,r.RequestID,secret)
+   if (retryErr==nil)!=(bad=="retry")||(resumeErr==nil)!=(bad=="resume"){t.Fatalf("retry=%v resume=%v",retryErr,resumeErr)}
+  }
  })}
 }

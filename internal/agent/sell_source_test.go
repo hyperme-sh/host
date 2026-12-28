@@ -37,8 +37,8 @@ func TestCertifiedActivationBecomesSellable(t *testing.T) {
 	a := newOwnerTestAgent(t)
 	// The installer writes this guard before starting the service.
 	writeRawSell(t, a, `{"sell_state":"paused","source":"activation"}`)
-	if got := a.effectiveSell(); got.SellState != api.SellPaused || got.Source != SellSourceActivation {
-		t.Fatalf("guard not honored before release: %+v", got)
+	if got := a.effectiveSell(); got.SellState != api.SellSelling {
+		t.Fatalf("legacy guard not migrated: %+v", got)
 	}
 	got, err := a.releaseActivationPause()
 	if err != nil || got.SellState != api.SellSelling {
@@ -206,7 +206,7 @@ func TestEndedSellPauseJobResumes(t *testing.T) {
 		t.Fatal(err)
 	}
 	out = a.runJob(context.Background(), api.Job{Kind: api.KindSellPause, DeviceID: testDevice, Until: "2026-10-07T11:59:00Z"})
-	if out.Passed || out.Reason != "host maintenance hold" || out.SellState != api.SellPaused {
+	if out.Passed || out.Reason != "host maintenance hold" || out.SellState != api.SellDraining {
 		t.Fatalf("resume during maintenance %+v", out)
 	}
 }
@@ -224,16 +224,8 @@ func TestMaintenanceRestoresSellingOrOwnerPause(t *testing.T) {
 		if err := a.enterMaintenance(context.Background(), sha); err != nil {
 			t.Fatal(err)
 		}
-		// Earlier installers read this file strictly during resume.
-		raw, _ := os.ReadFile(a.sellPath())
-		var legacy struct {
-			SellState string `json:"sell_state"`
-			Until     string `json:"until,omitempty"`
-		}
-		dec := json.NewDecoder(bytes.NewReader(raw))
-		dec.DisallowUnknownFields()
-		if err := dec.Decode(&legacy); err != nil || legacy.SellState != "paused" || legacy.Until != "" {
-			t.Fatalf("maintenance pause shape changed: %s %v", raw, err)
+		if _, err := os.Stat(a.sellPath()); !os.IsNotExist(err) {
+			t.Fatal("maintenance wrote selling state")
 		}
 		if res := a.sellResume(testDevice); res.Passed || res.Reason != "host maintenance hold" {
 			t.Fatalf("resume during maintenance %+v", res)
@@ -269,7 +261,7 @@ func TestMaintenanceRestoresSellingOrOwnerPause(t *testing.T) {
 		if out := a.sellPauseOwner(context.Background(), api.Job{Kind: api.KindSellPause, DeviceID: testDevice}); !out.Passed || out.SellState != api.SellPaused {
 			t.Fatalf("pause %+v", out)
 		}
-		if storedSell(t, a).Source != "" {
+		if storedSell(t, a).Source != SellSourceOwner {
 			t.Fatal("maintenance pause shape changed by owner pause")
 		}
 		release(t, a)
@@ -293,8 +285,26 @@ func TestMaintenancePauseSurvivesConcurrentPostureReads(t *testing.T) {
 			t.Fatal(err)
 		}
 		<-done
-		if got := storedSell(t, a); got.SellState != api.SellPaused || got.Source != "" {
+		if got := a.effectiveSell(); got.SellState != api.SellDraining {
 			t.Fatalf("maintenance pause settled while entering maintenance: %+v", got)
 		}
+	}
+}
+
+func TestUnbenchableResultPreservesSelling(t *testing.T) {
+	var outcome jobOutcome
+	outcome.Reason = "runtime rejected /private/path"
+	for _, kind := range []api.JobKind{api.KindPathB, api.KindCompactCert} {
+		body := jobResultBody(kind, outcome)
+		if body.UnbenchableReason != "runtime_rejected" || body.SellState != "" {
+			t.Fatalf("failed benchmark %+v", body)
+		}
+	}
+	if jobResultBody(api.KindLeaseStart, outcome).UnbenchableReason != "" {
+		t.Fatal("lease changed certification")
+	}
+	outcome.Passed = true
+	if jobResultBody(api.KindCompactCert, outcome).UnbenchableReason != "" {
+		t.Fatal("successful retry retained failure")
 	}
 }

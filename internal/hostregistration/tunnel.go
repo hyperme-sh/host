@@ -49,6 +49,15 @@ func (t OnboardingTunnel) Validate(public string)error {
  return nil
 }
 func(c *Client) PrepareTunnel(ctx context.Context,r Request,deviceID,secret string)(TunnelReceipt,error) {
+ return c.prepareTunnel(ctx,r,deviceID,secret,"")
+}
+func(c *Client) PrepareResumeTunnel(ctx context.Context,r Request,deviceID,secret string)(TunnelReceipt,error) {
+ return c.prepareTunnel(ctx,r,deviceID,secret,"draining")
+}
+func(c *Client) PrepareActivationRetryTunnel(ctx context.Context,r Request,deviceID,secret string)(TunnelReceipt,error) {
+ return c.prepareTunnel(ctx,r,deviceID,secret,"selling")
+}
+func(c *Client) prepareTunnel(ctx context.Context,r Request,deviceID,secret string,recoveryState string)(TunnelReceipt,error) {
  var out TunnelReceipt
  if err:=r.Validate();err!=nil{return out,err}
  if !UUID.MatchString(deviceID)||!onboardingSecretRE.MatchString(secret){return out,fmt.Errorf("invalid saved device identity")}
@@ -57,7 +66,7 @@ func(c *Client) PrepareTunnel(ctx context.Context,r Request,deviceID,secret stri
  started:=time.Now()
  if err:=c.request(ctx,"POST","/api/v1/hypermesh/agent/onboarding/tunnel",secret,q,&out);err!=nil{return out,err}
  if err:=c.checkOnboarding(out.OnboardingSnapshot,r,q);err!=nil{return TunnelReceipt{},err}
- if !out.SupportsTunnel()||out.AIuditorProgramState!="ready"||!oneOf(out.SellState,"paused","n/a")||
+ if !out.SupportsTunnel()||out.AIuditorProgramState!="ready"||!(oneOf(out.SellState,"paused","n/a")||(recoveryState!=""&&out.SellState==recoveryState&&out.PathBState=="green"))||
   !oneOf(out.PathBState,"uncertified","never-run","green")||*out.ScheduleHold||!(*out.ClassAvailable)||
   out.CheckedAt.Before(started.Add(-time.Minute))||out.CheckedAt.After(time.Now().Add(time.Minute)) {
   return TunnelReceipt{},fmt.Errorf("plane did not authorize an inactive WireGuard probe")

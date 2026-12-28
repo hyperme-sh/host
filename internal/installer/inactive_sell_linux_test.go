@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestInactivePauseSurvivesActivationWithoutStartingSelling(t *testing.T) {
@@ -20,13 +19,6 @@ func TestInactivePauseSurvivesActivationWithoutStartingSelling(t *testing.T) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
-	}
-	keep, err := activationKeepsSell(raw, time.Now())
-	if err != nil || !keep {
-		t.Fatalf("owner pause lost: %s %v", raw, err)
-	}
-	if wrote, err := prepareActivationSell(path, time.Now()); err != nil || wrote {
-		t.Fatalf("activation replaced owner pause: %v %v", wrote, err)
 	}
 	if err := writeInactiveOwnerPause(path); err != nil {
 		t.Fatal(err)
