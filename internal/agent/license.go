@@ -129,12 +129,8 @@ func (c *Config) AcceptTerms(ctx context.Context) error {
 // restart does not ask again. The returned config includes acceptance typed
 // at the prompt.
 func (a *Agent) AcceptHostTerms(ctx context.Context) (Config, error) {
-	if a.cfg.syntheticLab() {
-		st, ok := readDeviceState(a.cfg.StateDir)
-		if ok && st.SyntheticTermsVersion == terms.Version && st.DeviceSecret != "" &&
-			st.ManagedScope != nil && a.cfg.validateStateScope(st) == nil {
-			return a.cfg, nil
-		}
+	if a.cfg.SyntheticLabReceiptCurrent() {
+		return a.cfg, nil
 	}
 	if EnrollmentTermsCurrent(a.cfg.StateDir) {
 		return a.cfg, nil
@@ -275,4 +271,14 @@ func (c Config) syntheticLab() bool {
 		c.ControlPlaneURL == "https://api.test.hyperme.sh" &&
 		c.TenantID == "8f8e8d8c-7b6a-4a59-8c3d-2e1f0a9b8c7d" &&
 		c.ManagedDeviceID != "" && c.validateManagedRuntime() == nil
+}
+
+// SyntheticLabReceiptCurrent checks only a matching managed TEST slot.
+func (c Config) SyntheticLabReceiptCurrent() bool {
+	if !c.syntheticLab() {
+		return false
+	}
+	st, ok := readDeviceState(c.StateDir)
+	return ok && st.SyntheticTermsVersion == terms.Version && st.DeviceSecret != "" &&
+		st.ManagedScope != nil && c.validateStateScope(st) == nil
 }

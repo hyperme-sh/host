@@ -126,3 +126,19 @@ func TestSyntheticLabRequiresExactReceipt(t *testing.T) {
 		}
 	}
 }
+
+func TestSyntheticLabRestartsOnlySameSlot(t *testing.T) {
+	cfg := Config{StateDir: t.TempDir(), ControlPlaneURL: "https://api.test.hyperme.sh", TenantID: "8f8e8d8c-7b6a-4a59-8c3d-2e1f0a9b8c7d", UpdateChannel: "test",
+		ManagedDeviceID: "cbb164d9-6b66-4d2f-b302-b62fd354e263", HostName: "agx64-1", WGIface: "hmtest", TestFixtureTerms: "hypermesh-terms-inline-2026-11-05-r1"}
+	a := &Agent{cfg: cfg}
+	if err := a.saveState(State{SyntheticTermsVersion: cfg.TestFixtureTerms, ManagedScope: cfg.scope(), DeviceID: cfg.ManagedDeviceID, DeviceSecret: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.SyntheticLabReceiptCurrent() || EnrollmentTermsCurrent(cfg.StateDir) {
+		t.Fatal("wrong receipt classification")
+	}
+	cfg.HostName = "different"
+	if cfg.SyntheticLabReceiptCurrent() {
+		t.Fatal("cross-host receipt")
+	}
+}
