@@ -216,7 +216,7 @@ func (s *Supervisor) termsAccepted() bool {
 	if cfg.TermsPreaccepted() {
 		return true
 	}
-	return agent.EnrollmentTermsCurrent(cfg.StateDir)
+	return agent.EnrollmentTermsCurrent(cfg.StateDir) || cfg.SyntheticLabReceiptCurrent()
 }
 
 func (s *Supervisor) watchEnroll(ctx context.Context) error {

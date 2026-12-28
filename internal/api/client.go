@@ -58,6 +58,18 @@ func (c *Client) EnrollManaged(ctx context.Context, id string, req ManagedEnroll
 	transport := *httpClient
 	transport.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	scoped.HTTP = &transport
+	if req.SyntheticTermsVersion != "" {
+		var receipt struct {
+			Version string `json:"synthetic_terms_version"`
+		}
+		if err := scoped.doJSON(ctx, http.MethodPost, PathEnroll+"/"+url.PathEscape(id), nil, req, http.StatusOK, &receipt, false); err != nil {
+			return err
+		}
+		if receipt.Version != req.SyntheticTermsVersion {
+			return fmt.Errorf("hypermesh: missing TEST fixture confirmation")
+		}
+		return nil
+	}
 	err := scoped.doJSON(ctx, http.MethodPost, PathEnroll+"/"+url.PathEscape(id), nil, req, http.StatusNoContent, nil, false)
 	if err == errNoContent {
 		return nil

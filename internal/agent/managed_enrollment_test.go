@@ -86,3 +86,76 @@ func TestManagedDefaultModelPathUsesEffectiveStateDirectory(t *testing.T) {
 		t.Fatalf("managed model path = %q, want %q", got, want)
 	}
 }
+
+func TestSyntheticLabRequiresExactReceipt(t *testing.T) {
+	cfg := Config{StateDir: t.TempDir(), ControlPlaneURL: "https://api.test.hyperme.sh",
+		TenantID: "8f8e8d8c-7b6a-4a59-8c3d-2e1f0a9b8c7d", UpdateChannel: "test",
+		ManagedDeviceID: "cbb164d9-6b66-4d2f-b302-b62fd354e263", HostName: "agx64-1",
+		WGIface: "hmtest", TestFixtureTerms: "hypermesh-terms-inline-2026-11-05-r1"}
+	if !cfg.syntheticLab() || cfg.TermsPreaccepted() {
+		t.Fatal("synthetic profile must not accept human terms")
+	}
+	for _, change := range []func(*Config){
+		func(c *Config) { c.UpdateChannel = "prod" }, func(c *Config) { c.ManagedDeviceID = "" },
+		func(c *Config) { c.ControlPlaneURL = "https://other.invalid" }, func(c *Config) { c.TestFixtureTerms = "other" },
+		func(c *Config) { c.TenantID = "other" },
+	} {
+		other := cfg
+		change(&other)
+		if other.syntheticLab() {
+			t.Fatal("accepted wrong scope")
+		}
+	}
+	client := api.NewClient(cfg.ControlPlaneURL, cfg.TenantID)
+	a := &Agent{cfg: cfg, client: client}
+	for _, tc := range []struct {
+		code    int
+		version string
+		ok      bool
+	}{{204, "", false}, {200, "other", false}, {200, cfg.TestFixtureTerms, true}} {
+		client.HTTP.Transport = enrollmentRoundTripper(func(r *http.Request) (*http.Response, error) {
+			var body api.ManagedEnrollRequest
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.SyntheticTermsVersion != cfg.TestFixtureTerms {
+				t.Fatal("missing fixture")
+			}
+			payload := fmt.Sprintf(`{"synthetic_terms_version":%q}`, tc.version)
+			return &http.Response{StatusCode: tc.code, Body: io.NopCloser(strings.NewReader(payload))}, nil
+		})
+		if err := a.submitManaged(context.Background(), "public", "hm_dev_123456789abcdef"); (err == nil) != tc.ok {
+			t.Fatal("wrong receipt result")
+		}
+	}
+}
+
+func TestSyntheticLabRestartsOnlySameSlot(t *testing.T) {
+	cfg := Config{StateDir: t.TempDir(), ControlPlaneURL: "https://api.test.hyperme.sh", TenantID: "8f8e8d8c-7b6a-4a59-8c3d-2e1f0a9b8c7d", UpdateChannel: "test",
+		ManagedDeviceID: "cbb164d9-6b66-4d2f-b302-b62fd354e263", HostName: "agx64-1", WGIface: "hmtest", TestFixtureTerms: "hypermesh-terms-inline-2026-11-05-r1"}
+	a := &Agent{cfg: cfg}
+	if err := a.saveState(State{SyntheticTermsVersion: cfg.TestFixtureTerms, ManagedScope: cfg.scope(), DeviceID: cfg.ManagedDeviceID, DeviceSecret: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.SyntheticLabReceiptCurrent() || EnrollmentTermsCurrent(cfg.StateDir) {
+		t.Fatal("wrong receipt classification")
+	}
+	cfg.HostName = "different"
+	if cfg.SyntheticLabReceiptCurrent() {
+		t.Fatal("cross-host receipt")
+	}
+}
+
+func TestAgentRefusesStaleSyntheticStateBeforeReuse(t *testing.T) {
+	cfg := Config{StateDir: t.TempDir(), ControlPlaneURL: "https://api.test.hyperme.sh", TenantID: "8f8e8d8c-7b6a-4a59-8c3d-2e1f0a9b8c7d", UpdateChannel: "test",
+		ManagedDeviceID: "cbb164d9-6b66-4d2f-b302-b62fd354e263", HostName: "agx64-1", WGIface: "hmtest", TestFixtureTerms: "hypermesh-terms-inline-2026-11-05-r1"}
+	a := &Agent{cfg: cfg}
+	st := State{SyntheticTermsVersion: cfg.TestFixtureTerms, ManagedScope: cfg.scope(), DeviceID: cfg.ManagedDeviceID, DeviceSecret: "fixture"}
+	if err := a.saveState(st); err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []func(*Config){func(c *Config) { c.TestFixtureTerms = "" }, func(c *Config) { c.TestFixtureTerms = "different" }, func(c *Config) { c.UpdateChannel = "prod" }} {
+		a.cfg = cfg
+		change(&a.cfg)
+		if err := a.ensureEnrolled(context.Background()); err == nil || !strings.Contains(err.Error(), "stored TEST fixture") {
+			t.Fatal("accepted synthetic state outside TEST fixture scope")
+		}
+	}
+}

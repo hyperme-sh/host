@@ -53,6 +53,7 @@ type Config struct {
 	TenantID                string
 	EnrollToken             string
 	ManagedDeviceID         string
+	TestFixtureTerms        string
 	StateDir                string
 	HeartbeatEvery          time.Duration
 	JobEvery                time.Duration
@@ -191,6 +192,7 @@ func FromEnv() Config {
 		EnrollToken:               os.Getenv("HYPERMESH_ENROLL_TOKEN"),
 		HostName:                  strings.TrimSpace(os.Getenv("HYPERMESH_HOST_NAME")),
 		ManagedDeviceID:           managedID,
+		TestFixtureTerms:          os.Getenv("HYPERMESH_TEST_FIXTURE_TERMS"),
 		Reenroll:                  os.Getenv("HYPERMESH_REENROLL") == "1",
 		StateDir:                  envOr("HYPERMESH_STATE_DIR", defaultStateDir),
 		HeartbeatEvery:            defaultHeartbeat,
