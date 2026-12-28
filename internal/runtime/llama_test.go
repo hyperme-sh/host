@@ -77,7 +77,7 @@ func assertLlamaServerArgs(t *testing.T, args []string, catalog, jinja, ctxSize,
 		t.Fatalf("entrypoint override: %v", args)
 	}
 	script := args[len(args)-1]
-	if script != llamaServerCommand {
+	if !strings.Contains(script, "exec llama-server --device CUDA0 --n-gpu-layers 999 ") {
 		t.Fatalf("llama-server command: %q", script)
 	}
 	if !strings.Contains(script, `! -s "$MODEL"`) || !strings.Contains(script, "/models/model.gguf") {
@@ -109,4 +109,23 @@ func dockerEnvValue(args []string, key string) string {
 		}
 	}
 	return ""
+}
+
+func TestServerDeviceSelection(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{StartArgs(Spec{}, testRef), "--device CUDA0 --n-gpu-layers 999"},
+		{HIPStartArgs(Spec{}, testRef), "--device ROCm0 --n-gpu-layers 999"},
+		{CPUStartArgs(Spec{}, testRef), "--n-gpu-layers 0"},
+	} {
+		script := tc.args[len(tc.args)-1]
+		if !strings.Contains(script, tc.want) || strings.Count(script, "--n-gpu-layers") != 1 {
+			t.Fatal(script)
+		}
+		if strings.HasSuffix(tc.want, " 0") && strings.Contains(script, "--device") {
+			t.Fatal("CPU inherited accelerator selection")
+		}
+	}
 }

@@ -77,7 +77,7 @@ func HIPStartArgs(spec Spec, ref string) []string {
 		args = append(args, "--name", name)
 	}
 	args = append(args, llamaServerDockerOpts(spec)...)
-	args = append(args, ref, "-c", llamaServerCommand)
+	args = append(args, ref, "-c", acceleratorCommand("ROCm0"))
 	return args
 }
 

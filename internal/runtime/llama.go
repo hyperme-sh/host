@@ -48,6 +48,12 @@ fi
 exec llama-server -m "$MODEL" --host 0.0.0.0 --port 8080 --alias "$serve_alias"
 `
 
+// Device selectors are constants from the runner, never assignment text.
+func acceleratorCommand(device string) string {
+	return strings.Replace(llamaServerCommand, "exec llama-server ",
+		"exec llama-server --device "+device+" --n-gpu-layers 999 ", 1)
+}
+
 func requireServeAlias(catalogID string) (string, error) {
 	id := strings.TrimSpace(catalogID)
 	if id == "" || strings.ContainsAny(id, "\r\n\x00") {

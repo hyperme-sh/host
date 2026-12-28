@@ -27,3 +27,8 @@ llama-cpp-cpu and hip-rocm for local resource and container selection.
 Vulkan uses the managed runc path. Reports retain the assigned backend and
 runtime. Compiled bundles cannot run through these GGUF paths. An unsupported
 assignment returns a failed result without changing the owner's selling state.
+
+The managed llama-server invocation names CUDA0, ROCm0 or Vulkan0 and requests
+GPU layers explicitly. A missing device must fail startup without retrying
+on CPU. The CPU command requests zero GPU layers. Command selection alone
+does not establish physical qualification.
