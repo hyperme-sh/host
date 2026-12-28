@@ -8,16 +8,6 @@ import "strings"
 func NewCPU() *NVIDIA { return &NVIDIA{Docker: "docker", cpu: true} }
 
 func CPUStartArgs(spec Spec, ref string) []string {
-	args := StartArgs(spec, ref)
-	result := make([]string, 0, len(args))
-	for _, arg := range args {
-		if arg == "--runtime=nvidia" {
-			continue
-		}
-		if arg == llamaServerCommand {
-			arg = strings.Replace(arg, "exec llama-server ", "exec llama-server --n-gpu-layers 0 ", 1)
-		}
-		result = append(result, arg)
-	}
-	return result
+	command := strings.Replace(llamaServerCommand, "exec llama-server ", "exec llama-server --n-gpu-layers 0 ", 1)
+	return containerStartArgs(spec, ref, command)
 }

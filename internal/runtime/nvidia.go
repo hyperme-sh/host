@@ -220,7 +220,7 @@ func ggufBind(host string) string {
 // The image entrypoint is replaced so llama-server --alias is the lease
 // catalog id and LLAMA_ARG_JINJA / CTX_SIZE / TIMEOUT are set. See llama.go.
 func StartArgs(spec Spec, ref string) []string {
-	return containerStartArgs(spec, ref, llamaServerCommand, "--runtime=nvidia")
+	return containerStartArgs(spec, ref, acceleratorCommand("CUDA0"), "--runtime=nvidia")
 }
 
 func containerStartArgs(spec Spec, ref, command string, runtimeArgs ...string) []string {
