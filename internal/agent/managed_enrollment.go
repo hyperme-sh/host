@@ -128,12 +128,18 @@ func (a *Agent) enrollManaged(ctx context.Context, keyDir, publicKey string) (ap
 	}
 	scope := a.cfg.scope()
 	prefix := secret[len("hm_dev_") : len("hm_dev_")+8]
-	err = a.client.EnrollManaged(ctx, scope.DeviceID, api.ManagedEnrollRequest{
-		HostName: scope.HostName, WGPublicKey: publicKey, EnrollToken: a.cfg.EnrollToken,
-		DeviceSecretSHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(secret))), CredentialPrefix: prefix,
-	})
+	err = a.submitManaged(ctx, publicKey, secret)
 	if err != nil {
 		return api.EnrollResponse{}, err
 	}
 	return api.EnrollResponse{DeviceID: scope.DeviceID, DeviceSecret: secret, CredentialPrefix: prefix}, nil
+}
+
+func (a *Agent) submitManaged(ctx context.Context, publicKey, secret string) error {
+	scope := a.cfg.scope()
+	prefix := secret[len("hm_dev_") : len("hm_dev_")+8]
+	return a.client.EnrollManaged(ctx, scope.DeviceID, api.ManagedEnrollRequest{
+		HostName: scope.HostName, WGPublicKey: publicKey, EnrollToken: a.cfg.EnrollToken,
+		DeviceSecretSHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(secret))), CredentialPrefix: prefix,
+	})
 }

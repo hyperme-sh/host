@@ -32,3 +32,26 @@ The managed llama-server invocation names CUDA0, ROCm0 or Vulkan0 and requests
 GPU layers explicitly. A missing device must fail startup without retrying
 on CPU. The CPU command requests zero GPU layers. Command selection alone
 does not establish physical qualification.
+
+### TEST registration after a Plane rebuild
+
+The [host enrollment contract](https://github.com/hyperme-sh/docs/blob/main/public-bundle/hosts.md)
+requires owner approval. Inventory alone cannot establish whether a machine
+is offline or its enrollment was erased. Check the per-host registration
+and heartbeat observations for J4012-1, AGX64-1, MACMINI-1, HALO395-1 and
+HALO495-1. See [Infra #3011](https://github.com/FyberLabs/infra/issues/3011).
+
+For a managed Linux or macOS TEST profile, have the authorized owner restore
+the pending device in its existing organization and provision a fresh scoped
+HYPERMESH_ENROLL_TOKEN for that same UUID and alias through the managed
+service configuration. On service start Host stages a new WireGuard pair and
+credential, retries transient failures up to three times and resumes its
+ordinary heartbeat and job loops. The owner selling choice survives. A local
+lease defers replacement until a subsequent start. Resolve pending identity
+rotation before replacement. Unknown, revoked, conflicting or mismatched
+registrations need owner review. A different UUID needs a new profile.
+
+Browser profiles require register-agent with fresh owner approval. Verify
+tenant membership and terms first. Reconfirm lab authority with the network
+admin separately. Registration never grants lab authority. Keep production
+profiles and the shared physical capacity reservation independent.

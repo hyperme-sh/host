@@ -344,7 +344,7 @@ func (a *Agent) heartbeatLoop(ctx context.Context) {
 		if err != nil {
 			fails++
 			a.setHBStreak(fails)
-			a.log.Warn("heartbeat failed", "err", err)
+			a.log.Warn("heartbeat failed", "err", err, "action", registrationAdvice(err))
 			delay := a.heartbeatBackoff(fails, err)
 			a.armHeartbeatHold(delay)
 			if !a.waitHeartbeat(ctx, delay, true) {
@@ -419,6 +419,10 @@ func (a *Agent) ensureEnrolled(ctx context.Context) error {
 	}
 	if strings.TrimSpace(st.DeviceID) != "" && strings.TrimSpace(st.DeviceSecret) != "" &&
 		!(a.cfg.Reenroll && strings.TrimSpace(a.cfg.EnrollToken) != "" && st.EnrollTokenHash != tokenHash) {
+		st, err = a.recoverRegistration(ctx, st, tokenHash)
+		if err != nil {
+			return err
+		}
 		if st.WGKeyDir != "" {
 			a.keyDir = st.WGKeyDir
 		}

@@ -542,3 +542,28 @@ func identityPath(path string) string {
 	}
 	return path
 }
+
+// ResetManagedBinding follows successful scoped enrollment. Keep the installed
+// signing key, but bind it using the replacement credential on the next call.
+func (p Provider) ResetManagedBinding(ctx context.Context, base, tenant, device string) error {
+	path := identityPath(p.Path)
+	unlock, err := lock(ctx, path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	s, err := read(path)
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if s.Base != base || s.Tenant != tenant || s.Device != device || s.Request != device || s.Pending != "" {
+		return fmt.Errorf("check managed signing identity scope or pending rotation before recovery")
+	}
+	s.Bound = false
+	s.Token = ""
+	s.Expires = 0
+	return save(path, s)
+}
