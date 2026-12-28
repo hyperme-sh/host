@@ -16,8 +16,30 @@ permissions:
   contents: read
 
 jobs:
-  metal-build:
+  metal-inputs:
     if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    outputs:
+      changed: ${{ steps.inputs.outputs.changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check Metal runtime inputs
+        id: inputs
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE_SHA" HEAD -- packaging/llama-runtime/build-metal.sh 'packaging/llama-runtime/LLAMA_CPP_*'; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  metal-build:
+    needs: metal-inputs
+    if: needs.metal-inputs.outputs.changed == 'true'
     runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -25,12 +47,8 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
       - name: Compile native Metal runtime changes
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: |
-          if ! git diff --quiet "$BASE_SHA" HEAD -- packaging/llama-runtime/build-metal.sh packaging/llama-runtime/LLAMA_CPP_*; then
-            bash packaging/llama-runtime/build-metal.sh "$RUNNER_TEMP/metal"
-          fi
+        run: bash packaging/llama-runtime/build-metal.sh "$RUNNER_TEMP/metal"
+
   go:
     name: go
     runs-on: ubuntu-24.04
