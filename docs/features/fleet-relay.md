@@ -194,3 +194,13 @@ device UUID, host alias, dedicated WireGuard interface and separate state
 directory explicitly. Recovery rejects fresh enrollment credentials, forced
 reenrollment and supervisor mode. Exit 75 remains reserved for uncertain
 confirmation.
+
+### Versioned portable runtime images
+
+Host can resolve a backend tag such as `v1.2.3-llama-cpp-vulkan` when one
+variant in the signed runtime manifest names that exact GHCR image in its
+`channel` field. The base version must agree with the release. Host compares
+the created container's image ID with the named variant and checks the actual
+backend and architecture before starting it. Plain version tags still select
+the base image. Existing digest-only variants remain usable by digest.
+This reader change does not create a registry tag or publish a manifest.
