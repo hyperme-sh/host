@@ -229,6 +229,12 @@ func readLlamaJSON(ctx context.Context, client *http.Client, url, accept string,
 	return nil
 }
 
+// ManagedLlamaImage reports whether startup uses signed llama image admission.
+func ManagedLlamaImage(ref string) bool {
+	_, ok := llamaChannelTag(ref)
+	return ok
+}
+
 func llamaChannelTag(ref string) (string, bool) {
 	name, digest, pinned := strings.Cut(ref, "@")
 	repository, tag, _ := strings.Cut(name, ":")

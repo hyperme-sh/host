@@ -94,3 +94,13 @@ Start only the replacement TEST profile after enrollment. It starts unadvertised
 Have the owner review selling and the network admin review lab designation.
 Record signed build, registration, fresh heartbeat and poll per alias before
 closing #389. A release tag alone proves none of them.
+
+## Standalone NVIDIA measurements
+
+For Linux container measurements, `measure-certification` uses the signed Host
+runtime channel and checks the created container's platform, backend and
+signature before startup. The optional `--runtime-sha256` value is the lowercase
+hex Docker image configuration hash. The registry manifest digest belongs in
+`--runtime-image`. The first successful sample supplies the verified
+`runtime_sha256` for the report and binds all subsequent samples to that image.
+Installer preflight and ordinary leases retain their existing behavior.

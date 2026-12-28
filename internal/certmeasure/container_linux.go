@@ -26,7 +26,7 @@ func validateContainer(o options) error {
 	}
 	return agent.ValidateWorkloadPreflight(request(o, "validation", 0))
 }
-func containerSample(ctx context.Context, o options, id string, index int) ([]byte, time.Duration, float64, error) {
+func containerSample(ctx context.Context, o *options, id string, index int) ([]byte, time.Duration, float64, error) {
 	config, err := os.MkdirTemp("", "hypermesh-measure-docker-")
 	if err != nil {
 		return nil, 0, 0, err
@@ -47,7 +47,7 @@ func containerSample(ctx context.Context, o options, id string, index int) ([]by
 		return output.Bytes(), nil
 	}
 	start := time.Now()
-	receipt, err := agent.RunWorkloadPreflight(ctx, request(o, id, index), o.state, run)
+	receipt, err := agent.RunMeasurementPreflight(ctx, request(*o, id, index), o.state, run, o.runtimePin)
 	elapsed := time.Since(start)
 	if err != nil {
 		return nil, elapsed, 0, err
@@ -55,6 +55,7 @@ func containerSample(ctx context.Context, o options, id string, index int) ([]by
 	if !receipt.CleanupComplete || receipt.ContextFit == nil || !receipt.ContextFit.ValidFor(o.context) {
 		return nil, elapsed, 0, fmt.Errorf("incomplete workload/context/cleanup evidence")
 	}
+	o.runtimePin = receipt.RuntimeSHA256
 	raw, err := json.Marshal(receipt)
 	return raw, elapsed, receipt.TokensPerSecond, err
 }

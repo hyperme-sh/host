@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/FyberLabs/hypermesh-host/internal/runtime"
 )
 
 func TestLocalWorkloadPreflightUsesApprovedFileWithoutEnrollment(t *testing.T) {
@@ -136,5 +138,34 @@ func TestLocalWorkloadUsesInstalledSigningTrust(t *testing.T) {
 	}
 	if _, _, err := installedRuntimeTrust(path); err == nil {
 		t.Fatal("accepted signing trust from a writable environment file")
+	}
+}
+
+func TestMeasurementImageBinding(t *testing.T) {
+	digest := strings.Repeat("a", 64)
+	for _, tc := range []struct {
+		expected   string
+		signed, ok bool
+	}{
+		{"", true, true}, {digest, true, true}, {strings.Repeat("b", 64), true, false}, {digest, false, false},
+	} {
+		var measured string
+		verify := measurementVerifier(tc.expected, &measured, func(context.Context, string, string, string) error {
+			if !tc.signed {
+				return os.ErrPermission
+			}
+			return nil
+		})
+		err := verify(context.Background(), "ref", "sha256:"+digest, "revision")
+		if (err == nil) != tc.ok || (tc.ok && measured != digest) || (!tc.ok && measured != "") {
+			t.Fatal(tc, err, measured)
+		}
+	}
+}
+
+func TestMeasurementRejectsUnmanagedPinBeforeDocker(t *testing.T) {
+	_, err := RunMeasurementPreflight(context.Background(), WorkloadPreflight{ImageRef: certTestPin}, t.TempDir(), nil, "")
+	if err != runtime.ErrFleetIdentity {
+		t.Fatal(err)
 	}
 }

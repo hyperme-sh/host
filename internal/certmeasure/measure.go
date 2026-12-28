@@ -84,7 +84,7 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 	f.StringVar(&o.image, "runtime-image", "", "optional pinned NVIDIA OCI image; Linux only, uses the existing isolated workload runner")
 	f.StringVar(&o.binary, "runtime-file", "", "local llama-bench executable")
 	f.StringVar(&o.modelPin, "model-sha256", "", "expected model SHA256 (hex)")
-	f.StringVar(&o.runtimePin, "runtime-sha256", "", "expected executable SHA256 (hex)")
+	f.StringVar(&o.runtimePin, "runtime-sha256", "", "expected executable or Docker image configuration SHA256 (hex)")
 	f.StringVar(&o.device, "device", "", "native accelerator device (defaults to backend device 0; CPU uses none)")
 	f.StringVar(&o.backend, "backend", "auto", "auto, cpu, metal, cuda, hip or vulkan")
 	f.StringVar(&o.dir, "artifact-dir", "", "private output directory; each invocation creates a fresh run")
@@ -171,6 +171,7 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 	}
 	if o.image != "" {
 		report.GeneratedTokens = 0
+		report.RuntimeSHA256 = ""
 	}
 	if err := save(); err != nil {
 		fmt.Fprintln(diagnostic, err)
@@ -223,7 +224,10 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 		var elapsed time.Duration
 		var rate float64
 		if o.image != "" {
-			raw, elapsed, rate, err = containerSample(sampleCtx, o, id, i)
+			raw, elapsed, rate, err = containerSample(sampleCtx, &o, id, i)
+			if err == nil {
+				report.RuntimeSHA256 = o.runtimePin
+			}
 		} else {
 			raw, elapsed, err = d.execute(sampleCtx, o.binary, arguments(o))
 		}
