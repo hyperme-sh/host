@@ -83,6 +83,9 @@ func main() {
 		defer stop()
 		if err := agent.RunEnrollCLI(ctx, cfg, enrollArgs); err != nil {
 			log.Error("enroll failed", "err", err)
+			if err == agent.ErrRecoveryRetry {
+				os.Exit(75)
+			}
 			os.Exit(1)
 		}
 		return

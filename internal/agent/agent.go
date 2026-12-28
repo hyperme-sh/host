@@ -516,7 +516,9 @@ func (a *Agent) ensureEnrolled(ctx context.Context) error {
 	if err := a.saveState(st); err != nil {
 		return err
 	}
-	if st.ManagedScope != nil {
+	if a.cfg.syntheticLab() {
+		a.clearTest(st)
+	} else if st.ManagedScope != nil {
 		_ = os.Remove(filepath.Join(keyDir, "managed-device-secret.json"))
 	}
 	a.state = st

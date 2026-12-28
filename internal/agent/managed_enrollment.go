@@ -90,6 +90,10 @@ func (a *Agent) managedCredential(keyDir string) (string, error) {
 			return "", err
 		}
 	}
+	return readCredential(keyDir)
+}
+func readCredential(keyDir string) (string, error) {
+	path := filepath.Join(keyDir, "managed-device-secret.json")
 	info, err := os.Lstat(path)
 	if err != nil {
 		return "", err
@@ -131,6 +135,11 @@ func (a *Agent) enrollManaged(ctx context.Context, keyDir, publicKey string) (ap
 	}
 	scope := a.cfg.scope()
 	prefix := secret[len("hm_dev_") : len("hm_dev_")+8]
+	if a.cfg.syntheticLab() {
+		if err := a.stageTest(publicKey, secret); err != nil {
+			return api.EnrollResponse{}, err
+		}
+	}
 	err = a.submitManaged(ctx, publicKey, secret)
 	if err != nil {
 		return api.EnrollResponse{}, err
@@ -139,11 +148,14 @@ func (a *Agent) enrollManaged(ctx context.Context, keyDir, publicKey string) (ap
 }
 
 func (a *Agent) submitManaged(ctx context.Context, publicKey, secret string) error {
+	return a.client.EnrollManaged(ctx, a.cfg.scope().DeviceID, a.managedRequest(publicKey, secret))
+}
+func (a *Agent) managedRequest(publicKey, secret string) api.ManagedEnrollRequest {
 	scope := a.cfg.scope()
 	prefix := secret[len("hm_dev_") : len("hm_dev_")+8]
-	return a.client.EnrollManaged(ctx, scope.DeviceID, api.ManagedEnrollRequest{
+	return api.ManagedEnrollRequest{
 		SyntheticTermsVersion: a.cfg.TestFixtureTerms,
 		HostName:              scope.HostName, WGPublicKey: publicKey, EnrollToken: a.cfg.EnrollToken,
 		DeviceSecretSHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(secret))), CredentialPrefix: prefix,
-	})
+	}
 }
