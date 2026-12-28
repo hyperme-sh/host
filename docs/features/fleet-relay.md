@@ -147,3 +147,12 @@ adapter differs from the assignment. Host also distinguishes model identity,
 availability, startup, environment and timeout failures. Unknown errors use
 `fleet_workload_failed` so local paths and runtime output stay on the host.
 These results leave selling state unchanged.
+
+## Native sustained measurements
+
+The optional `measure-certification --sustained` mode uses the same pinned
+native executable and model as a short run, including signed Metal on Apple
+silicon. It repeats native loads until verified decode time reaches 600 seconds.
+Model loading and idle time do not count. The report records `warmup_runs`
+and `warmup_decode_ms`, then collects the requested number of separate samples.
+This is a local measurement format. It does not register or approve a catalog row.
