@@ -139,3 +139,11 @@ requests for the 600-second hot window used by Bench. Only subsequent samples
 count toward the assigned duration and throughput. A failed warmup returns no
 measurement. Compact `pack-v1` retains one warmup request. Adapter jobs
 continue to use their own sustained collectors.
+
+## Failed reviewed jobs
+
+The compact job result preserves `fleet_backend_mismatch` when a measured
+adapter differs from the assignment. Host also distinguishes model identity,
+availability, startup, environment and timeout failures. Unknown errors use
+`fleet_workload_failed` so local paths and runtime output stay on the host.
+These results leave selling state unchanged.

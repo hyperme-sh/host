@@ -211,3 +211,22 @@ func TestFleetAdapterBackendBinding(t *testing.T) {
 		})
 	}
 }
+
+func TestFleetFailureReason(t *testing.T) {
+	for reason, want := range map[string]string{
+		"fleet_backend_mismatch":    "fleet_backend_mismatch",
+		"runtime_identity_mismatch": "runtime_identity_mismatch",
+		"requested backend or available memory cannot fit the selected model":        "backend_or_memory_unavailable",
+		"certification model hash mismatch":                                          "model_identity_mismatch",
+		"certification model changed during execution":                               "model_identity_mismatch",
+		"certification runtime not ready":                                            "runtime_not_ready",
+		"certification observation timed out":                                        "fleet_measurement_timeout",
+		"software changed during certification or differs from assigned environment": "environment_changed",
+		"runtime error reading /private/model.gguf":                                  "fleet_workload_failed",
+		"": "fleet_workload_failed",
+	} {
+		if got := fleetFailureReason(reason); got != want {
+			t.Errorf("%q got %q, want %q", reason, got, want)
+		}
+	}
+}

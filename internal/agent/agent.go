@@ -914,12 +914,7 @@ func (a *Agent) pullAndRun(ctx context.Context) error {
 		if job.ReviewedFleet() {
 			body.ImageHash = res.MeasuredGGUFHash
 			if !res.Passed {
-				switch res.Reason {
-				case "runtime_identity_unavailable", "runtime_identity_mismatch", "unsupported_fleet_runner", "fleet_measurement_failed", "expired_fleet_assignment":
-					body.UnbenchableReason = res.Reason
-				default:
-					body.UnbenchableReason = "fleet_workload_failed"
-				}
+				body.UnbenchableReason = fleetFailureReason(res.Reason)
 			} else if err := a.relayFleet(ctx, *job, res.Result); err != nil {
 				body.Passed, res.Passed = false, false
 				body.UnbenchableReason, res.Reason = err.Error(), err.Error()
