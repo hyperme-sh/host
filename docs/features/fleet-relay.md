@@ -104,3 +104,10 @@ hex Docker image configuration hash. The registry manifest digest belongs in
 `--runtime-image`. The first successful sample supplies the verified
 `runtime_sha256` for the report and binds all subsequent samples to that image.
 Installer preflight and ordinary leases retain their existing behavior.
+
+## Explicit CPU measurements
+
+The standalone measurement command uses automatic detection for accelerators.
+When detection returns CPU, the command records `cpu_requires_explicit_backend`
+without starting a workload. Use `--backend cpu` for a CPU measurement. This
+selection leaves the host's selling state unchanged.
