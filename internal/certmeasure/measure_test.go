@@ -317,3 +317,34 @@ func TestSustainedRejectsLeaseDuringBatch(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+func TestSlowSustainedBatchDeadline(t *testing.T) {
+	args, deps, out, _ := fixture(t)
+	original := deps.execute
+	calls := 0
+	deps.execute = func(ctx context.Context, path string, argv []string) ([]byte, time.Duration, error) {
+		calls++
+		reps, _ := strconv.Atoi(argv[slices.Index(argv, "-r")+1])
+		elapsed := time.Duration(reps) * 200 * time.Second
+		deadline, ok := ctx.Deadline()
+		if !ok || time.Until(deadline) < elapsed {
+			t.Fatalf("insufficient budget for %d slow decodes", reps)
+		}
+		raw, _, _ := original(ctx, path, argv)
+		var rows []map[string]any
+		if err := json.Unmarshal(raw, &rows); err != nil {
+			t.Fatal(err)
+		}
+		times := make([]int64, reps)
+		for i := range times {
+			times[i] = (200 * time.Second).Nanoseconds()
+		}
+		rows[0]["samples_ns"] = times
+		rows[0]["avg_ns"] = times[0]
+		raw, err := json.Marshal(rows)
+		return raw, elapsed, err
+	}
+	if run(context.Background(), append(args, "--sustained"), out, &bytes.Buffer{}, deps) != 0 || calls != 4 {
+		t.Fatal(calls, out.String())
+	}
+}

@@ -253,12 +253,15 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 		if !stable(false) {
 			return finish("input_drift")
 		}
+		budget := o.timeout
 		if sustained && !warming {
 			// Prime the final load with another adaptive batch, then measure in this same process.
+			// One batch budget for priming, plus the original per-sample deadlines.
+			budget += time.Duration(o.samples) * o.timeout
 			reps += o.samples
 		}
 		captured := time.Now().UTC()
-		sampleCtx, cancel := context.WithTimeout(ctx, o.timeout)
+		sampleCtx, cancel := context.WithTimeout(ctx, budget)
 		var raw []byte
 		var elapsed time.Duration
 		var rate float64
