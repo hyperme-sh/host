@@ -157,6 +157,16 @@ Model loading and idle time do not count. The report records `warmup_runs`
 and `warmup_decode_ms`, then collects the requested number of separate samples.
 This is a local measurement format. It does not register or approve a catalog row.
 
+Sustained mode sizes each warmup batch from the previous process duration,
+targeting up to two minutes per model load. Full input hashes are checked at
+initial pinning, after the warmup and after sampling. Between batches Host
+checks file identity, size and modification time. The final process runs one
+excluded priming repetition and all measured repetitions on the same load.
+For these samples the capture time is the batch start and elapsed time is
+the individual decode duration. The raw JSON is shared by the batch.
+The report includes batch durations and thermal readings where available.
+Numbered warmup stdout files preserve invalid output for diagnosis.
+
 ### Interrupted synthetic TEST enrollment
 
 The signed owner sweep can run `hypermesh-agent enroll --resume-test-profile`
