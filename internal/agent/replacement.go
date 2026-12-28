@@ -49,9 +49,9 @@ func (c Config) reserveReplacement(previous string) error {
 }
 
 func checkPrevious(dir *os.Root, next managedScope, token string) error {
-	for _, name := range []string{leaseFile, sellOwnerFile} {
+	for _, name := range []string{leaseFile, sellOwnerFile, "maintenance.json"} {
 		if _, err := dir.Lstat(name); !os.IsNotExist(err) {
-			return errors.New("resolve outstanding lease or saved owner intent before replacement")
+			return errors.New("resolve outstanding lease, maintenance or saved owner intent before replacement")
 		}
 	}
 	var st State

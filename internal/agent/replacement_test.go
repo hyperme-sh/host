@@ -3,14 +3,15 @@ package agent
 import (
 	"crypto/sha256"
 	"fmt"
-	"github.com/FyberLabs/hypermesh-host/internal/api"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/FyberLabs/hypermesh-host/internal/api"
 )
 
 func TestReserveReplacement(t *testing.T) {
-	for _, scenario := range []string{"fresh", "lease", "paused", "existing", "browser", "alias", "same", "grant", "production", "symlink"} {
+	for _, scenario := range []string{"fresh", "lease", "maintenance", "owner", "paused", "existing", "browser", "alias", "same", "grant", "production", "symlink"} {
 		t.Run(scenario, func(t *testing.T) {
 			base := t.TempDir()
 			old := filepath.Join(base, "previous")
@@ -49,8 +50,8 @@ func TestReserveReplacement(t *testing.T) {
 			if err := writeJSON0600(a.sellPath(), sell); err != nil {
 				t.Fatal(err)
 			}
-			if scenario == "lease" {
-				if err := writeJSON0600(filepath.Join(old, leaseFile), true); err != nil {
+			if marker := map[string]string{"lease": leaseFile, "maintenance": "maintenance.json", "owner": sellOwnerFile}[scenario]; marker != "" {
+				if err := writeJSON0600(filepath.Join(old, marker), true); err != nil {
 					t.Fatal(err)
 				}
 			}

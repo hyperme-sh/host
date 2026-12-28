@@ -79,7 +79,7 @@ Configure the new managed UUID, fresh protected enrollment token, dedicated
 WireGuard interface and **absent sibling** HYPERMESH_STATE_DIR under a trusted
 private parent. With normal terms acceptance, the owner runs
 `hypermesh-agent enroll --replace-test-profile /absolute/path/to/previous`.
-This reserves an empty profile once. A conflicting lease, pause, missing
+This reserves an empty profile once. A conflicting lease, maintenance hold, pause, missing
 posture or occupied destination stops the handoff. Keep both directories.
 After interrupted enrollment verify the reservation and retry ordinary
 `hypermesh-agent enroll` with the same new configuration and grant so staged
