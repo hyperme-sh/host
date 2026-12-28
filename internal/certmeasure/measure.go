@@ -86,7 +86,7 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 	f.StringVar(&o.modelPin, "model-sha256", "", "expected model SHA256 (hex)")
 	f.StringVar(&o.runtimePin, "runtime-sha256", "", "expected executable or Docker image configuration SHA256 (hex)")
 	f.StringVar(&o.device, "device", "", "native accelerator device (defaults to backend device 0; CPU uses none)")
-	f.StringVar(&o.backend, "backend", "auto", "auto, cpu, metal, cuda, hip or vulkan")
+	f.StringVar(&o.backend, "backend", "auto", "auto (accelerators only), cpu, metal, cuda, hip or vulkan")
 	f.StringVar(&o.dir, "artifact-dir", "", "private output directory; each invocation creates a fresh run")
 	f.StringVar(&o.state, "state-dir", "/var/lib/hypermesh", "host state directory; an active lease prevents interference")
 	f.IntVar(&o.samples, "samples", 3, "independent model loads (1 to 30)")
@@ -135,6 +135,7 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 	}
 	profile := d.detect(ctx)
 	environment := d.inventory(ctx)
+	explicitCPU := o.backend == "cpu"
 	if o.backend == "auto" {
 		o.backend = profile.Backend
 	}
@@ -176,6 +177,9 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 	if err := save(); err != nil {
 		fmt.Fprintln(diagnostic, err)
 		return 1
+	}
+	if o.backend == "cpu" && !explicitCPU {
+		return finish("cpu_requires_explicit_backend")
 	}
 	if !supportedBackend(o.backend) || (o.backend == "metal" && (runtime.GOOS != "darwin" || runtime.GOARCH != "arm64")) {
 		return finish("unsupported_backend")

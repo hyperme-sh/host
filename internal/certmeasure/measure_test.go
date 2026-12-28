@@ -208,3 +208,26 @@ func TestMetalBenchRejectsMissingSignature(t *testing.T) {
 		t.Fatal("accepted unsigned Metal runtime")
 	}
 }
+
+func TestAutoDoesNotFallBackToCPU(t *testing.T) {
+	for _, mode := range []string{"default", "auto"} {
+		t.Run(mode, func(t *testing.T) {
+			args, deps, out, _ := fixture(t)
+			args = append(args[:8], args[10:]...)
+			if mode == "auto" {
+				args = append(args, "--backend", "auto")
+			}
+			deps.execute = func(context.Context, string, []string) ([]byte, time.Duration, error) {
+				t.Fatal("unexpected CPU execution")
+				return nil, 0, nil
+			}
+			if run(context.Background(), args, out, &bytes.Buffer{}, deps) != 1 {
+				t.Fatal("automatic CPU measurement passed")
+			}
+			report := readReport(t, out)
+			if report.FailureCode != "cpu_requires_explicit_backend" || len(report.Samples) != 0 || report.MeasurementState != "failed" {
+				t.Fatalf("%+v", report)
+			}
+		})
+	}
+}
