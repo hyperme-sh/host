@@ -111,3 +111,11 @@ The standalone measurement command uses automatic detection for accelerators.
 When detection returns CPU, the command records `cpu_requires_explicit_backend`
 without starting a workload. Use `--backend cpu` for a CPU measurement. This
 selection leaves the host's selling state unchanged.
+
+## Adapter backend names
+
+For container observations, Host checks the measured backend against the
+assigned runner before reporting to Plane. Bench reports `hip-rocm` for Plane
+`rocm` and `llama-cpp-cpu` for Plane `cpu`. The corresponding Plane name is
+also valid. A different runner returns `fleet_backend_mismatch` and supplies
+no sample to the verifier.

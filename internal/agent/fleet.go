@@ -38,6 +38,12 @@ func measureFleet(ctx context.Context, runner pathb.Runner, starter any, handle 
 		if err != nil {
 			return pathb.Result{Reason: "unsupported_fleet_runner"}
 		}
+		local, supported := fleetExecution(job)
+		if !supported || (m.Backend != local.Backend && m.Backend != job.Backend) {
+			return pathb.Result{Reason: "fleet_backend_mismatch"}
+		}
+		// Bench reports the local runner name. Plane verifies the assignment name.
+		m.Backend = job.Backend
 		m.Revision, m.RuntimeHash, m.FileHash = job.Benchmark.Revision, digest, hash
 		res := pathb.Result{Passed: true, Measured: true, ImageHash: hash, SampleMs: ms, Fleet: m}
 		if approval.Task == "chat" {

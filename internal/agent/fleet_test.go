@@ -11,6 +11,7 @@ import (
 
 	"github.com/FyberLabs/hypermesh-host/internal/api"
 	"github.com/FyberLabs/hypermesh-host/internal/pathb"
+	"github.com/FyberLabs/hypermesh-host/internal/runtime"
 )
 
 func TestFleetRelay(t *testing.T) {
@@ -178,5 +179,35 @@ func TestFleetRunnerNamesStayLocal(t *testing.T) {
 		if local, ok := fleetExecution(job); !ok || local.Backend != backend {
 			t.Fatal("non-fleet job changed")
 		}
+	}
+}
+
+type observedImage string
+
+func (id observedImage) CertificationImageID(context.Context, *runtime.Handle) (string, error) {
+	return string(id), nil
+}
+
+func TestFleetAdapterBackendBinding(t *testing.T) {
+	for _, tc := range []struct {
+		assigned, observed string
+		pass               bool
+	}{
+		{"rocm", "hip-rocm", true}, {"cpu", "llama-cpp-cpu", true}, {"rocm", "rocm", true},
+		{"rocm", "llama-cpp-cpu", false}, {"cpu", "hip-rocm", false}, {"rocm", "metal", false},
+	} {
+		t.Run(tc.assigned+"/"+tc.observed, func(t *testing.T) {
+			s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_ = json.NewEncoder(w).Encode(map[string]any{"schema": "fleet-observation-v1", "run_id": "job", "sample_ms": 1000, "sustained": true, "samples": 2, "metric": "audio_seconds_per_second", "rate": 12, "runner_version": "r1", "backend": tc.observed, "passed": true, "stub": false})
+			}))
+			defer s.Close()
+			runner := pathb.Runner{Endpoint: s.URL, VerifiedContainerEndpoint: s.URL, HTTP: s.Client()}
+			digest := strings.Repeat("a", 64)
+			job := api.Job{JobID: "job", Kind: api.KindCompactCert, Backend: tc.assigned, Runtime: tc.assigned, Benchmark: &api.FleetBenchmark{Revision: "v1", Approval: &api.FleetApproval{Runner: "r1", Task: "speech", RuntimeHash: digest}}}
+			result := measureFleet(context.Background(), runner, observedImage("sha256:"+digest), nil, job, "model")
+			if result.Passed != tc.pass || (tc.pass && (result.Fleet == nil || result.Fleet.Backend != tc.assigned || result.Fleet.Rate != 12)) || (!tc.pass && result.Reason != "fleet_backend_mismatch") {
+				t.Fatalf("%+v", result)
+			}
+		})
 	}
 }
