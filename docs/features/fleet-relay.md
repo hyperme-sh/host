@@ -111,3 +111,15 @@ The standalone measurement command uses automatic detection for accelerators.
 When detection returns CPU, the command records `cpu_requires_explicit_backend`
 without starting a workload. Use `--backend cpu` for a CPU measurement. This
 selection leaves the host's selling state unchanged.
+
+### Disposable TEST lab enrollment
+
+With the exact TEST control plane, marketplace tenant, managed device,
+dedicated interface and TEST update channel, the lab profile may specify
+`HYPERMESH_TEST_FIXTURE_TERMS` matching the bundled version. The
+[Plane controller contract](https://github.com/hyperme-sh/plane/blob/main/docs/features/host-setup.md)
+requires the grant for that pending slot and a matching database fixture.
+Only a successful versioned response persists `synthetic_terms_version`.
+It leaves the ordinary acceptance timestamp, version and hash empty.
+The supervisor recognizes this marker only on the same managed scope
+with the matching version. Other installations use ordinary enrollment.

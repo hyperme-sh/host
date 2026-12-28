@@ -139,7 +139,8 @@ func (a *Agent) submitManaged(ctx context.Context, publicKey, secret string) err
 	scope := a.cfg.scope()
 	prefix := secret[len("hm_dev_") : len("hm_dev_")+8]
 	return a.client.EnrollManaged(ctx, scope.DeviceID, api.ManagedEnrollRequest{
-		HostName: scope.HostName, WGPublicKey: publicKey, EnrollToken: a.cfg.EnrollToken,
+		SyntheticTermsVersion: a.cfg.TestFixtureTerms,
+		HostName:              scope.HostName, WGPublicKey: publicKey, EnrollToken: a.cfg.EnrollToken,
 		DeviceSecretSHA256: fmt.Sprintf("%x", sha256.Sum256([]byte(secret))), CredentialPrefix: prefix,
 	})
 }

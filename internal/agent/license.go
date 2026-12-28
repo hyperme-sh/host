@@ -129,6 +129,13 @@ func (c *Config) AcceptTerms(ctx context.Context) error {
 // restart does not ask again. The returned config includes acceptance typed
 // at the prompt.
 func (a *Agent) AcceptHostTerms(ctx context.Context) (Config, error) {
+	if a.cfg.syntheticLab() {
+		st, ok := readDeviceState(a.cfg.StateDir)
+		if ok && st.SyntheticTermsVersion == terms.Version && st.DeviceSecret != "" &&
+			st.ManagedScope != nil && a.cfg.validateStateScope(st) == nil {
+			return a.cfg, nil
+		}
+	}
 	if EnrollmentTermsCurrent(a.cfg.StateDir) {
 		return a.cfg, nil
 	}
@@ -259,4 +266,13 @@ func readAcceptReader(ctx context.Context, in io.Reader) (string, error) {
 	case r := <-ch:
 		return r.line, r.err
 	}
+}
+
+// syntheticLab identifies disposable managed slots. Plane must acknowledge
+// the exact fixture version before a synthetic state can be persisted.
+func (c Config) syntheticLab() bool {
+	return c.TestFixtureTerms == terms.Version && c.UpdateChannel == "test" &&
+		c.ControlPlaneURL == "https://api.test.hyperme.sh" &&
+		c.TenantID == "8f8e8d8c-7b6a-4a59-8c3d-2e1f0a9b8c7d" &&
+		c.ManagedDeviceID != "" && c.validateManagedRuntime() == nil
 }

@@ -74,6 +74,7 @@ type EnrollResponse struct {
 
 // ManagedEnrollRequest sends a verifier. The usable credential stays on Host.
 type ManagedEnrollRequest struct {
+	SyntheticTermsVersion string `json:"synthetic_terms_version,omitempty"`
 	HostName           string `json:"host_name"`
 	WGPublicKey        string `json:"wg_public_key"`
 	EnrollToken        string `json:"enroll_token"`

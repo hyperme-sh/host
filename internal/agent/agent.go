@@ -438,9 +438,16 @@ func (a *Agent) ensureEnrolled(ctx context.Context) error {
 	if err := missingEnrollmentConfig(a.cfg, st); err != nil {
 		return err
 	}
-	accepted, err := (&a.cfg).AcceptedTerms(ctx)
-	if err != nil {
-		return err
+	var accepted TermsAcceptance
+	if a.cfg.TestFixtureTerms != "" {
+		if !a.cfg.syntheticLab() {
+			return fmt.Errorf("hypermesh: invalid synthetic TEST profile")
+		}
+	} else {
+		accepted, err = (&a.cfg).AcceptedTerms(ctx)
+		if err != nil {
+			return err
+		}
 	}
 
 	if st.DeviceID != "" && a.cfg.Reenroll {
@@ -495,6 +502,7 @@ func (a *Agent) ensureEnrolled(ctx context.Context) error {
 	}
 	a.keyDir = keyDir
 	st = State{
+		SyntheticTermsVersion: a.cfg.TestFixtureTerms,
 		ManagedScope:     a.cfg.scope(),
 		EnrollTokenHash:  tokenHash,
 		WGKeyDir:         keyDir,
