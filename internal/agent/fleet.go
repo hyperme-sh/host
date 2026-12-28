@@ -158,3 +158,30 @@ func fleetExecution(job api.Job) (api.Job, bool) {
 	}
 	return job, true
 }
+
+// fleetFailureReason keeps local error details out of Plane job results.
+func fleetFailureReason(reason string) string {
+	switch reason {
+	case "runtime_identity_unavailable", "runtime_identity_mismatch", "unsupported_fleet_runner",
+		"fleet_measurement_failed", "expired_fleet_assignment", "fleet_backend_mismatch":
+		return reason
+	case "requested backend or available memory cannot fit the selected model":
+		return "backend_or_memory_unavailable"
+	case "certification model is missing; pull the pinned model first":
+		return "model_missing"
+	case "certification model hash mismatch", "certification model changed during execution":
+		return "model_identity_mismatch"
+	case "pinned certification requires a supported container runtime":
+		return "unsupported_fleet_runner"
+	case "certification runtime start failed":
+		return "runtime_start_failed"
+	case "certification runtime not ready":
+		return "runtime_not_ready"
+	case "certification observation timed out":
+		return "fleet_measurement_timeout"
+	case "software changed during certification or differs from assigned environment", "certification environment is unknown or differs from assigned environment":
+		return "environment_changed"
+	default:
+		return "fleet_workload_failed"
+	}
+}
