@@ -7,3 +7,4 @@ certification. The Jetson TEST channel is ghcr.io/hyperme-sh/llama-runtime:lates
 Use the resolved signed digest for a sustained job. Host has no local catalog
 pack or tag lookup. Thor and Dragon Q8B are detected separately and remain
 pending physical qualification.
+Dragon Q8B uses the Linux ARM64 CPU profile even when Vulkan is detected.

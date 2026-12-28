@@ -99,3 +99,13 @@ func hasCPUWord(cpu, word string) bool {
 	}
 	return false
 }
+
+// LinuxCPUBaseline keeps pending accelerators out of installer defaults.
+func LinuxCPUBaseline(id string) bool {
+	for _, s := range Systems().Systems {
+		if s.ID == id {
+			return s.OS == "linux" && s.Arch == "arm64" && s.Backend == "llama-cpp-cpu"
+		}
+	}
+	return false
+}

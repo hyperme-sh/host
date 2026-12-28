@@ -196,7 +196,7 @@ func selectSetupProfile(p Plan, platform SetupPlatform, requested string) (*Setu
 	if arch == "aarch64" { arch = "arm64" }
 	id := ""
 	cpuSystem:=hardware.SystemID(f)
- if p.Resources.MemoryMode=="cpu" && p.Resources.Resources.CPU && arch=="arm64" && (cpuSystem=="radxa-rock-5"||cpuSystem=="radxa-orion-o6n"||cpuSystem=="renesas-rz-v2h") {
+ if p.Resources.MemoryMode=="cpu" && p.Resources.Resources.CPU && arch=="arm64" && hardware.LinuxCPUBaseline(cpuSystem) {
     id=platform.OS+"-arm64-cpu"
  } else if isHalo {
     id=platform.OS+"-amd-halo-vulkan"
