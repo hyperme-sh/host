@@ -51,7 +51,7 @@ func measureFleet(ctx context.Context, runner pathb.Runner, starter any, handle 
 		}
 		return res
 	}
-	ms, count, rate, err := runner.FleetDecode(ctx, approval.MinMS)
+	ms, count, rate, err := runner.FleetDecode(ctx, job.SuiteID, approval.MinMS)
 	if err != nil {
 		return pathb.Result{Reason: "fleet_measurement_failed"}
 	}

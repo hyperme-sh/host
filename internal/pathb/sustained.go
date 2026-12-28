@@ -123,17 +123,32 @@ func (r Runner) measureDecode(ctx context.Context) (DecodeSample, error) {
 
 // FleetDecode excludes the warmup and accumulates server-reported decode
 // timings only. Neither the configured duration nor HTTP time earns credit.
-func (r Runner) FleetDecode(ctx context.Context, minimum int) (int, int, float64, error) {
+func (r Runner) FleetDecode(ctx context.Context, suite string, minimum int) (int, int, float64, error) {
+	return fleetDecode(ctx, suite, minimum, time.Now, r.measureDecode)
+}
+
+func fleetDecode(ctx context.Context, suite string, minimum int, now func() time.Time, measure func(context.Context) (DecodeSample, error)) (int, int, float64, error) {
 	if minimum < 1 || minimum > 3600000 {
 		return 0, 0, 0, fmt.Errorf("unsupported fleet window")
 	}
-	if _, err := r.measureDecode(ctx); err != nil {
-		return 0, 0, 0, err
+	// Match Bench thin-v1: keep generating load throughout the hot window.
+	// The compact pack-v1 protocol retains its single warmup.
+	deadline := now()
+	if suite == SuiteThinV1 {
+		deadline = deadline.Add(600 * time.Second)
+	}
+	for {
+		if _, err := measure(ctx); err != nil {
+			return 0, 0, 0, err
+		}
+		if suite != SuiteThinV1 || !now().Before(deadline) {
+			break
+		}
 	}
 	var elapsed int64
 	var tokens, n int
 	for elapsed < int64(minimum) || n < 2 {
-		sample, err := r.measureDecode(ctx)
+		sample, err := measure(ctx)
 		if err != nil {
 			return 0, 0, 0, err
 		}
