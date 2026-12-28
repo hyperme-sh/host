@@ -121,7 +121,7 @@ func TestBenchmarkMustMatchActualRequestedBackendAndContext(t *testing.T) {
 				delete(row, key)
 			}
 			raw, _ := json.Marshal([]any{row})
-			_, err := parse(raw, o, 2*time.Second)
+			_, err := decodeNanoseconds(raw, o, 2*time.Second)
 			if (err == nil) != (key == "valid") {
 				t.Fatalf("%s: %v", key, err)
 			}
@@ -146,7 +146,7 @@ func TestInputMutationCannotPass(t *testing.T) {
 
 func TestMetalUpstreamAbbreviation(t *testing.T) {
 	raw := []byte(`[{"model_filename":"/model","n_prompt":0,"n_gen":32,"n_depth":480,"n_gpu_layers":99,"backends":"MTL,BLAS","devices":"MTL0","avg_ns":1000000000,"samples_ns":[1000000000]}]`)
-	if _, err := parse(raw, options{model: "/model", backend: "metal", context: 512, generated: 32}, 2*time.Second); err != nil {
+	if _, err := decodeNanoseconds(raw, options{model: "/model", backend: "metal", context: 512, generated: 32}, 2*time.Second); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -185,7 +185,7 @@ func TestBareRuntimeIsResolvedBeforeExecution(t *testing.T) {
 func TestDeviceSelectionRejectsWrongAccelerator(t *testing.T) {
 	o := options{model: "/model", backend: "vulkan", context: 512, generated: 32}
 	raw := []byte(`[{"model_filename":"/model","n_prompt":0,"n_gen":32,"n_depth":480,"n_gpu_layers":99,"devices":"CUDA0","backends":"CUDA,Vulkan","avg_ns":1000000000,"samples_ns":[1000000000]}]`)
-	if _, err := parse(raw, o, 2*time.Second); err == nil {
+	if _, err := decodeNanoseconds(raw, o, 2*time.Second); err == nil {
 		t.Fatal("accepted CUDA under Vulkan label")
 	}
 	if !validDevice("metal", "MTL0") || validDevice("metal", "CUDA0") || validDevice("cuda", "CUDA0,Vulkan0") {
@@ -229,5 +229,45 @@ func TestAutoDoesNotFallBackToCPU(t *testing.T) {
 				t.Fatalf("%+v", report)
 			}
 		})
+	}
+}
+
+func TestSustainedNativeDecode(t *testing.T) {
+	args, deps, out, _ := fixture(t)
+	original := deps.execute
+	calls := 0
+	deps.execute = func(ctx context.Context, path string, argv []string) ([]byte, time.Duration, error) {
+		calls++
+		raw, _, err := original(ctx, path, argv)
+		// Only reported decode time counts, even on a slow model load.
+		if calls <= 6 {
+			raw = bytes.ReplaceAll(raw, []byte("1000000000"), []byte("100000000000"))
+		}
+		return raw, 200 * time.Second, err
+	}
+	if run(context.Background(), append(args, "--sustained"), out, &bytes.Buffer{}, deps) != 0 {
+		t.Fatal(out.String())
+	}
+	r := readReport(t, out)
+	if calls != 9 || r.WarmupDecodeMS != 600000 || r.WarmupRuns != 6 || len(r.Samples) != 3 || r.Samples[0].TokensPerSecond != 32 || r.PhysicalAcceptance {
+		t.Fatalf("%+v", r)
+	}
+}
+
+func TestSustainedInterruptedBeforeSampling(t *testing.T) {
+	args, deps, out, _ := fixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	original := deps.execute
+	deps.execute = func(ctx context.Context, path string, argv []string) ([]byte, time.Duration, error) {
+		cancel()
+		return original(ctx, path, argv)
+	}
+	if run(ctx, append(args, "--sustained"), out, &bytes.Buffer{}, deps) != 1 {
+		t.Fatal("cancelled warmup passed")
+	}
+	r := readReport(t, out)
+	if len(r.Samples) != 0 || r.FailureCode != "interrupted" {
+		t.Fatalf("%+v", r)
 	}
 }

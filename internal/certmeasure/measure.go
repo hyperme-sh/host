@@ -48,6 +48,8 @@ type Report struct {
 	RuntimeSHA256      string    `json:"runtime_sha256"`
 	ContextTokens      int       `json:"context_tokens"`
 	GeneratedTokens    int       `json:"generated_tokens"`
+	WarmupDecodeMS     int64     `json:"warmup_decode_ms,omitempty"`
+	WarmupRuns         int       `json:"warmup_runs,omitempty"`
 	Samples            []Sample  `json:"samples"`
 	MeasurementState   string    `json:"measurement_state"`
 	FailureCode        string    `json:"failure_code,omitempty"`
@@ -78,8 +80,10 @@ func Run(ctx context.Context, args []string, out, diagnostic io.Writer) int {
 }
 func run(ctx context.Context, args []string, out, diagnostic io.Writer, d dependencies) int {
 	var o options
+	var sustained bool
 	f := flag.NewFlagSet("measure-certification", flag.ContinueOnError)
 	f.SetOutput(diagnostic)
+	f.BoolVar(&sustained, "sustained", false, "native: accumulate 600 seconds of verified decode before sampling")
 	f.StringVar(&o.model, "model-file", "", "local GGUF; never downloaded implicitly")
 	f.StringVar(&o.image, "runtime-image", "", "optional pinned NVIDIA OCI image; Linux only, uses the existing isolated workload runner")
 	f.StringVar(&o.binary, "runtime-file", "", "local llama-bench executable")
@@ -178,6 +182,9 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 		fmt.Fprintln(diagnostic, err)
 		return 1
 	}
+	if sustained && o.image != "" {
+		return finish("sustained_requires_native_runner")
+	}
 	if o.backend == "cpu" && !explicitCPU {
 		return finish("cpu_requires_explicit_backend")
 	}
@@ -210,7 +217,10 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 	if statErr != nil || budget <= 0 || modelInfo.Size() > budget {
 		return finish("insufficient_observed_memory")
 	}
-	for i := 0; i < o.samples; i++ {
+	var warmup time.Duration
+	for len(report.Samples) < o.samples {
+		i := len(report.Samples)
+		warming := sustained && warmup < 600*time.Second
 		if err := ctx.Err(); err != nil {
 			return finish("interrupted")
 		}
@@ -242,18 +252,30 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 			}
 			return finish("workload_failed_or_timeout")
 		}
-		if writeErr := os.WriteFile(filepath.Join(dir, fmt.Sprintf("sample-%02d.stdout", i+1)), raw, 0600); writeErr != nil {
-			fmt.Fprintln(diagnostic, writeErr)
-			return 1
+		if !warming {
+			if writeErr := os.WriteFile(filepath.Join(dir, fmt.Sprintf("sample-%02d.stdout", i+1)), raw, 0600); writeErr != nil {
+				fmt.Fprintln(diagnostic, writeErr)
+				return 1
+			}
 		}
+		var decodeNS float64
 		if o.image == "" {
-			rate, err = parse(raw, o, elapsed)
+			decodeNS, err = decodeNanoseconds(raw, o, elapsed)
+			if err == nil {
+				rate = float64(o.generated) * 1e9 / decodeNS
+			}
 		}
 		if err != nil {
 			return finish("invalid_measurement")
 		}
 		if !unchanged(model, o.model, o.modelPin) || (binary != nil && !unchanged(binary, o.binary, o.runtimePin)) || d.detect(ctx).Fingerprint != profile.Fingerprint || environment == "" || d.inventory(ctx) != environment {
 			return finish("input_or_hardware_drift")
+		}
+		if warming {
+			warmup += time.Duration(decodeNS)
+			report.WarmupDecodeMS = warmup.Milliseconds()
+			report.WarmupRuns++
+			continue
 		}
 		report.Samples = append(report.Samples, Sample{captured, elapsed.Milliseconds(), rate, append(json.RawMessage(nil), raw...)})
 		if err = save(); err != nil {
@@ -317,7 +339,7 @@ func unchanged(f *os.File, path, want string) bool {
 	}
 	return hex.EncodeToString(h.Sum(nil)) == want
 }
-func parse(raw []byte, o options, elapsed time.Duration) (float64, error) {
+func decodeNanoseconds(raw []byte, o options, elapsed time.Duration) (float64, error) {
 	var rows []struct {
 		Model     string    `json:"model_filename"`
 		Prompt    *int      `json:"n_prompt"`
@@ -337,7 +359,7 @@ func parse(raw []byte, o options, elapsed time.Duration) (float64, error) {
 	if o.backend == "cpu" {
 		layers = 0
 	}
-	if r.Devices != selectedDevice(o) || r.Model != o.model || r.Prompt == nil || *r.Prompt != 0 || r.Generated == nil || *r.Generated != o.generated || r.Depth == nil || *r.Depth != o.context-o.generated || r.Layers == nil || *r.Layers != layers || r.Average <= 0 || math.IsNaN(r.Average) || math.IsInf(r.Average, 0) || len(r.Samples) != 1 || r.Samples[0] != r.Average || r.Average > float64(elapsed.Nanoseconds()) {
+	if r.Devices != selectedDevice(o) || r.Model != o.model || r.Prompt == nil || *r.Prompt != 0 || r.Generated == nil || *r.Generated != o.generated || r.Depth == nil || *r.Depth != o.context-o.generated || r.Layers == nil || *r.Layers != layers || r.Average < 1 || math.IsNaN(r.Average) || math.IsInf(r.Average, 0) || len(r.Samples) != 1 || r.Samples[0] != r.Average || r.Average > float64(elapsed.Nanoseconds()) {
 		return 0, errors.New("benchmark differs from requested load")
 	}
 	backend := o.backend
@@ -350,7 +372,7 @@ func parse(raw []byte, o options, elapsed time.Duration) (float64, error) {
 	if o.backend != "cpu" && !(strings.Contains(strings.ToLower(r.Backends), backend) || (o.backend == "metal" && strings.Contains(strings.ToLower(r.Backends), "metal"))) {
 		return 0, errors.New("accelerator backend not reported")
 	}
-	return float64(o.generated) * 1e9 / r.Average, nil
+	return r.Average, nil
 }
 
 // A registered backend is not proof it executed the workload. Bind execution
