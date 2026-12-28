@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -140,7 +141,7 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 		contextTokens = strconv.Itoa(contextWindow)
 	}
 	starter := a.starterFor(backend)
-	handle, err := starter.Start(ctx, runtime.Spec{
+	spec := runtime.Spec{
 		LeaseID: certLeaseID + "-" + job.JobID, CatalogID: job.CatalogID,
 		ImageRef: job.ImageRef, Runtime: local.Runtime, Backend: local.Backend,
 		HostPort: a.cfg.PublishPort(), GGUFPath: gguf,
@@ -149,8 +150,18 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 		LlamaJinja:  jinja, LlamaCtxSize: contextTokens,
 		LlamaTimeout: timeout,
 		SingleSlot:   contextWindow > 0 || strings.HasPrefix(job.SourceRef, privateModelPrefix),
-	})
+	}
+	if job.Benchmark != nil {
+		spec.FleetBenchmark = true
+		if job.ReviewedFleet() {
+			spec.ApprovedImageID = "sha256:" + job.Benchmark.Approval.RuntimeHash
+		}
+	}
+	handle, err := starter.Start(ctx, spec)
 	if err != nil {
+		if errors.Is(err, runtime.ErrFleetIdentity) {
+			return fail("runtime_identity_mismatch")
+		}
 		return fail("certification runtime start failed")
 	}
 	defer func() {

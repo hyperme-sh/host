@@ -52,7 +52,11 @@ const ContainerGGUFPath = "/models/model.gguf"
 // Spec is a leased workload from a lease_start job.
 // ImageRef is repo:tag or repo@sha256 (the fixed job field). No extra CP fields.
 type Spec struct {
-	TrustedMeter *trustedmeter.Binding
+	// Fleet benchmarks require a signed runtime. Reviewed jobs additionally
+	// bind the created image configuration to Plane's approved identity.
+	FleetBenchmark  bool
+	ApprovedImageID string
+	TrustedMeter    *trustedmeter.Binding
 	// SingleSlot reserves the approved context for one preflight sequence.
 	SingleSlot bool
 	LeaseID    string
@@ -299,7 +303,7 @@ func (n *NVIDIA) start(ctx context.Context, spec Spec, vulkanRender string) (*Ha
 	if err := ensureWorkloadNetwork(ctx, n.run); err != nil {
 		return nil, err
 	}
-	run := llamaWorkloadRunner(ref, spec.Backend, runtime.GOARCH, n.run, n.VerifyWorkloadImage)
+	run := spec.workloadRunner(ref, spec.Backend, runtime.GOARCH, n.run, n.VerifyWorkloadImage)
 	var out []byte
 	if n.Capture != nil {
 		out, err = n.Capture.Start(ctx, run, args)

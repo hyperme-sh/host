@@ -33,6 +33,12 @@ GPU layers explicitly. A missing device must fail startup without retrying
 on CPU. The CPU command requests zero GPU layers. Command selection alone
 does not establish physical qualification.
 
+Fleet containers must come from a signed Host runtime channel. Before Docker
+starts the created container, Host checks its platform, backend and signature.
+When Plane supplies an approval, the actual Docker image configuration ID
+must also match its runtime_sha256. A mismatch removes the unstarted container.
+The measurement path checks identity again before reporting results.
+
 ### TEST registration after a Plane rebuild
 
 The [host enrollment contract](https://github.com/hyperme-sh/docs/blob/main/public-bundle/hosts.md)

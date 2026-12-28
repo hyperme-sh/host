@@ -348,6 +348,23 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 	return nil
 }
 
+var ErrFleetIdentity = errors.New("fleet benchmark image identity mismatch")
+
+func (s Spec) workloadRunner(ref, backend, arch string, run DockerRunner, verify WorkloadImageVerifier) DockerRunner {
+	if !s.FleetBenchmark {
+		return llamaWorkloadRunner(ref, backend, arch, run, verify)
+	}
+	if _, ok := llamaChannelTag(ref); !ok || verify == nil {
+		return func(context.Context, ...string) ([]byte, error) { return nil, ErrFleetIdentity }
+	}
+	return llamaWorkloadRunner(ref, backend, arch, run, func(ctx context.Context, ref, imageID, source string) error {
+		if s.ApprovedImageID != "" && s.ApprovedImageID != imageID {
+			return ErrFleetIdentity
+		}
+		return verify(ctx, ref, imageID, source)
+	})
+}
+
 // llamaWorkloadRunner creates the tagged container without executing it, then
 // verifies the exact image Docker selected before starting that container by ID.
 func llamaWorkloadRunner(ref, backend, arch string, run DockerRunner, verify WorkloadImageVerifier) DockerRunner {

@@ -310,3 +310,44 @@ func TestPortableImagesRequireBothSignedDigests(t *testing.T) {
 		}
 	}
 }
+
+func TestFleetRequiresApprovedSignedImageBeforeStart(t *testing.T) {
+	id := strings.Repeat("a", 64)
+	image := "sha256:" + strings.Repeat("b", 64)
+	for _, tc := range []struct {
+		name, ref, approved string
+		want                []string
+	}{
+		{"outside signed channel", "example.org/other@" + image, image, nil},
+		{"wrong image", llamaTestImage, "sha256:" + strings.Repeat("c", 64), []string{"create", "container", "image", "rm"}},
+		{"approved", llamaTestImage, image, []string{"create", "container", "image", "verify", "start"}},
+		{"exploratory", llamaTestImage, "", []string{"create", "container", "image", "verify", "start"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var calls []string
+			run := func(_ context.Context, args ...string) ([]byte, error) {
+				calls = append(calls, args[0])
+				switch args[0] {
+				case "create":
+					return []byte(id), nil
+				case "container":
+					return []byte(image), nil
+				case "image":
+					return []byte("linux/arm64|cuda-jetson|" + strings.Repeat("d", 40)), nil
+				}
+				return nil, nil
+			}
+			verify := func(context.Context, string, string, string) error {
+				calls = append(calls, "verify")
+				return nil
+			}
+			spec := Spec{FleetBenchmark: true, ApprovedImageID: tc.approved}
+			launch := spec.workloadRunner(tc.ref, BackendCUDAJetson, "arm64", run, verify)
+			_, err := launch(context.Background(), "run", "-d", tc.ref)
+			success := len(tc.want) > 0 && tc.want[len(tc.want)-1] == "start"
+			if !reflect.DeepEqual(calls, tc.want) || (err == nil) != success {
+				t.Fatalf("calls %v, error %v", calls, err)
+			}
+		})
+	}
+}
