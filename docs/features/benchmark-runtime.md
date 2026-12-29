@@ -8,3 +8,12 @@ Use the resolved signed digest for a sustained job. Host has no local catalog
 pack or tag lookup. Thor and Dragon Q8B are detected separately and remain
 pending physical qualification.
 Dragon Q8B uses the Linux ARM64 CPU profile even when Vulkan is detected.
+
+## Assignment polling
+
+Plane can restrict a Host to recertification while no assignment is
+dispatchable. Host logs this specific response at debug level and waits
+for its next poll. It does not mark a heartbeat or certification successful.
+Other denials remain errors. On HTTP 502 the agent waits one second and
+retries the job GET once for the same device. Cancellation stops the wait.
+This retry never repeats workload execution or result submission.
