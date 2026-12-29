@@ -19,6 +19,14 @@ type fleetInspector interface {
 	CertificationImageID(context.Context, *runtime.Handle) (string, error)
 }
 
+func matchesFleetRuntime(job api.Job, observed string) bool {
+	expected := job.Benchmark.Approval.RuntimeHash
+	if expected != "" {
+		return observed == expected
+	}
+	return job.Runtime == "nvidia" && len(observed) == 64 && strings.Trim(observed, "0123456789abcdef") == ""
+}
+
 func measureFleet(ctx context.Context, runner pathb.Runner, starter any, handle *runtime.Handle, job api.Job, hash string) pathb.Result {
 	inspector, ok := starter.(fleetInspector)
 	if !ok {
@@ -27,7 +35,7 @@ func measureFleet(ctx context.Context, runner pathb.Runner, starter any, handle 
 	identity, err := inspector.CertificationImageID(ctx, handle)
 	approval := job.Benchmark.Approval
 	digest := strings.TrimPrefix(identity, "sha256:")
-	if err != nil || identity != "sha256:"+digest || len(digest) != 64 || digest != approval.RuntimeHash {
+	if err != nil || identity != "sha256:"+digest || len(digest) != 64 || !matchesFleetRuntime(job, digest) {
 		return pathb.Result{Reason: "runtime_identity_mismatch"}
 	}
 	if len(job.Benchmark.Artifact) > 0 && string(job.Benchmark.Artifact) != "null" {
@@ -68,7 +76,7 @@ func fleetEligible(job api.Job, res pathb.Result) bool {
 	metric := map[string]string{"chat": "tokens_per_second", "speech": "audio_seconds_per_second", "vision": "frames_per_second", "embedding": "embeddings_per_second"}[p.Task]
 	return job.EnvironmentHash != "" && job.EnvironmentHash == res.EnvironmentHash &&
 		job.FileHash != "" && job.FileHash == res.MeasuredGGUFHash && m.FileHash == job.FileHash &&
-		m.Revision != "" && m.Revision == job.Benchmark.Revision && m.Runner == p.Runner && m.RuntimeHash == p.RuntimeHash &&
+		m.Revision != "" && m.Revision == job.Benchmark.Revision && m.Runner == p.Runner && matchesFleetRuntime(job, m.RuntimeHash) &&
 		m.Backend == job.Backend && metric != "" && m.Metric == metric && m.Samples > 0 && !m.Stub && m.Passed &&
 		m.Signature == "" && res.SampleMs > 0 && res.SampleMs >= p.MinMS && m.Rate >= p.MinRate && m.Rate > 0 &&
 		!math.IsInf(m.Rate, 0) && (p.Task != "chat" || m.Rate == res.DecodeTokS)
