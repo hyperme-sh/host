@@ -20,3 +20,17 @@ accepting the new channel. Never obtain that trust from a release being verified
 The TEST runtime workflow signs the GHCR image identities and records its
 channel checkpoint before advancing the ACR mirror. Infra pulls updates
 under R20. Host requires no cross-repository dispatch credential.
+
+## Managed TEST lab profiles
+
+The signed updater recognizes the host-health executable at
+`/usr/local/lib/host-health/hypermesh-agent-test` with a TEST enrollment under
+`/var/lib/hypermesh-test/<uuid>` (also `/private/var/lib/hypermesh-test/<uuid>`
+on macOS). Linux restarts `hypermesh-agent-test.service`. macOS restarts
+`system/com.fyberlabs.hypermesh-agent-test`. The update and rollback paths
+use the same local service selection. The standard agent remains separate.
+
+Older managed agents that report "no restart for the installed profile"
+need one signed build containing this change staged through the existing
+host-health procedure. Follow the idle profile and owner checks there.
+Keep the TEST signer and fingerprint configured for subsequent updates.
