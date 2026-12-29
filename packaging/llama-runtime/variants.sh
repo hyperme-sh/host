@@ -3,6 +3,7 @@
 set -euo pipefail
 channel=${1:?}
 source_sha=${2:?}
+version=${3:?}
 [[ "$source_sha" =~ ^[0-9a-f]{40}$ ]]
 repo=ghcr.io/hyperme-sh/llama-runtime
 if [[ "$channel" == prod ]]; then
@@ -32,10 +33,17 @@ inspect_backend() {
       .os == "linux" and .architecture == $arch and
       .config.Labels["sh.hyperme.runtime.backend"] == $backend and
       .config.Labels["org.opencontainers.image.revision"] == $source' >/dev/null
+  local tag=""
+  if [[ "$backend" == llama-cpp-vulkan && "$channel" == test ]]; then
+    # Multiple main builds can share VERSION. Give each its own variant tag.
+    tag="$repo:$version-vulkan.sha-$source_sha"
+    docker buildx imagetools create --prefer-index=false --tag "$tag" "$repo@$digest" >&2
+  fi
   docker buildx imagetools inspect --raw "$repo@$digest" |
-    jq -e --arg arch "$arch" --arg backend "$backend" --arg digest "$digest" '
+    jq -e --arg arch "$arch" --arg backend "$backend" --arg digest "$digest" --arg tag "$tag" '
       .config.digest | select(test("^sha256:[0-9a-f]{64}$")) |
-      {($backend): {architecture:$arch,digest:$digest,image_id:.}}'
+      {($backend): {architecture:$arch,digest:$digest,image_id:.}} |
+      if $tag == "" then . else .[$backend].channel = $tag end'
 }
 {
   inspect_backend llama-cpp-cpu arm64 "${CPU_DIGEST:?}"
