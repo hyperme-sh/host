@@ -278,7 +278,13 @@ func (n *NVIDIA) start(ctx context.Context, spec Spec, vulkanRender string) (*Ha
 		spec.Backend = BackendLlamaCppCPU
 	}
 	name := ContainerName(spec.LeaseID)
-	if out, err := n.run(ctx, PullArgs(ref)...); err != nil {
+	pullTimeout := 2 * time.Minute
+	// Cold Jetson pulls unpack CUDA layers on embedded storage. The
+	// enclosing benchmark deadline still bounds the entire operation.
+	if spec.FleetBenchmark && !n.cpu && vulkanRender == "" {
+		pullTimeout = 15 * time.Minute
+	}
+	if out, err := n.runWithTimeout(ctx, pullTimeout, PullArgs(ref)...); err != nil {
 		if !strings.Contains(ref, "@") || !n.imagePresent(ctx, ref) {
 			return nil, wrapDocker("pull", out, err)
 		}
@@ -405,6 +411,12 @@ func dockerAbsent(out []byte, err error) bool {
 }
 
 func (n *NVIDIA) run(ctx context.Context, args ...string) ([]byte, error) {
+	return n.runWithTimeout(ctx, 2*time.Minute, args...)
+}
+
+func (n *NVIDIA) runWithTimeout(ctx context.Context, timeout time.Duration, args ...string) ([]byte, error) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
 	name := n.Docker
 	if name == "" {
 		name = "docker"
@@ -412,8 +424,6 @@ func (n *NVIDIA) run(ctx context.Context, args ...string) ([]byte, error) {
 	if n.Run != nil {
 		return n.Run(ctx, name, args...)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
-	defer cancel()
 	return exec.CommandContext(ctx, name, args...).CombinedOutput()
 }
 

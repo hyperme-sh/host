@@ -25,3 +25,7 @@ Portable images default to UID and GID 65532. For private model files Host
 runs the isolated process as the file owner so a root-owned 0600 model
 remains readable without broadening host permissions. Docker still drops
 all capabilities. AMD devices use the numeric render groups from the host.
+
+Jetson fleet benchmarks allow up to 15 minutes for Docker to fetch and unpack
+the CUDA image within the job deadline. Lease pulls and other Docker commands
+retain their two-minute limit.
