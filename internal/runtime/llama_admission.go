@@ -33,6 +33,8 @@ var fullContainerID = regexp.MustCompile(`^[a-f0-9]{64}$`)
 var fullSourceRevision = regexp.MustCompile(`^[a-f0-9]{40}$`)
 var llamaVersion = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+$`)
 
+var llamaVariantTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+-[a-zA-Z0-9.-]+$`)
+
 type WorkloadImageVerifier func(ctx context.Context, ref, imageID, source string) error
 
 type llamaProof struct {
@@ -61,7 +63,7 @@ func NewLlamaImageVerifier(keyPath string, fingerprints []string, stateDir strin
 		if err != nil || len(fingerprints) == 0 {
 			return errors.New("llama runtime signing trust is unavailable")
 		}
-		if llamaVersion.MatchString(tag) || containerImageID.MatchString(tag) {
+		if llamaVersion.MatchString(tag) || llamaVariantTag.MatchString(tag) || containerImageID.MatchString(tag) {
 			var release llamaRelease
 			err := readLlamaJSON(ctx, client, llamaReleaseAPI+"/tags/test-"+source, "application/vnd.github+json", &release)
 			if err != nil {
@@ -327,6 +329,7 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 		Source   string `json:"source_sha"`
 		ImageID  string `json:"image_id"`
 		Variants map[string]struct {
+			Channel string `json:"channel"`
 			Digest  string `json:"digest"`
 			ImageID string `json:"image_id"`
 		} `json:"variants"`
@@ -334,7 +337,21 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 	if json.Unmarshal(raw, &manifest) != nil {
 		return errors.New("invalid signed llama runtime manifest")
 	}
-	if containerImageID.MatchString(tag) {
+	if llamaVariantTag.MatchString(tag) {
+		// Only a signed variant can name a backend-specific version tag.
+		// Never substitute the base image or infer a channel from a suffix.
+		matches := 0
+		for _, variant := range manifest.Variants {
+			if variant.Channel == llamaRepository+":"+tag {
+				matches++
+				manifest.ImageID = variant.ImageID
+			}
+		}
+		if matches != 1 || !strings.HasPrefix(tag, manifest.Version+"-") {
+			return errors.New("signed llama runtime variant does not match the requested version tag")
+		}
+		tag = manifest.Version
+	} else if containerImageID.MatchString(tag) {
 		// A digest pin selects an additional backend only when both its
 		// registry manifest and its local image configuration agree.
 		for _, variant := range manifest.Variants {

@@ -351,3 +351,28 @@ func TestFleetRequiresApprovedSignedImageBeforeStart(t *testing.T) {
 		})
 	}
 }
+
+func TestVersionedPortableChannel(t *testing.T) {
+	const tag = "v1.2.3-llama-cpp-vulkan"
+	const variant = `{"channel":"ghcr.io/hyperme-sh/llama-runtime:v1.2.3-llama-cpp-vulkan","image_id":"vulkan"}`
+	const manifest = `{"schema":1,"version":"v1.2.3","channel":"ghcr.io/hyperme-sh/llama-runtime:latest","source_sha":"source","image_id":"jetson","variants":{"llama-cpp-vulkan":` + variant + `}}`
+	if err := matchLlamaManifest([]byte(manifest), "test", tag, "vulkan", "source"); err != nil {
+		t.Fatal(err)
+	}
+	prod := strings.Replace(manifest, ":latest", ":v1.2.3", 1)
+	if err := matchLlamaManifest([]byte(prod), "prod", tag, "vulkan", "source"); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ raw, tag, id string }{
+		{manifest, tag, "jetson"},
+		{manifest, "v1.2.3-hip-rocm", "jetson"},
+		{manifest, "v1.2.3-hip-rocm", "vulkan"},
+		{manifest, "v1.2.3", "vulkan"},
+		{strings.Replace(manifest, "v1.2.3", "v1.2.4", 1), tag, "vulkan"},
+		{strings.Replace(manifest, variant, variant+`,"other":`+variant, 1), tag, "vulkan"},
+	} {
+		if matchLlamaManifest([]byte(tc.raw), "test", tc.tag, tc.id, "source") == nil {
+			t.Errorf("unexpected match for %+v", tc)
+		}
+	}
+}

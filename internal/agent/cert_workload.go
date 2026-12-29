@@ -165,7 +165,7 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 	}
 	if job.Benchmark != nil {
 		spec.FleetBenchmark = true
-		if job.ReviewedFleet() {
+		if job.ReviewedFleet() && job.Benchmark.Approval.RuntimeHash != "" {
 			spec.ApprovedImageID = "sha256:" + job.Benchmark.Approval.RuntimeHash
 		}
 	}

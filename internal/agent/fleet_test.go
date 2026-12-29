@@ -230,3 +230,19 @@ func TestFleetFailureReason(t *testing.T) {
 		}
 	}
 }
+
+func TestFleetRuntimeChannel(t *testing.T) {
+	job := api.Job{Runtime: "nvidia", Benchmark: &api.FleetBenchmark{Approval: &api.FleetApproval{}}}
+	for _, build := range []string{"a", "b"} {
+		if !matchesFleetRuntime(job, strings.Repeat(build, 64)) {
+			t.Fatal("expected measured channel build")
+		}
+	}
+	if matchesFleetRuntime(job, "") || matchesFleetRuntime(job, strings.Repeat("x", 64)) {
+		t.Fatal("invalid measurement")
+	}
+	job.Benchmark.Approval.RuntimeHash = strings.Repeat("b", 64)
+	if matchesFleetRuntime(job, strings.Repeat("a", 64)) {
+		t.Fatal("ignored pinned runtime")
+	}
+}
