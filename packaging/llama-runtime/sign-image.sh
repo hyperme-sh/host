@@ -28,6 +28,7 @@ esac
 GHCR_IMAGE=$(ghcr_image)
 record=$(test_record_tag)
 
+platform_digest=$digest
 manifest=$(docker buildx imagetools inspect --raw "$GHCR_IMAGE@$digest")
 if jq -e 'has("manifests")' <<<"$manifest" >/dev/null; then
   platform_digest=$(jq -er '
@@ -55,8 +56,8 @@ load_signing_material "${HYPERMESH_RELEASE_KV_NAME:?}" "${HYPERMESH_RELEASE_GPG_
 check_channel_signer "$channel" "$signing_fpr"
 
 jq -n --argjson variants "$variants" --arg channel "ghcr.io/hyperme-sh/llama-runtime:$registry_channel" --arg version "$version_tag" \
-  --arg source "$SOURCE_SHA" --arg image "$image_id" \
-  '{schema:1,channel:$channel,version:$version,source_sha:$source,image_id:$image,variants:$variants}' > "$proof_dir/$asset"
+  --arg source "$SOURCE_SHA" --arg image "$image_id" --arg platform "$platform_digest" \
+  '{schema:1,channel:$channel,version:$version,source_sha:$source,image_id:$image,platform_digest:$platform,variants:$variants}' > "$proof_dir/$asset"
 
 bash "$root/packaging/llama-runtime/sign-metal.sh" "$channel" "$SOURCE_SHA" "$signing_fpr"
 assets=$(gh release view "$record" --json assets --jq '.assets[].name')
@@ -68,7 +69,7 @@ for name in "$asset" "$asset.sig"; do
 done
 if [[ -f "$proof_dir/existing/$asset" ]]; then
   if python3 "$root/packaging/llama-runtime/validate-proof-reuse.py" \
-      "$channel" "$version_tag" "$SOURCE_SHA" "$image_id" "$variants" < "$proof_dir/existing/$asset"; then
+      "$channel" "$version_tag" "$SOURCE_SHA" "$image_id" "$variants" "$platform_digest" < "$proof_dir/existing/$asset"; then
     cp "$proof_dir/existing/$asset" "$proof_dir/$asset"
   elif ! cmp -s "$proof_dir/$asset" "$proof_dir/existing/$asset"; then
     echo "llama-runtime: retained proof is incompatible with current publication" >&2

@@ -323,12 +323,13 @@ func fetchLlamaProof(ctx context.Context, client *http.Client, url string) ([]by
 
 func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error {
 	var manifest struct {
-		Schema   int    `json:"schema"`
-		Channel  string `json:"channel"`
-		Version  string `json:"version"`
-		Source   string `json:"source_sha"`
-		ImageID  string `json:"image_id"`
-		Variants map[string]struct {
+		Schema         int    `json:"schema"`
+		Channel        string `json:"channel"`
+		Version        string `json:"version"`
+		Source         string `json:"source_sha"`
+		ImageID        string `json:"image_id"`
+		PlatformDigest string `json:"platform_digest"`
+		Variants       map[string]struct {
 			Channel string `json:"channel"`
 			Digest  string `json:"digest"`
 			ImageID string `json:"image_id"`
@@ -361,6 +362,10 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 			}
 		}
 		tag = manifest.Version
+	} else if containerImageID.MatchString(manifest.ImageID) && containerImageID.MatchString(manifest.PlatformDigest) && imageID == manifest.PlatformDigest {
+		// Docker's containerd store can identify the base image by its
+		// platform manifest. Both identities come from the same signed proof.
+		manifest.ImageID = manifest.PlatformDigest
 	}
 	allowedChannels := expectedManifestChannels(channel, tag)
 	if manifest.Schema != 1 || len(allowedChannels) == 0 ||

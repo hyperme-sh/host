@@ -13,6 +13,12 @@ architecture, the requested backend and the source revision. Signature
 verification binds the selected image ID to the publisher before Docker starts
 the container. A mismatch removes the unstarted container.
 
+The publisher signs the Linux ARM64 platform manifest digest alongside its
+configuration ID. Docker can report either identity for the base image,
+depending on its image store. For an image index the publisher records the
+selected ARM64 child manifest. Older proofs still require the configuration
+ID. Explicit fleet approvals and backend variant checks remain unchanged.
+
 For compatibility with previously signed Jetson releases, a missing backend
 label on ARM64 means cuda-jetson only. Other backends require their own label.
 The cuda-sm87 alias resolves to cuda-jetson.
