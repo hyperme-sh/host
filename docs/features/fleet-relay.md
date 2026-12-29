@@ -154,6 +154,19 @@ availability, startup, environment and timeout failures. Unknown errors use
 `fleet_workload_failed` so local paths and runtime output stay on the host.
 These results leave selling state unchanged.
 
+## Metal compact certification
+
+On Apple Silicon the agent handles reviewed pack-v1 chat assignments with
+`host-fleet-metal-decode-v1`. Set the existing HYPERMESH_NATIVE_RUNTIME_FILE
+to the installed absolute llama-bench path with its companion channel signature.
+The native collector checks the executable, model, device, context and lease
+state. After one warmup the agent accumulates measured decode time, relays the
+collector commit and uses null for the absent container image. No CPU fallback
+or interactive certification is involved.
+
+The release manifest advertises the Darwin collector in `metal_fleet_runner`
+so TEST proposals can distinguish older agents.
+
 ## Native sustained measurements
 
 The optional `measure-certification --sustained` mode uses the same pinned
@@ -194,16 +207,3 @@ device UUID, host alias, dedicated WireGuard interface and separate state
 directory explicitly. Recovery rejects fresh enrollment credentials, forced
 reenrollment and supervisor mode. Exit 75 remains reserved for uncertain
 confirmation.
-
-## Metal compact certification
-
-On Apple Silicon the agent handles reviewed pack-v1 chat assignments with
-`host-fleet-metal-decode-v1`. Set the existing HYPERMESH_NATIVE_RUNTIME_FILE
-to the installed absolute llama-bench path with its companion channel signature.
-The native collector checks the executable, model, device, context and lease
-state. After one warmup the agent accumulates measured decode time, relays the
-collector commit and uses null for the absent container image. No CPU fallback
-or interactive certification is involved.
-
-The release manifest advertises the Darwin collector in `metal_fleet_runner`
-so TEST proposals can distinguish older agents.
