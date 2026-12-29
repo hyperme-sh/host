@@ -16,7 +16,7 @@ import (
 
 // StageTestMetalBench resolves the same signed TEST pointer as the container
 // runner. The native collector verifies the signature and Mach-O before use.
-func StageTestMetalBench(ctx context.Context, dir, expected string) (string, string, error) {
+func StageTestMetalBench(ctx context.Context, dir, state, expected string) (string, string, error) {
 	channel, key, fps := update.InstalledMacUpdateTrust()
 	if channel != "test" || len(key) == 0 || len(fps) == 0 {
 		return "", "", errors.New("missing TEST Metal trust")
@@ -26,7 +26,25 @@ func StageTestMetalBench(ctx context.Context, dir, expected string) (string, str
 	if err != nil {
 		return "", "", err
 	}
-	return stageMetalAsset(ctx, client, llamaTestRelease+current.source+"/llama-bench-darwin-arm64", dir, expected)
+	digest, err := current.metalDigest(expected)
+	if err != nil {
+		return "", "", err
+	}
+	if err := advanceLlamaChannelFloor(state, channel, current.id); err != nil {
+		return "", "", err
+	}
+	return stageMetalAsset(ctx, client, llamaTestRelease+current.source+"/llama-bench-darwin-arm64", dir, digest)
+}
+
+func (p llamaProof) metalDigest(expected string) (string, error) {
+	// Legacy pointers are safe only with an explicit assignment pin.
+	if p.metalBench == "" && expected != "" {
+		return expected, nil
+	}
+	if len(p.metalBench) != 64 || (expected != "" && expected != p.metalBench) {
+		return "", errors.New("missing or conflicting signed Metal identity")
+	}
+	return p.metalBench, nil
 }
 
 func stageMetalAsset(ctx context.Context, client *http.Client, url, dir, expected string) (string, string, error) {

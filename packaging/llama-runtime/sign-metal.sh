@@ -27,6 +27,10 @@ for tool in llama-bench llama-server; do
     --signer-workflow hyperme-sh/host/.github/workflows/llama-runtime.yml
   digest=$(sha256sum "$binary" | cut -d' ' -f1)
   printf 'hypermesh-metal-v1\n%s\n%s\n%s\n' "$channel" "$tool" "$digest" > "$work/message"
+  # Record the exact attested bytes, including when a rerun reuses release assets.
+  if [[ "$tool" == llama-bench && "$channel" == test && -n "${METAL_BENCH_RECORD:-}" ]]; then
+    printf '%s\n' "$digest" > "$METAL_BENCH_RECORD"
+  fi
   sig="$name.$channel.sig"
   if grep -Fxq "$sig" <<<"$assets"; then
     gh release download "$record" --pattern "$sig" --dir "$work"

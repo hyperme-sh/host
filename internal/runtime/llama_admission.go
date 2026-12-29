@@ -39,9 +39,10 @@ var llamaVariantTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+-[a-zA-Z0-9.-]
 type WorkloadImageVerifier func(ctx context.Context, ref, imageID, source string) error
 
 type llamaProof struct {
-	source string
-	name   string
-	id     int64
+	metalBench string
+	source     string
+	name       string
+	id         int64
 }
 
 type llamaRelease struct {
@@ -115,7 +116,7 @@ func (r llamaRelease) proof(name string) llamaProof {
 	if proofID <= 0 || !signed {
 		return llamaProof{}
 	}
-	return llamaProof{source, name, proofID}
+	return llamaProof{source: source, name: name, id: proofID}
 }
 
 func currentLlamaProof(ctx context.Context, client *http.Client, base, actions, channel, name string,
@@ -135,10 +136,11 @@ func currentLlamaProof(ctx context.Context, client *http.Client, base, actions, 
 		return llamaProof{}, fmt.Errorf("llama runtime pointer signature rejected: %w", err)
 	}
 	var pointer struct {
-		Channel   string `json:"channel"`
-		Source    string `json:"source_sha"`
-		AssetID   int64  `json:"asset_id"`
-		RunNumber int64  `json:"run_number"`
+		MetalBench string `json:"metal_bench_sha256"`
+		Channel    string `json:"channel"`
+		Source     string `json:"source_sha"`
+		AssetID    int64  `json:"asset_id"`
+		RunNumber  int64  `json:"run_number"`
 	}
 	if json.Unmarshal(signed.Payload, &pointer) != nil || pointer.Channel != channel ||
 		!fullSourceRevision.MatchString(pointer.Source) || pointer.AssetID <= 0 || pointer.RunNumber <= 0 {
@@ -147,7 +149,7 @@ func currentLlamaProof(ctx context.Context, client *http.Client, base, actions, 
 	if err := checkLlamaCheckpoint(ctx, client, actions, channel, pointer.Source, pointer.RunNumber); err != nil {
 		return llamaProof{}, err
 	}
-	return llamaProof{pointer.Source, name, pointer.AssetID}, nil
+	return llamaProof{source: pointer.Source, name: name, id: pointer.AssetID, metalBench: pointer.MetalBench}, nil
 }
 
 // A moving tag can be advanced by a newer publication across agent restarts.

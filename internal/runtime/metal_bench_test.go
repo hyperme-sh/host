@@ -39,3 +39,18 @@ func TestStageMetalAsset(t *testing.T) {
 		}
 	}
 }
+
+func TestSignedMetalDigest(t *testing.T) {
+	digest := strings.Repeat("a", 64)
+	for _, tc := range []struct {
+		published, pin string
+		ok             bool
+	}{
+		{digest, "", true}, {digest, digest, true}, {digest, strings.Repeat("b", 64), false}, {"", "", false}, {"", digest, true}, {"short", "", false},
+	} {
+		got, err := (llamaProof{metalBench: tc.published}).metalDigest(tc.pin)
+		if (err == nil) != tc.ok || (tc.ok && got != digest) {
+			t.Fatalf("published %q pin %q got %q, %v", tc.published, tc.pin, got, err)
+		}
+	}
+}

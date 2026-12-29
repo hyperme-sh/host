@@ -249,6 +249,10 @@ from the current main build alongside the base channel. The signed amd64
 Vulkan variant supplies the moving name and measured image ID. Versioned
 variant references keep working.
 
+The TEST publisher includes the attested llama-bench SHA-256 in its signed
+channel pointer. Host checks the publication rollback floor and requires the
+download to match that identity. Older pointers require an explicit job pin.
+
 For Metal, Host hashes the job-local download and passes that observation
 to the native collector for all samples. The collector verifies the TEST
 signature, binary role and arm64 Mach-O. The measured executable hash and
