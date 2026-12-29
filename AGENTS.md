@@ -12,7 +12,7 @@ Close the issue when its PR merges with green CI. Nightly failures on closed wor
 
 Host and visor keep a separate release cycle from hypermesh service packages. Do not advance package version lines, create or move Git tags, or publish releases without the owner's explicit authorization for that exact action.
 
-Use immutable `sha-<revision>` registry tags and `:latest` only on the current `main` tip for container images published from this repo. Do not publish `:test` or `:prod` container aliases.
+Use immutable `sha-<revision>` registry tags and `:latest` only on the current `main` tip for container images published from this repo. The TEST runtime publisher also names the amd64 Vulkan variant `vX.Y.Z-vulkan.<workflow-run-number>` in the signed manifest. This backend tag is distinct from the base image, and retries retain the same workflow run number. Do not publish `:test` or `:prod` container aliases.
 
 ## Scope
 
