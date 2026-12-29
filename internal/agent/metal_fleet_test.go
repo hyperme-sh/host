@@ -25,7 +25,11 @@ func TestMetalAssignment(t *testing.T) {
 		}
 	}
 	j.Benchmark.Approval.RuntimeHash = ""
+	if !metalAssignment(j) || !matchesFleetRuntime(j, strings.Repeat("b", 64)) {
+		t.Fatal("channel approval rejected")
+	}
+	j.Benchmark.Approval.RuntimeHash = "bad"
 	if metalAssignment(j) {
-		t.Fatal("missing executable pin")
+		t.Fatal("invalid pin")
 	}
 }

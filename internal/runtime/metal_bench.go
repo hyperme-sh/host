@@ -16,49 +16,50 @@ import (
 
 // StageTestMetalBench resolves the same signed TEST pointer as the container
 // runner. The native collector verifies the signature and Mach-O before use.
-func StageTestMetalBench(ctx context.Context, dir, expected string) (string, error) {
+func StageTestMetalBench(ctx context.Context, dir, expected string) (string, string, error) {
 	channel, key, fps := update.InstalledMacUpdateTrust()
 	if channel != "test" || len(key) == 0 || len(fps) == 0 {
-		return "", errors.New("missing TEST Metal trust")
+		return "", "", errors.New("missing TEST Metal trust")
 	}
 	client := &http.Client{Timeout: 90 * time.Second}
 	current, err := currentLlamaProof(ctx, client, llamaPointerAPI, llamaActionsAPI, channel, llamaManifestAsset, func(payload, signature []byte) error { return update.VerifySignature(payload, signature, key, fps) })
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	return stageMetalAsset(ctx, client, llamaTestRelease+current.source+"/llama-bench-darwin-arm64", dir, expected)
 }
 
-func stageMetalAsset(ctx context.Context, client *http.Client, url, dir, expected string) (string, error) {
+func stageMetalAsset(ctx context.Context, client *http.Client, url, dir, expected string) (string, string, error) {
 	sig, err := fetchLlamaProof(ctx, client, url+".test.sig")
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", errors.New("Metal executable unavailable")
+		return "", "", errors.New("Metal executable unavailable")
 	}
 	path := filepath.Join(dir, "llama-bench")
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_EXCL, 0600)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	h := sha256.New()
 	const limit = 256 << 20
 	n, copyErr := io.Copy(io.MultiWriter(f, h), io.LimitReader(resp.Body, limit+1))
-	if err = f.Close(); err != nil || copyErr != nil || n == 0 || n > limit || fmt.Sprintf("%x", h.Sum(nil)) != expected {
-		return "", errors.New("Metal executable identity mismatch")
+	observed := fmt.Sprintf("%x", h.Sum(nil))
+	if err = f.Close(); err != nil || copyErr != nil || n == 0 || n > limit || (expected != "" && observed != expected) {
+		return "", "", errors.New("Metal executable identity mismatch")
 	}
 	if err = os.WriteFile(path+".test.sig", sig, 0600); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return path, os.Chmod(path, 0700)
+	return path, observed, os.Chmod(path, 0700)
 }

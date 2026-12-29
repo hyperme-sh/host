@@ -24,7 +24,13 @@ func matchesFleetRuntime(job api.Job, observed string) bool {
 	if expected != "" {
 		return observed == expected
 	}
-	return job.Runtime == "nvidia" && len(observed) == 64 && strings.Trim(observed, "0123456789abcdef") == ""
+	channel := job.Runtime == "nvidia" || metalAssignment(job) ||
+		(job.Runtime == "vulkan" && job.Backend == runtime.BackendLlamaCppVulkan && job.ImageRef == runtime.VulkanTestImage)
+	return channel && validFleetDigest(observed)
+}
+
+func validFleetDigest(observed string) bool {
+	return len(observed) == 64 && strings.Trim(observed, "0123456789abcdef") == ""
 }
 
 func measureFleet(ctx context.Context, runner pathb.Runner, starter any, handle *runtime.Handle, job api.Job, hash string) pathb.Result {

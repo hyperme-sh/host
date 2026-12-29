@@ -26,11 +26,11 @@ func measureMetalFleet(ctx context.Context, job api.Job, model, state string) pa
 	}
 	defer os.RemoveAll(dir)
 	p := job.Benchmark.Approval
-	binary, err := runtime.StageTestMetalBench(ctx, dir, p.RuntimeHash)
+	binary, observed, err := runtime.StageTestMetalBench(ctx, dir, p.RuntimeHash)
 	if err != nil {
 		return pathb.Result{Reason: "runtime_identity_unavailable"}
 	}
-	args := []string{"--backend", "metal", "--runtime-file", binary, "--runtime-sha256", p.RuntimeHash,
+	args := []string{"--backend", "metal", "--runtime-file", binary, "--runtime-sha256", observed,
 		"--model-file", model, "--model-sha256", strings.TrimPrefix(job.FileHash, "sha256:"), "--state-dir", state,
 		"--context-tokens", strconv.Itoa(job.CertificationContextTokens), "--generated-tokens", "512", "--artifact-dir", dir}
 	var elapsed float64
@@ -46,7 +46,7 @@ func measureMetalFleet(ctx context.Context, job api.Job, model, state string) pa
 		raw, err := os.ReadFile(strings.TrimSpace(out.String()))
 		var r certmeasure.Report
 		if err != nil || json.Unmarshal(raw, &r) != nil || r.MeasurementState != "passed" || r.Backend != "metal" ||
-			r.EnvironmentHash != job.EnvironmentHash || r.RuntimeSHA256 != p.RuntimeHash || "sha256:"+r.ModelSHA256 != job.FileHash ||
+			r.EnvironmentHash != job.EnvironmentHash || r.RuntimeSHA256 != observed || "sha256:"+r.ModelSHA256 != job.FileHash ||
 			len(r.CollectorCommit) != 40 || len(r.Samples) != 3 || r.ContextTokens != job.CertificationContextTokens || r.GeneratedTokens != 512 {
 			return fail
 		}
@@ -64,6 +64,6 @@ func measureMetalFleet(ctx context.Context, job api.Job, model, state string) pa
 		}
 	}
 	rate := float64(count*512) / elapsed
-	m := &api.FleetMeasurement{FileHash: job.FileHash, Revision: job.Benchmark.Revision, Runner: metalFleetRunner, RuntimeHash: p.RuntimeHash, Collector: &collector, Backend: "metal", Samples: count, Metric: "tokens_per_second", Rate: rate, Passed: true}
+	m := &api.FleetMeasurement{FileHash: job.FileHash, Revision: job.Benchmark.Revision, Runner: metalFleetRunner, RuntimeHash: observed, Collector: &collector, Backend: "metal", Samples: count, Metric: "tokens_per_second", Rate: rate, Passed: true}
 	return pathb.Result{Passed: true, Measured: true, ImageHash: job.FileHash, SampleMs: int(elapsed * 1000), DecodeTokS: rate, Fleet: m}
 }

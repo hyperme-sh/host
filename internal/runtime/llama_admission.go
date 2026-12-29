@@ -19,6 +19,7 @@ import (
 )
 
 const llamaRepository = "ghcr.io/hyperme-sh/llama-runtime"
+const VulkanTestImage = llamaRepository + ":latest-vulkan"
 const llamaTestImage = llamaRepository + ":latest"
 const llamaReleaseAPI = "https://api.github.com/repos/hyperme-sh/host/releases"
 const llamaPointerAPI = "https://api.github.com/repos/hyperme-sh/host/contents/runtime-channels"
@@ -252,7 +253,7 @@ func llamaChannelTag(ref string) (string, bool) {
 
 func llamaMovingProof(tag string) (channel, asset string) {
 	switch tag {
-	case "latest", "test":
+	case "latest", "latest-vulkan", "test":
 		return "test", llamaManifestAsset
 	case "prod":
 		return "prod", llamaProdManifestAsset
@@ -329,15 +330,23 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 		Source   string `json:"source_sha"`
 		ImageID  string `json:"image_id"`
 		Variants map[string]struct {
-			Channel string `json:"channel"`
-			Digest  string `json:"digest"`
-			ImageID string `json:"image_id"`
+			Channel       string `json:"channel"`
+			MovingChannel string `json:"moving_channel"`
+			Architecture  string `json:"architecture"`
+			Digest        string `json:"digest"`
+			ImageID       string `json:"image_id"`
 		} `json:"variants"`
 	}
 	if json.Unmarshal(raw, &manifest) != nil {
 		return errors.New("invalid signed llama runtime manifest")
 	}
-	if llamaVariantTag.MatchString(tag) {
+	if tag == "latest-vulkan" {
+		v := manifest.Variants[BackendLlamaCppVulkan]
+		if channel != "test" || v.Architecture != "amd64" || v.MovingChannel != VulkanTestImage || v.ImageID == "" {
+			return errors.New("missing signed TEST Vulkan channel")
+		}
+		manifest.ImageID = v.ImageID
+	} else if llamaVariantTag.MatchString(tag) {
 		// Only a signed variant can name a backend-specific version tag.
 		// Never substitute the base image or infer a channel from a suffix.
 		matches := 0

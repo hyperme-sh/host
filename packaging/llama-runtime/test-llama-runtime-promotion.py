@@ -61,6 +61,8 @@ class PortableImages(unittest.TestCase):
         self.assertEqual(set(images), {"llama-cpp-cpu", "llama-cpp-vulkan", "hip-rocm"})
         self.assertEqual(images["llama-cpp-vulkan"]["channel"],
                          "ghcr.io/hyperme-sh/llama-runtime:v0.1.8-vulkan.42")
+        self.assertEqual(images["llama-cpp-vulkan"]["moving_channel"],
+                         "ghcr.io/hyperme-sh/llama-runtime:latest-vulkan")
         self.assertNotIn("channel", images["llama-cpp-cpu"])
         bad = subprocess.run(cmd + ["test"], env=dict(env, WRONG_ARCH="wrong"), capture_output=True)
         self.assertNotEqual(bad.returncode, 0)

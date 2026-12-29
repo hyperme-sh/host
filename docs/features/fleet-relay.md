@@ -35,7 +35,7 @@ does not establish physical qualification.
 
 Fleet containers must come from a signed Host runtime channel. Before Docker
 starts the created container, Host checks its platform, backend and signature.
-When Plane supplies an approval, the actual Docker image configuration ID
+When Plane supplies an explicit runtime hash, the actual Docker image configuration ID
 must also match its runtime_sha256. A mismatch removes the unstarted container.
 The measurement path checks identity again before reporting results.
 
@@ -180,7 +180,7 @@ state. After one warmup the agent accumulates measured decode time, relays the
 collector commit and uses null for the absent container image. No CPU fallback
 or interactive certification is involved.
 
-The release manifest advertises the Darwin collector in `metal_fleet_runner`
+The TEST release manifest advertises the Darwin collector in `metal_fleet_runner`
 so TEST proposals can distinguish older agents.
 
 ## Native sustained measurements
@@ -231,7 +231,20 @@ For NVIDIA benchmarks on `ghcr.io/hyperme-sh/llama-runtime:latest`, Plane can om
 `approval.runtime_sha256`. Host verifies the channel and measures the running image.
 Oracles signs the observed `measurement.runtime_sha256` and Plane retains it with
 the scorecard. Two builds can qualify under the same revision. An explicit approval
-hash still requires an exact match. Native approvals retain their existing pins.
+hash still requires an exact match. The same rule applies to Metal and Vulkan fleet approvals.
 
 The TEST startup fixture can replace an active pinned Jetson revision once when
 all other terms match. Cancelled plans and revisions remain cancelled.
+
+## Native fleet channels
+
+The TEST publisher advances `ghcr.io/hyperme-sh/llama-runtime:latest-vulkan`
+from the current main build alongside the base channel. The signed amd64
+Vulkan variant supplies the moving name and measured image ID. Versioned
+variant references keep working.
+
+For Metal, Host hashes the job-local download and passes that observation
+to the native collector for all samples. The collector verifies the TEST
+signature, binary role and arm64 Mach-O. The measured executable hash and
+collector commit remain in the signed evidence. The Mac requires installed
+TEST signing trust in its recovery configuration.

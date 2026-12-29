@@ -376,3 +376,19 @@ func TestVersionedPortableChannel(t *testing.T) {
 		}
 	}
 }
+
+func TestMovingVulkanUsesSignedVariant(t *testing.T) {
+	const manifest = `{"schema":1,"channel":"ghcr.io/hyperme-sh/llama-runtime:latest","version":"v1.2.3","source_sha":"source","image_id":"base","variants":{"llama-cpp-vulkan":{"architecture":"amd64","moving_channel":"ghcr.io/hyperme-sh/llama-runtime:latest-vulkan","image_id":"vulkan"}}}`
+	for _, id := range []string{"one", "two"} {
+		raw := strings.Replace(manifest, `"image_id":"vulkan"`, `"image_id":"`+id+`"`, 1)
+		if err := matchLlamaManifest([]byte(raw), "test", "latest-vulkan", id, "source"); err != nil {
+			t.Fatal(err)
+		}
+		if matchLlamaManifest([]byte(raw), "test", "latest-vulkan", "base", "source") == nil {
+			t.Fatal("base image used as Vulkan")
+		}
+		if matchLlamaManifest([]byte(strings.Replace(raw, "amd64", "arm64", 1)), "test", "latest-vulkan", id, "source") == nil {
+			t.Fatal("accepted wrong platform")
+		}
+	}
+}

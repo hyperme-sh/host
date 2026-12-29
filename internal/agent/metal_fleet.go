@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"strings"
 
 	"github.com/FyberLabs/hypermesh-host/internal/api"
 	"github.com/FyberLabs/hypermesh-host/internal/pathb"
@@ -16,7 +15,7 @@ func metalAssignment(j api.Job) bool {
 		return false
 	}
 	p := j.Benchmark.Approval
-	return p.Runner == metalFleetRunner && p.Task == "chat" && len(p.RuntimeHash) == 64 && strings.Trim(p.RuntimeHash, "0123456789abcdef") == "" && p.MinMS > 0 && p.MinMS <= 3600000 &&
+	return p.Runner == metalFleetRunner && p.Task == "chat" && (p.RuntimeHash == "" || validFleetDigest(p.RuntimeHash)) && p.MinMS > 0 && p.MinMS <= 3600000 &&
 		(len(j.Benchmark.Artifact) == 0 || string(j.Benchmark.Artifact) == "null")
 }
 
