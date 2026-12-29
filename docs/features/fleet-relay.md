@@ -130,9 +130,9 @@ It leaves the ordinary acceptance timestamp, version and hash empty.
 The supervisor recognizes this marker only on the same managed scope
 with the matching version. Other installations use ordinary enrollment.
 
-### Versioned portable runtime images
+## Versioned portable runtime images
 
-Host can resolve a backend tag such as `v1.2.3-llama-cpp-vulkan` when one
+Host can resolve a backend tag such as `v1.2.3-vulkan.42` when one
 variant in the signed runtime manifest names that exact GHCR image in its
 `channel` field. The base version must agree with the release. Host compares
 the created container's image ID with the named variant and checks the actual
@@ -187,6 +187,12 @@ excluded batch of priming repetitions and all measured repetitions on the same l
 For these samples the capture time is the batch start and elapsed time is
 the individual decode duration. The raw JSON is shared by the batch.
 The report includes batch durations and thermal readings where available.
+On Linux, each batch can also report `amdgpu_hwmon_max_c`, the maximum
+across all readable amdgpu hwmon temperature inputs on the host. It is
+independent of thermal zones and does not identify a particular GPU or
+junction. Absent readings are omitted. These local readings do not affect
+the signed certification path.
+
 Numbered warmup stdout files preserve invalid output for diagnosis.
 
 ### Interrupted synthetic TEST enrollment

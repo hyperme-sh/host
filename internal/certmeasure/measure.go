@@ -32,6 +32,7 @@ type Sample struct {
 	Raw             json.RawMessage `json:"raw"`
 }
 type BatchReading struct {
+	AMDGPUMaxC  *float64 `json:"amdgpu_hwmon_max_c,omitempty"`
 	Phase       string   `json:"phase"`
 	Repetitions int      `json:"repetitions"`
 	ElapsedMS   int64    `json:"elapsed_ms"`
@@ -69,6 +70,7 @@ type options struct {
 	timeout                                                                 time.Duration
 }
 type dependencies struct {
+	hwmonRoot string
 	inventory func(context.Context) (string, *float64)
 	detect    func(context.Context) hardware.Profile
 	execute   func(context.Context, string, []string) ([]byte, time.Duration, error)
@@ -77,7 +79,7 @@ type dependencies struct {
 // Run retains a report even when inputs are missing or a sample fails. No
 // network credential or trusted reference is needed to collect local evidence.
 func Run(ctx context.Context, args []string, out, diagnostic io.Writer) int {
-	return run(ctx, args, out, diagnostic, dependencies{inventory: func(ctx context.Context) (string, *float64) {
+	return run(ctx, args, out, diagnostic, dependencies{hwmonRoot: "/sys/class/hwmon", inventory: func(ctx context.Context) (string, *float64) {
 		snapshot, err := telem.Default().Collect(ctx)
 		if err != nil {
 			return "", nil
@@ -325,7 +327,11 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 			if warming {
 				phase = "warmup"
 			}
-			report.Batches = append(report.Batches, BatchReading{phase, reps, elapsed.Milliseconds(), thermal})
+			batch := BatchReading{Phase: phase, Repetitions: reps, ElapsedMS: elapsed.Milliseconds(), ThermalC: thermal}
+			if runtime.GOOS == "linux" && d.hwmonRoot != "" {
+				batch.AMDGPUMaxC = amdgpuMax(d.hwmonRoot)
+			}
+			report.Batches = append(report.Batches, batch)
 			if warming {
 				reps = nextBatch(elapsed, durations, o.timeout)
 				continue
