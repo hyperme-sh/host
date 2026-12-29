@@ -12,6 +12,7 @@ import (
 	"github.com/FyberLabs/hypermesh-host/internal/api"
 	"github.com/FyberLabs/hypermesh-host/internal/certmeasure"
 	"github.com/FyberLabs/hypermesh-host/internal/pathb"
+	"github.com/FyberLabs/hypermesh-host/internal/runtime"
 )
 
 func init() { nativeFleetMeasure = measureMetalFleet }
@@ -19,7 +20,7 @@ func init() { nativeFleetMeasure = measureMetalFleet }
 func measureMetalFleet(ctx context.Context, job api.Job, model, state string) pathb.Result {
 	fail := pathb.Result{Reason: "fleet_measurement_failed"}
 	binary := os.Getenv("HYPERMESH_NATIVE_RUNTIME_FILE")
-	if !filepath.IsAbs(binary) {
+	if binary != "" && !filepath.IsAbs(binary) {
 		return pathb.Result{Reason: "runtime_identity_unavailable"}
 	}
 	dir, err := os.MkdirTemp(state, "fleet-metal-")
@@ -28,6 +29,12 @@ func measureMetalFleet(ctx context.Context, job api.Job, model, state string) pa
 	}
 	defer os.RemoveAll(dir)
 	p := job.Benchmark.Approval
+	if binary == "" {
+		binary, err = runtime.StageTestMetalBench(ctx, dir, p.RuntimeHash)
+		if err != nil {
+			return pathb.Result{Reason: "runtime_identity_unavailable"}
+		}
+	}
 	args := []string{"--backend", "metal", "--runtime-file", binary, "--runtime-sha256", p.RuntimeHash,
 		"--model-file", model, "--model-sha256", strings.TrimPrefix(job.FileHash, "sha256:"), "--state-dir", state,
 		"--context-tokens", strconv.Itoa(job.CertificationContextTokens), "--generated-tokens", "512", "--artifact-dir", dir}

@@ -157,8 +157,10 @@ These results leave selling state unchanged.
 ## Metal compact certification
 
 On Apple Silicon the agent handles reviewed pack-v1 chat assignments with
-`host-fleet-metal-decode-v1`. Set the existing HYPERMESH_NATIVE_RUNTIME_FILE
-to the installed absolute llama-bench path with its companion channel signature.
+`host-fleet-metal-decode-v1`. On TEST, the agent stages llama-bench and the
+companion signature from the signed runtime channel in a private job directory
+and removes them after collection. An existing HYPERMESH_NATIVE_RUNTIME_FILE
+selects an installed absolute path instead.
 The native collector checks the executable, model, device, context and lease
 state. After one warmup the agent accumulates measured decode time, relays the
 collector commit and uses null for the absent container image. No CPU fallback
