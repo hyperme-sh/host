@@ -204,3 +204,6 @@ The native collector checks the executable, model, device, context and lease
 state. After one warmup the agent accumulates measured decode time, relays the
 collector commit and uses null for the absent container image. No CPU fallback
 or interactive certification is involved.
+
+The release manifest advertises the Darwin collector in `metal_fleet_runner`
+so TEST proposals can distinguish older agents.
