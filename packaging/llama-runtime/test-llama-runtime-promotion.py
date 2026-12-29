@@ -160,6 +160,13 @@ class LlamaCommitVerify(unittest.TestCase):
         with self.assertRaises(SystemExit):
             upstream_verify.validate_llama_ref("v0.5.0;rm -rf /")
 
+    def test_jetson_build_uses_documented_jetpack_base(self):
+        workload = Path(__file__).resolve().parents[2] / "deploy/agx/workload"
+        base = upstream_verify.parse_dockerfile_base_image(
+            (workload / "Dockerfile").read_text()
+        )
+        self.assertIn(base, (workload / "README.md").read_text().splitlines())
+
     def test_dockerfile_base_must_stay_tag_based(self):
         text = "FROM nvcr.io/nvidia/cuda:13.2.1-devel-ubuntu24.04\n"
         self.assertEqual(
