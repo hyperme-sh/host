@@ -25,12 +25,25 @@ func TestUnsupportedUpdatePlatform(t *testing.T) {
 }
 
 func TestInstalledProfileRestart(t *testing.T) {
+	const managedBinary = "/usr/local/lib/host-health/hypermesh-agent-test"
+	const managedState = "/var/lib/hypermesh-test/4538ae52-52df-44ac-99c6-38b51e7420c1"
 	const haloBinary = "/etc/hypermesh-halo-test/hypermesh-agent"
 	const haloState = "/var/lib/hypermesh-halo-test"
 	for _, tc := range []struct {
 		platform, binary, state, channel, executable string
 		args                                         []string
 	}{
+		{"linux", managedBinary, managedState, "test", "/usr/bin/systemctl", []string{"--no-block", "restart", "hypermesh-agent-test.service"}},
+		{"darwin", managedBinary, "/private" + managedState, "test", "/bin/launchctl", []string{"kickstart", "-k", "system/com.fyberlabs.hypermesh-agent-test"}},
+		{"darwin", managedBinary, managedState, "test", "/bin/launchctl", []string{"kickstart", "-k", "system/com.fyberlabs.hypermesh-agent-test"}},
+		{"linux", managedBinary, managedState, "prod", "", nil},
+		{"darwin", managedBinary, managedState, "prod", "", nil},
+		{"linux", StandardAgentBinary, managedState, "test", "", nil},
+		{"linux", managedBinary, StandardAgentState, "test", "", nil},
+		{"linux", managedBinary, "/private" + managedState, "test", "", nil},
+		{"linux", managedBinary, managedState + "/nested", "test", "", nil},
+		{"linux", managedBinary, "/var/lib/hypermesh-test/current", "test", "", nil},
+		{"linux", managedBinary, "/var/lib/hypermesh-test/00000000-0000-0000-0000-000000000000", "test", "", nil},
 		{"linux", haloBinary, haloState, "test", "/usr/bin/systemctl", []string{"--no-block", "restart", "hypermesh-halo-test-agent.service"}},
 		{"linux", "/etc/hypermesh-forum-test/hypermesh-agent", "/var/lib/hypermesh-forum-test", "test", "/usr/bin/systemctl", []string{"--no-block", "restart", "hypermesh-forum-test-agent.service"}},
 		{"linux", StandardAgentBinary, StandardAgentState, "prod", "/usr/bin/systemctl", []string{"--no-block", "restart", "hypermesh-agent"}},

@@ -294,6 +294,25 @@ func TestPinnedLlamaReleaseIdentity(t *testing.T) {
 	}
 }
 
+func TestSignedJetsonPlatformIdentity(t *testing.T) {
+	config := "sha256:" + strings.Repeat("a", 64)
+	platform := "sha256:" + strings.Repeat("b", 64)
+	other := "sha256:" + strings.Repeat("c", 64)
+	raw := []byte(`{"schema":1,"version":"v1.2.3","channel":"ghcr.io/hyperme-sh/llama-runtime:latest","source_sha":"source","image_id":"` + config + `","platform_digest":"` + platform + `"}`)
+	for _, tc := range []struct {
+		tag, image string
+		want       bool
+	}{
+		{"latest", config, true}, {"latest", platform, true},
+		{"latest", other, false}, {other, platform, false},
+		{"v1.2.3-vulkan.1", platform, false},
+	} {
+		if err := matchLlamaManifest(raw, "test", tc.tag, tc.image, "source"); (err == nil) != tc.want {
+			t.Errorf("tag %s image %s: %v", tc.tag, tc.image, err)
+		}
+	}
+}
+
 func TestPortableImagesRequireBothSignedDigests(t *testing.T) {
 	digest := "sha256:" + strings.Repeat("a", 64)
 	raw := []byte(`{"schema":1,"version":"v1.2.3","channel":"ghcr.io/hyperme-sh/llama-runtime:latest","source_sha":"source","image_id":"jetson","variants":{"hip-rocm":{"digest":"` + digest + `","image_id":"hip"}}}`)

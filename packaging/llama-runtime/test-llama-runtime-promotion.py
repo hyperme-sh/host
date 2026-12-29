@@ -76,6 +76,9 @@ class RegistryTagHelpers(unittest.TestCase):
         self.assertIn('"inspect", "--raw"', registry)
         self.assertIn('obj.get("config", {}).get("digest")', registry)
         self.assertIn("inspect --raw", sign)
+        self.assertIn('platform_digest=$digest', sign)
+        self.assertIn('--arg platform "$platform_digest"', sign)
+        self.assertIn('platform_digest:$platform', sign)
         self.assertIn("jq -er '.config.digest'", sign)
         self.assertNotIn("Manifest.Config.Digest", registry)
 
@@ -95,6 +98,12 @@ class ProofReuseValidation(unittest.TestCase):
         self.assertTrue(
             validate_proof_reuse.manifest_compatible(legacy, "prod", version, source, image)
         )
+
+        platform = "sha256:" + "d" * 64
+        signed = dict(legacy, platform_digest=platform)
+        compatible = validate_proof_reuse.manifest_compatible
+        self.assertTrue(compatible(signed, "prod", version, source, image, platform))
+        self.assertFalse(compatible(signed, "prod", version, source, image, image))
 
     def test_reused_prod_proof_must_match_identity(self):
         manifest = {

@@ -847,7 +847,11 @@ func (a *Agent) pullAndRun(ctx context.Context) error {
 		}
 		a.maintenanceMu.Unlock()
 	}
-	job, err := a.client.PullJob(ctx, a.state.DeviceID)
+	job, err := a.pollJob(ctx)
+	if errors.Is(err, api.ErrNoAssignedRecertification) {
+		a.log.Debug("no dispatchable recertification job")
+		return nil
+	}
 	if err != nil {
 		return err
 	}

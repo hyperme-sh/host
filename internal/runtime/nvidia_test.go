@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 const testRef = "example.invalid/hypermesh/workload@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
@@ -516,4 +517,37 @@ func contains(args []string, want string) bool {
 		}
 	}
 	return false
+}
+
+func TestJetsonFleetPullDeadline(t *testing.T) {
+	for _, tc := range []struct {
+		name         string
+		fleet        bool
+		parent, want time.Duration
+	}{
+		{"cold fleet pull", true, time.Hour, 15 * time.Minute},
+		{"lease pull", false, time.Hour, 2 * time.Minute},
+		{"shorter job", true, time.Minute, time.Minute},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(context.Background(), tc.parent)
+			defer cancel()
+			n := NewNVIDIA()
+			pulled := false
+			n.Run = func(call context.Context, _ string, args ...string) ([]byte, error) {
+				if args[0] == "pull" {
+					pulled = true
+					end, ok := call.Deadline()
+					if left := time.Until(end); !ok || left > tc.want || left < tc.want-time.Second {
+						t.Errorf("pull deadline remaining %v, want %v", left, tc.want)
+					}
+				}
+				return nil, errors.New("stop after pull")
+			}
+			_, err := n.Start(ctx, Spec{LeaseID: "lease-a", CatalogID: "llama-3.1-8b-q4", ImageRef: testRef, Runtime: "nvidia", FleetBenchmark: tc.fleet})
+			if !pulled || err == nil {
+				t.Fatal("expected failed pull")
+			}
+		})
+	}
 }

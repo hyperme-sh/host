@@ -16,12 +16,15 @@ def allowed_channels(logical: str, version_tag: str) -> set[str]:
     raise SystemExit("llama-runtime: invalid signing channel")
 
 
-def manifest_compatible(manifest: dict, logical: str, version_tag: str, source: str, image_id: str) -> bool:
+def manifest_compatible(manifest: dict, logical: str, version_tag: str, source: str, image_id: str,
+                        platform_digest: str | None = None) -> bool:
     if manifest.get("schema") != 1:
         return False
     if manifest.get("version") != version_tag:
         return False
     if manifest.get("source_sha") != source:
+        return False
+    if "platform_digest" in manifest and manifest["platform_digest"] != platform_digest:
         return False
     if manifest.get("image_id") != image_id:
         return False
@@ -33,7 +36,7 @@ def main() -> None:
     manifest = json.load(sys.stdin)
     if manifest.get("variants", {}) != (json.loads(sys.argv[5]) if len(sys.argv) > 5 else {}):
         raise SystemExit("llama-runtime: retained backend configurations differ")
-    if manifest_compatible(manifest, logical, version_tag, source, image_id):
+    if manifest_compatible(manifest, logical, version_tag, source, image_id, sys.argv[6] if len(sys.argv) > 6 else None):
         return
     raise SystemExit("llama-runtime: retained proof is incompatible with current publication")
 
