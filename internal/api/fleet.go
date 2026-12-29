@@ -69,6 +69,9 @@ func (c *Client) VerifyFleet(ctx context.Context, j Job, report ScorecardReport)
 		"device_id": j.DeviceID, "job_id": j.JobID, "environment_hash": j.EnvironmentHash,
 		"catalog_id": j.CatalogID, "suite_id": j.SuiteID, "runtime": j.Runtime, "image_ref": j.ImageRef,
 		"sample_ms": report.SampleMs, "sustained": report.Sustained, "measurement": report.Measurement, "algorithm": algorithm}
+	if j.Runtime == "metal" && j.ImageRef == "" {
+		body["image_ref"] = nil
+	}
 	var reply struct {
 		JobID     string `json:"job_id"`
 		Revision  string `json:"revision_id"`

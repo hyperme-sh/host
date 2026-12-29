@@ -71,7 +71,8 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 	if strings.TrimSpace(job.JobID) == "" || (job.SuiteID != pathb.SuitePackV1 && job.SuiteID != pathb.SuiteThinV1) {
 		return fail("certification requires job identity and a supported suite")
 	}
-	if strings.TrimSpace(job.CatalogID) == "" || !validCertificationImage(job.ImageRef) {
+	metal := metalAssignment(job) && nativeFleetMeasure != nil
+	if strings.TrimSpace(job.CatalogID) == "" || (!metal && !validCertificationImage(job.ImageRef)) {
 		return fail("certification requires catalog_id and runtime image_ref")
 	}
 	pin, err := normalizeModelID(job.FileHash)
@@ -79,13 +80,12 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 		return fail("certification requires pinned file_hash")
 	}
 	local, supported := fleetExecution(job)
-	if !supported {
+	if !supported && !metal {
 		return fail("unsupported_fleet_runner")
 	}
 	backend, _ := runtime.ResolveBackend(local.Backend)
 	// Container backends all bind the verified GGUF and catalog alias.
-	// Native Metal still needs its own pinned service lifecycle.
-	if (backend != runtime.NVIDIAContainer && backend != runtime.HIPROCm && backend != runtime.CPUContainer && backend != runtime.VulkanContainer) || (backend == runtime.NVIDIAContainer && job.Runtime != "nvidia") {
+	if !metal && ((backend != runtime.NVIDIAContainer && backend != runtime.HIPROCm && backend != runtime.CPUContainer && backend != runtime.VulkanContainer) || (backend == runtime.NVIDIAContainer && job.Runtime != "nvidia")) {
 		return fail("pinned certification requires a supported container runtime")
 	}
 	if a.localLease() != nil {
@@ -132,6 +132,18 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 	hash, err := certFileHash(ctx, gguf)
 	if err != nil || hash != pin {
 		return fail("certification model hash mismatch")
+	}
+	if metal {
+		result = nativeFleetMeasure(ctx, job, gguf, a.cfg.StateDir)
+		if !result.Passed {
+			return result
+		}
+		after, err := certFileHash(ctx, gguf)
+		if err != nil || after != pin || ctx.Err() != nil {
+			return fail("certification model changed during execution")
+		}
+		result.MeasuredGGUFHash, result.WorkloadVerified = after, true
+		return result
 	}
 	jinja, contextTokens, timeout, err := a.modelSettings(job)
 	if err != nil {

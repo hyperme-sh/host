@@ -194,3 +194,13 @@ device UUID, host alias, dedicated WireGuard interface and separate state
 directory explicitly. Recovery rejects fresh enrollment credentials, forced
 reenrollment and supervisor mode. Exit 75 remains reserved for uncertain
 confirmation.
+
+## Metal compact certification
+
+On Apple Silicon the agent handles reviewed pack-v1 chat assignments with
+`host-fleet-metal-decode-v1`. Set the existing HYPERMESH_NATIVE_RUNTIME_FILE
+to the installed absolute llama-bench path with its companion channel signature.
+The native collector checks the executable, model, device, context and lease
+state. After one warmup the agent accumulates measured decode time, relays the
+collector commit and uses null for the absent container image. No CPU fallback
+or interactive certification is involved.

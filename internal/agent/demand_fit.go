@@ -11,6 +11,10 @@ import (
 
 func demandModelBudget(profile hardware.Profile, backend string) int64 {
 	switch runtime.NormalizeBackend(backend) {
+	case "metal":
+		if profile.Backend == "metal" {
+			return profile.ModelBudgetBytes
+		}
 	case runtime.BackendCUDAJetson:
 		if profile.Backend == "cuda" {
 			return profile.ModelBudgetBytes
