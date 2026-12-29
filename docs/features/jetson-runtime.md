@@ -35,3 +35,8 @@ all capabilities. AMD devices use the numeric render groups from the host.
 Jetson fleet benchmarks allow up to 15 minutes for Docker to fetch and unpack
 the CUDA image within the job deadline. Lease pulls and other Docker commands
 retain their two-minute limit.
+
+The JetPack 7.2 fleet uses CUDA 13.2. The Jetson build uses the matching
+CUDA 13.2.1 development image. NVIDIA rejected the CUDA 13.5 image on both
+Orin hosts before llama-server could start. Runtime compatibility checks
+remain enabled.
