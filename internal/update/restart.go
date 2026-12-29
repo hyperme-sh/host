@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+
+	"github.com/google/uuid"
 )
 
 const (
@@ -29,16 +31,32 @@ func InstalledAgentRestart(binary, state, channel string) (func(context.Context)
 	return command.run, nil
 }
 
+// host-health publishes one UUID state directory per managed TEST enrollment.
+func managedTestProfile(platform, binary, state, channel string) bool {
+	if channel != ChannelTest || binary != "/usr/local/lib/host-health/hypermesh-agent-test" {
+		return false
+	}
+	dir, slot := filepath.Dir(state), filepath.Base(state)
+	if dir != "/var/lib/hypermesh-test" && !(platform == "darwin" && dir == "/private/var/lib/hypermesh-test") {
+		return false
+	}
+	id, err := uuid.Parse(slot)
+	return err == nil && id != uuid.Nil && id.String() == slot
+}
+
 func installedAgentRestart(platform, binary, state, channel string) (serviceRestart, error) {
 	channel, err := ParseChannel(channel)
 	if err != nil {
 		return serviceRestart{}, err
 	}
 	binary, state = filepath.Clean(binary), filepath.Clean(state)
+	managed := managedTestProfile(platform, binary, state, channel)
 	switch platform {
 	case "linux":
 		var unit string
 		switch {
+		case managed:
+			unit = "hypermesh-agent-test.service"
 		case binary == StandardAgentBinary && state == StandardAgentState:
 			unit = AgentUnit
 		case channel == ChannelTest && binary == "/etc/hypermesh-halo-test/hypermesh-agent" && state == "/var/lib/hypermesh-halo-test":
@@ -50,6 +68,9 @@ func installedAgentRestart(platform, binary, state, channel string) (serviceRest
 			return serviceRestart{"/usr/bin/systemctl", []string{"--no-block", "restart", unit}}, nil
 		}
 	case "darwin":
+		if managed {
+			return serviceRestart{"/bin/launchctl", []string{"kickstart", "-k", "system/com.fyberlabs.hypermesh-agent-test"}}, nil
+		}
 		// macOS provides /var as a system alias for /private/var.
 		if binary == StandardAgentBinary && (state == StandardAgentState || state == "/private"+StandardAgentState) {
 			return serviceRestart{"/bin/launchctl", []string{"kickstart", "-k", MacAgentService}}, nil
