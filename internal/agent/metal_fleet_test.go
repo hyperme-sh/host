@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -31,5 +33,26 @@ func TestMetalAssignment(t *testing.T) {
 	j.Benchmark.Approval.RuntimeHash = "bad"
 	if metalAssignment(j) {
 		t.Fatal("invalid pin")
+	}
+}
+
+func TestStageMetalModelIsIndependentOfCache(t *testing.T) {
+	cache := filepath.Join(t.TempDir(), "model.gguf")
+	if err := os.WriteFile(cache, []byte("original"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	path, err := stageMetalModel(dir, cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(cache, []byte("changed"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := os.ReadFile(path); err != nil || string(data) != "original" || filepath.Dir(path) != dir {
+		t.Fatal("private snapshot changed", err)
+	}
+	if _, err := stageMetalModel(dir, cache); err == nil {
+		t.Fatal("overwrote staged model")
 	}
 }

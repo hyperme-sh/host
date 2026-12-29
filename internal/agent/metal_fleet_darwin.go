@@ -30,6 +30,10 @@ func measureMetalFleet(ctx context.Context, job api.Job, model, state string) pa
 	if err != nil {
 		return pathb.Result{Reason: "runtime_identity_unavailable"}
 	}
+	model, err = stageMetalModel(dir, model)
+	if err != nil {
+		return fail
+	}
 	args := []string{"--backend", "metal", "--runtime-file", binary, "--runtime-sha256", observed,
 		"--model-file", model, "--model-sha256", strings.TrimPrefix(job.FileHash, "sha256:"), "--state-dir", state,
 		"--context-tokens", strconv.Itoa(job.CertificationContextTokens), "--generated-tokens", "512", "--artifact-dir", dir}
