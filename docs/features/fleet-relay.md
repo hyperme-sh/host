@@ -140,7 +140,7 @@ backend and architecture before starting it. Plain version tags still select
 the base image. Existing digest-only variants remain usable by digest.
 
 The TEST signer publishes the inspected amd64 Vulkan manifest under
-`vX.Y.Z-vulkan.sha-<source>` before signing its channel. Each source has a
+`vX.Y.Z-vulkan.<workflow-run-number>` before signing its channel. Each publication run has a
 distinct tag even when the base version stays the same. The release proof
 binds the tag to the measured image configuration.
 

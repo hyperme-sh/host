@@ -36,7 +36,7 @@ inspect_backend() {
   local tag=""
   if [[ "$backend" == llama-cpp-vulkan && "$channel" == test ]]; then
     # Multiple main builds can share VERSION. Give each its own variant tag.
-    tag="$repo:$version-vulkan.sha-$source_sha"
+    tag="$repo:$version-vulkan.${GITHUB_RUN_NUMBER:?}"
     docker buildx imagetools create --prefer-index=false --tag "$tag" "$repo@$digest" >&2
   fi
   docker buildx imagetools inspect --raw "$repo@$digest" |

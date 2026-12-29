@@ -43,7 +43,7 @@ class PortableImages(unittest.TestCase):
         gh() { printf '{"source_sha":"%s"}' "$source_sha"; }
         docker() {
           if [[ "$3" == create ]]; then
-            [[ "$4" == --prefer-index=false && "$6" == "$repo:v0.1.8-vulkan.sha-$source_sha" && "$7" == "$repo@$VULKAN_DIGEST" ]]
+            [[ "$4" == --prefer-index=false && "$6" == "$repo:v0.1.8-vulkan.42" && "$7" == "$repo@$VULKAN_DIGEST" ]]
             return
           fi
           if [[ "$4" == --raw ]]; then
@@ -54,13 +54,13 @@ class PortableImages(unittest.TestCase):
         }
         source "$1" "$3" "$2" v0.1.8
         """
-        env = dict(os.environ, CPU_DIGEST=digest, ROCM_DIGEST=digest, VULKAN_DIGEST=digest)
+        env = dict(os.environ, GITHUB_RUN_NUMBER="42", CPU_DIGEST=digest, ROCM_DIGEST=digest, VULKAN_DIGEST=digest)
         cmd = ["bash", "-c", stub, "_", script, source]
         self.assertEqual(json.loads(subprocess.check_output(cmd + ["prod"], env=env)), {})
         images = json.loads(subprocess.check_output(cmd + ["test"], env=env))
         self.assertEqual(set(images), {"llama-cpp-cpu", "llama-cpp-vulkan", "hip-rocm"})
         self.assertEqual(images["llama-cpp-vulkan"]["channel"],
-                         "ghcr.io/hyperme-sh/llama-runtime:v0.1.8-vulkan.sha-" + source)
+                         "ghcr.io/hyperme-sh/llama-runtime:v0.1.8-vulkan.42")
         self.assertNotIn("channel", images["llama-cpp-cpu"])
         bad = subprocess.run(cmd + ["test"], env=dict(env, WRONG_ARCH="wrong"), capture_output=True)
         self.assertNotEqual(bad.returncode, 0)
