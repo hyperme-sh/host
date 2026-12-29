@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"io"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -19,21 +18,17 @@ func init() { nativeFleetMeasure = measureMetalFleet }
 
 func measureMetalFleet(ctx context.Context, job api.Job, model, state string) pathb.Result {
 	fail := pathb.Result{Reason: "fleet_measurement_failed"}
-	binary := os.Getenv("HYPERMESH_NATIVE_RUNTIME_FILE")
-	if binary != "" && !filepath.IsAbs(binary) {
-		return pathb.Result{Reason: "runtime_identity_unavailable"}
-	}
-	dir, err := os.MkdirTemp(state, "fleet-metal-")
+	// Always use a private job directory below the system root home.
+	// Neither agent state nor environment selects the executable path.
+	dir, err := os.MkdirTemp("/private/var/root", "fleet-metal-")
 	if err != nil {
 		return fail
 	}
 	defer os.RemoveAll(dir)
 	p := job.Benchmark.Approval
-	if binary == "" {
-		binary, err = runtime.StageTestMetalBench(ctx, dir, p.RuntimeHash)
-		if err != nil {
-			return pathb.Result{Reason: "runtime_identity_unavailable"}
-		}
+	binary, err := runtime.StageTestMetalBench(ctx, dir, p.RuntimeHash)
+	if err != nil {
+		return pathb.Result{Reason: "runtime_identity_unavailable"}
 	}
 	args := []string{"--backend", "metal", "--runtime-file", binary, "--runtime-sha256", p.RuntimeHash,
 		"--model-file", model, "--model-sha256", strings.TrimPrefix(job.FileHash, "sha256:"), "--state-dir", state,
