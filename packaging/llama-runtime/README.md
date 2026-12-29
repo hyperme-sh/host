@@ -23,7 +23,9 @@ belong to the original Jetson CUDA channel only. Model weights stay outside the 
 
 The main publisher builds ARM64 CPU and AMD64 Vulkan and ROCm images in
 parallel. Each contains llama-server and llama-bench. The GHCR repository
-stays the same. Select the digest under `variants[backend].digest` in
+stays the same. For TEST Vulkan, use the exact signed
+`variants["llama-cpp-vulkan"].channel` when available. Its tag has the form
+`vX.Y.Z-vulkan.<workflow-run-number>`. For digest selection, use the digest under `variants[backend].digest` in
 `llama-runtime-image.json` using `ghcr.io/hyperme-sh/llama-runtime@sha256:…`.
 The installed agent checks the signed image ID and platform before start.
 Production rechecks each digest against its main build before signing.
