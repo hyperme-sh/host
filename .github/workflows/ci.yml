@@ -199,7 +199,7 @@ jobs:
       - name: Test native hardware and Metal runtime contracts
         run: |
           go test -race ./internal/hardware ./internal/runtime
-          go test -race ./internal/certmeasure
+          go test -race -v ./internal/certmeasure
           go test -race ./internal/installer -run '^Test(Mac|Native)'
           go test -race ./internal/machineidentity ./internal/hostregistration
           go test -race ./internal/visorbridge
