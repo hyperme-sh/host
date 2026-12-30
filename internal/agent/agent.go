@@ -1022,6 +1022,9 @@ func (a *Agent) runJob(ctx context.Context, job api.Job) jobOutcome {
 	_ = a.effectiveSell()
 	switch job.Kind {
 	case api.KindPathB, api.KindInstanceCheck, api.KindCompactCert:
+		if metalAssignment(job) && nativeFleetMeasure != nil {
+			return jobOutcome{Result: a.runCertWorkload(ctx, job, nil)}
+		}
 		local, supported := fleetExecution(job)
 		if !supported {
 			return jobOutcome{Result: pathb.Result{Reason: "unsupported_fleet_runner"}}

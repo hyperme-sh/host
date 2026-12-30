@@ -59,7 +59,7 @@ jq -n --argjson variants "$variants" --arg channel "ghcr.io/hyperme-sh/llama-run
   --arg source "$SOURCE_SHA" --arg image "$image_id" --arg platform "$platform_digest" \
   '{schema:1,channel:$channel,version:$version,source_sha:$source,image_id:$image,platform_digest:$platform,variants:$variants}' > "$proof_dir/$asset"
 
-bash "$root/packaging/llama-runtime/sign-metal.sh" "$channel" "$SOURCE_SHA" "$signing_fpr"
+METAL_BENCH_RECORD="$proof_dir/bench" bash "$root/packaging/llama-runtime/sign-metal.sh" "$channel" "$SOURCE_SHA" "$signing_fpr"
 assets=$(gh release view "$record" --json assets --jq '.assets[].name')
 for name in "$asset" "$asset.sig"; do
   if grep -Fxq "$name" <<<"$assets"; then
@@ -96,9 +96,14 @@ else
     --local-user "$signing_fpr" --output "$proof_dir/$asset.sig" --detach-sign "$proof_dir/signed-input"
   gh release upload "$record" "$proof_dir/$asset.sig"
 fi
-jq -n --argjson variants "$variants" --arg channel "$channel" --arg source "$SOURCE_SHA" --argjson id "$asset_id" \
+bench=""
+if [[ "$channel" == test ]]; then
+  bench=$(<"$proof_dir/bench")
+  [[ "$bench" =~ ^[0-9a-f]{64}$ ]]
+fi
+jq -n --arg bench "$bench" --arg channel "$channel" --arg source "$SOURCE_SHA" --argjson id "$asset_id" \
   --argjson run "${GITHUB_RUN_NUMBER:?}" \
-  '{channel:$channel,source_sha:$source,asset_id:$id,run_number:$run}' > "$proof_dir/pointer-payload"
+  '{channel:$channel,source_sha:$source,asset_id:$id,run_number:$run} + (if $channel == "test" then {metal_bench_sha256:$bench} else {} end)' > "$proof_dir/pointer-payload"
 printf 'hypermesh-llama-channel-pointer-v1\n' > "$proof_dir/signed-pointer"
 cat "$proof_dir/pointer-payload" >> "$proof_dir/signed-pointer"
 gpg --batch --pinentry-mode loopback --passphrase-file "$GNUPGHOME/pass" \

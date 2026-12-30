@@ -108,7 +108,7 @@ publish_main_immutable() {
 advance_main_latest() {
   local image=$1 digest=$2 revision=$3
   local latest
-  latest="$image:latest"
+  latest="$image:${4:-latest}"
 
   current_main=$(git ls-remote --exit-code origin refs/heads/main 2>/dev/null | awk '{print $1}')
   if [[ -z "$current_main" || "$current_main" != "$revision" ]]; then

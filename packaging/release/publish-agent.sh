@@ -311,6 +311,8 @@ doc = {
     "release_id": release_id,
     "software_control_protocol": 1,
 }
+if channel == "test":
+    doc["metal_fleet_runner"] = "host-fleet-metal-decode-v1"
 with open(out, "w", encoding="utf-8") as fh:
     json.dump(doc, fh, separators=(",", ":"))
     fh.write("\n")

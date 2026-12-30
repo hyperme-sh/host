@@ -246,3 +246,14 @@ func TestFleetRuntimeChannel(t *testing.T) {
 		t.Fatal("ignored pinned runtime")
 	}
 }
+
+func TestFleetVulkanChannel(t *testing.T) {
+	job := api.Job{Runtime: "vulkan", Backend: runtime.BackendLlamaCppVulkan, ImageRef: runtime.VulkanTestImage, Benchmark: &api.FleetBenchmark{Approval: &api.FleetApproval{}}}
+	if !matchesFleetRuntime(job, strings.Repeat("a", 64)) {
+		t.Fatal("channel rejected")
+	}
+	job.ImageRef = "ghcr.io/hyperme-sh/llama-runtime:latest"
+	if matchesFleetRuntime(job, strings.Repeat("a", 64)) {
+		t.Fatal("accepted wrong channel")
+	}
+}

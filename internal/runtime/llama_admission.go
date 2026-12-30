@@ -19,6 +19,7 @@ import (
 )
 
 const llamaRepository = "ghcr.io/hyperme-sh/llama-runtime"
+const VulkanTestImage = llamaRepository + ":latest-vulkan"
 const llamaTestImage = llamaRepository + ":latest"
 const llamaReleaseAPI = "https://api.github.com/repos/hyperme-sh/host/releases"
 const llamaPointerAPI = "https://api.github.com/repos/hyperme-sh/host/contents/runtime-channels"
@@ -38,9 +39,10 @@ var llamaVariantTag = regexp.MustCompile(`^v[0-9]+\.[0-9]+\.[0-9]+-[a-zA-Z0-9.-]
 type WorkloadImageVerifier func(ctx context.Context, ref, imageID, source string) error
 
 type llamaProof struct {
-	source string
-	name   string
-	id     int64
+	metalBench string
+	source     string
+	name       string
+	id         int64
 }
 
 type llamaRelease struct {
@@ -114,7 +116,7 @@ func (r llamaRelease) proof(name string) llamaProof {
 	if proofID <= 0 || !signed {
 		return llamaProof{}
 	}
-	return llamaProof{source, name, proofID}
+	return llamaProof{source: source, name: name, id: proofID}
 }
 
 func currentLlamaProof(ctx context.Context, client *http.Client, base, actions, channel, name string,
@@ -134,10 +136,11 @@ func currentLlamaProof(ctx context.Context, client *http.Client, base, actions, 
 		return llamaProof{}, fmt.Errorf("llama runtime pointer signature rejected: %w", err)
 	}
 	var pointer struct {
-		Channel   string `json:"channel"`
-		Source    string `json:"source_sha"`
-		AssetID   int64  `json:"asset_id"`
-		RunNumber int64  `json:"run_number"`
+		MetalBench string `json:"metal_bench_sha256"`
+		Channel    string `json:"channel"`
+		Source     string `json:"source_sha"`
+		AssetID    int64  `json:"asset_id"`
+		RunNumber  int64  `json:"run_number"`
 	}
 	if json.Unmarshal(signed.Payload, &pointer) != nil || pointer.Channel != channel ||
 		!fullSourceRevision.MatchString(pointer.Source) || pointer.AssetID <= 0 || pointer.RunNumber <= 0 {
@@ -146,7 +149,7 @@ func currentLlamaProof(ctx context.Context, client *http.Client, base, actions, 
 	if err := checkLlamaCheckpoint(ctx, client, actions, channel, pointer.Source, pointer.RunNumber); err != nil {
 		return llamaProof{}, err
 	}
-	return llamaProof{pointer.Source, name, pointer.AssetID}, nil
+	return llamaProof{source: pointer.Source, name: name, id: pointer.AssetID, metalBench: pointer.MetalBench}, nil
 }
 
 // A moving tag can be advanced by a newer publication across agent restarts.
@@ -252,7 +255,7 @@ func llamaChannelTag(ref string) (string, bool) {
 
 func llamaMovingProof(tag string) (channel, asset string) {
 	switch tag {
-	case "latest", "test":
+	case "latest", "latest-vulkan", "test":
 		return "test", llamaManifestAsset
 	case "prod":
 		return "prod", llamaProdManifestAsset
@@ -330,15 +333,23 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 		ImageID        string `json:"image_id"`
 		PlatformDigest string `json:"platform_digest"`
 		Variants       map[string]struct {
-			Channel string `json:"channel"`
-			Digest  string `json:"digest"`
-			ImageID string `json:"image_id"`
+			Channel       string `json:"channel"`
+			MovingChannel string `json:"moving_channel"`
+			Architecture  string `json:"architecture"`
+			Digest        string `json:"digest"`
+			ImageID       string `json:"image_id"`
 		} `json:"variants"`
 	}
 	if json.Unmarshal(raw, &manifest) != nil {
 		return errors.New("invalid signed llama runtime manifest")
 	}
-	if llamaVariantTag.MatchString(tag) {
+	if tag == "latest-vulkan" {
+		v := manifest.Variants[BackendLlamaCppVulkan]
+		if channel != "test" || v.Architecture != "amd64" || v.MovingChannel != VulkanTestImage || v.ImageID == "" {
+			return errors.New("missing signed TEST Vulkan channel")
+		}
+		manifest.ImageID = v.ImageID
+	} else if llamaVariantTag.MatchString(tag) {
 		// Only a signed variant can name a backend-specific version tag.
 		// Never substitute the base image or infer a channel from a suffix.
 		matches := 0

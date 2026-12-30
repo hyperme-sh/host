@@ -43,7 +43,7 @@ inspect_backend() {
     jq -e --arg arch "$arch" --arg backend "$backend" --arg digest "$digest" --arg tag "$tag" '
       .config.digest | select(test("^sha256:[0-9a-f]{64}$")) |
       {($backend): {architecture:$arch,digest:$digest,image_id:.}} |
-      if $tag == "" then . else .[$backend].channel = $tag end'
+      if $tag == "" then . else .[$backend].channel = $tag | .[$backend].moving_channel = "ghcr.io/hyperme-sh/llama-runtime:latest-vulkan" end'
 }
 {
   inspect_backend llama-cpp-cpu arm64 "${CPU_DIGEST:?}"
