@@ -50,6 +50,7 @@ type Report struct {
 	CompletedAt        time.Time      `json:"completed_at,omitempty"`
 	OS                 string         `json:"os"`
 	Arch               string         `json:"arch"`
+	SystemID           string         `json:"system_id,omitempty"`
 	Hardware           string         `json:"hardware_fingerprint"`
 	Backend            string         `json:"backend"`
 	ModelSHA256        string         `json:"model_sha256"`
@@ -156,6 +157,9 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 		o.device = defaultDevice(o.backend)
 	}
 	report := Report{CollectorCommit: buildinfo.Current(), Device: o.device, RuntimeImage: o.image, EnvironmentHash: environment, Schema: "hypermesh-certification-measurements-v1", RunID: id, StartedAt: time.Now().UTC(), OS: runtime.GOOS, Arch: runtime.GOARCH, Hardware: profile.Fingerprint, Backend: o.backend, ModelSHA256: o.modelPin, RuntimeSHA256: o.runtimePin, ContextTokens: o.context, GeneratedTokens: o.generated, Samples: []Sample{}, MeasurementState: "running", CertificationState: "not_evaluated"}
+	if sustained {
+		report.SystemID = profile.SystemID
+	}
 	save := func() error {
 		b, err := json.MarshalIndent(report, "", "  ")
 		if err != nil {
