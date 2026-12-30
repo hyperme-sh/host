@@ -259,6 +259,7 @@ func checkNativeBatch(t *testing.T, load time.Duration) {
 	args = append(args, "--context-tokens", "16384")
 	original := deps.execute
 	calls := 0
+	var decoded time.Duration
 	deps.execute = func(ctx context.Context, path string, argv []string) ([]byte, time.Duration, error) {
 		calls++
 		raw, _, err := original(ctx, path, argv)
@@ -282,6 +283,12 @@ func checkNativeBatch(t *testing.T, load time.Duration) {
 		for i := range times {
 			times[i] = 800000000
 		}
+		// Keep the batch mean unchanged, but distinguish the measured tail
+		// from the priming repetitions in the final process.
+		if decoded >= 600*time.Second && reps >= 3 {
+			copy(times[reps-3:], []int64{400000000, 800000000, 1200000000})
+		}
+		decoded += time.Duration(reps) * 800 * time.Millisecond
 		rows[0]["samples_ns"] = times
 		rows[0]["avg_ns"] = 800000000
 		raw, err = json.Marshal(rows)
@@ -297,12 +304,19 @@ func checkNativeBatch(t *testing.T, load time.Duration) {
 			t.Fatal(err)
 		}
 	}
+	before := time.Now().UTC()
 	if run(context.Background(), append(args, "--sustained"), out, &bytes.Buffer{}, deps) != 0 {
 		t.Fatal(out.String())
 	}
+	after := time.Now().UTC()
 	r := readReport(t, out)
-	if calls > 12 || r.WarmupDecodeMS < 600000 || r.WarmupRuns < 750 || len(r.Samples) != 3 || r.Samples[0].TokensPerSecond != 40 || r.PhysicalAcceptance {
+	if calls > 12 || r.WarmupDecodeMS < 600000 || r.WarmupRuns < 750 || len(r.Samples) != 3 || r.PhysicalAcceptance {
 		t.Fatalf("calls=%d warmup=%d samples=%d", calls, r.WarmupDecodeMS, len(r.Samples))
+	}
+	for i, ms := range []int64{400, 800, 1200} {
+		if r.Samples[i].ElapsedMS != ms || r.Samples[i].TokensPerSecond != 32/(float64(ms)/1000) {
+			t.Fatalf("unexpected measured sample %d: %d ms, %g tokens/s", i, r.Samples[i].ElapsedMS, r.Samples[i].TokensPerSecond)
+		}
 	}
 	rawReport, readErr := os.ReadFile(strings.TrimSpace(out.String()))
 	if readErr != nil {
@@ -327,7 +341,7 @@ func checkNativeBatch(t *testing.T, load time.Duration) {
 		saved.Completed != r.CompletedAt.UTC().Format(time.RFC3339Nano) {
 		t.Fatalf("expected UTC report timestamps ending in Z, got %q and %q", saved.Started, saved.Completed)
 	}
-	if r.StartedAt.IsZero() || r.CompletedAt.Before(r.StartedAt) {
+	if r.StartedAt.Before(before) || r.CompletedAt.Before(r.StartedAt) || r.CompletedAt.After(after) {
 		t.Fatalf("invalid saved run interval %v to %v", saved.Started, saved.Completed)
 	}
 	if len(saved.Batches) != calls {
