@@ -71,7 +71,8 @@ func benchmarkSystem(profile hardware.Profile) string {
 	if profile.SystemID == "radxa-rock-5" {
 		model := strings.ToLower(strings.Join(strings.Fields(profile.Facts.Model), " "))
 		switch model {
-		case "radxa rock 5 itx+", "radxa rock 5 itx plus":
+		// ITX and ITX+ share a device-tree model. This selects benchmark candidates only.
+		case "radxa rock 5 itx", "radxa rock 5 itx+", "radxa rock 5 itx plus":
 			return "radxa-rock-5-itx-plus"
 		}
 	}

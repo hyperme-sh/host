@@ -447,7 +447,8 @@ func TestBenchmarkSystem(t *testing.T) {
 	for _, tc := range []struct{ model, want string }{
 		{"Radxa ROCK 5 ITX+", "radxa-rock-5-itx-plus"},
 		{"Radxa ROCK 5 ITX Plus", "radxa-rock-5-itx-plus"},
-		{"Radxa ROCK 5 ITX", "radxa-rock-5"},
+		{"Radxa ROCK 5 ITX", "radxa-rock-5-itx-plus"},
+		{"Radxa ROCK 5 ITX Pro", "radxa-rock-5"},
 		{"Radxa ROCK 5B+", "radxa-rock-5"},
 	} {
 		profile := hardware.Recommend(hardware.Facts{Model: tc.model, Arch: "arm64"})

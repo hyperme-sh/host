@@ -186,8 +186,10 @@ so TEST proposals can distinguish older agents.
 ## Native sustained measurements
 
 Sustained reports include the detected hardware family as `system_id` when
-known. A ROCK 5 explicitly identified as ITX+ reports the Bench identifier
-`radxa-rock-5-itx-plus`. Its Host release family remains `radxa-rock-5`.
+known. ROCK 5 ITX and ITX+ share the device-tree model `Radxa ROCK 5 ITX`.
+Host maps this name and the explicit ITX+ and ITX Plus spellings to the
+`radxa-rock-5-itx-plus` benchmark candidates. The model cannot establish the
+board revision. The Host release family remains `radxa-rock-5`.
 Bench can use this distinction for systems sharing a backend. This field
 does not establish a Plane class or physical qualification. Short reports
 remain unchanged.
