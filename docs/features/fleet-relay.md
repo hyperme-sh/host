@@ -275,3 +275,13 @@ Docker may report either identity. Explicit job pins still require equality.
 Host retries the same verification once after a timeout, HTTP 429 or HTTP 503.
 It waits 250 ms by default and honors Retry-After up to two seconds. Longer
 delays or waits beyond the assignment deadline end the attempt.
+
+## Sustained matrix inputs
+
+The native wrapper accepts `--sustained BACKEND CONTEXT` followed by the
+collector, prepared llama-bench executable, executable SHA-256, GGUF, model
+SHA-256, state directory and artifact directory. Use absolute paths. The
+backend is the Host collector name and the context is the matrix row size.
+The executable stays beside its libraries and Metal channel signature. Host
+checks both pins, verifies Metal trust and selects the default device for
+the requested backend. The seven-argument archive form remains a short run.
