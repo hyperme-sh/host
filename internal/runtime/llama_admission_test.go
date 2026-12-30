@@ -411,3 +411,14 @@ func TestMovingVulkanUsesSignedVariant(t *testing.T) {
 		}
 	}
 }
+
+func TestMovingVulkanContainerd(t *testing.T) {
+	id := func(c string) string { return "sha256:" + strings.Repeat(c, 64) }
+	raw := []byte(`{"schema":1,"channel":"ghcr.io/hyperme-sh/llama-runtime:latest","version":"v1.2.3","source_sha":"source","image_id":"` + id("a") + `","platform_digest":"` + id("b") + `","variants":{"llama-cpp-vulkan":{"architecture":"amd64","moving_channel":"ghcr.io/hyperme-sh/llama-runtime:latest-vulkan","image_id":"` + id("c") + `","digest":"` + id("d") + `"},"hip-rocm":{"digest":"` + id("e") + `"}}}`)
+	for _, c := range []string{"a", "b", "c", "d", "e", "f"} {
+		err := matchLlamaManifest(raw, "test", "latest-vulkan", id(c), "source")
+		if (err == nil) != (c == "c" || c == "d") {
+			t.Errorf("identity %s: %v", c, err)
+		}
+	}
+}

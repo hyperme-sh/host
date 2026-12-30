@@ -349,6 +349,11 @@ func matchLlamaManifest(raw []byte, channel, tag, imageID, source string) error 
 			return errors.New("missing signed TEST Vulkan channel")
 		}
 		manifest.ImageID = v.ImageID
+		// variants.sh reads config.digest directly from the signed single-platform manifest.
+		// The containerd store can report that manifest instead of the config.
+		if containerImageID.MatchString(v.ImageID) && containerImageID.MatchString(v.Digest) && imageID == v.Digest {
+			manifest.ImageID = v.Digest
+		}
 	} else if llamaVariantTag.MatchString(tag) {
 		// Only a signed variant can name a backend-specific version tag.
 		// Never substitute the base image or infer a channel from a suffix.

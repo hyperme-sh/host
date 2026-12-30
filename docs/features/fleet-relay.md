@@ -258,3 +258,7 @@ to the native collector for all samples. The collector verifies the TEST
 signature, binary role and arm64 Mach-O. The measured executable hash and
 collector commit remain in the signed evidence. The Mac requires installed
 TEST signing trust in its recovery configuration.
+
+For TEST latest-vulkan, the signed amd64 variant identifies both its image
+configuration and the single-platform manifest inspected by the publisher.
+Docker may report either identity. Explicit job pins still require equality.
