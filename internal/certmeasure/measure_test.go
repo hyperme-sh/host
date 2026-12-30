@@ -172,7 +172,10 @@ func TestBareRuntimeIsResolvedBeforeExecution(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer os.Chdir(cwd)
-	absolute := args[3]
+	absolute, err := filepath.EvalSymlinks(args[3])
+	if err != nil {
+		t.Fatal(err)
+	}
 	args[3] = "llama-bench"
 	original := deps.execute
 	deps.execute = func(c context.Context, p string, a []string) ([]byte, time.Duration, error) {
