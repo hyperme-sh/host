@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -283,12 +284,46 @@ func checkNativeBatch(t *testing.T, load time.Duration) {
 		raw, err = json.Marshal(rows)
 		return raw, load + time.Duration(reps)*800*time.Millisecond, err
 	}
+	deps.hwmonRoot = t.TempDir()
+	gpu := filepath.Join(deps.hwmonRoot, "hwmon7")
+	if err := os.Mkdir(gpu, 0700); err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range map[string]string{"name": "amdgpu\n", "temp1_input": "71250\n"} {
+		if err := os.WriteFile(filepath.Join(gpu, name), []byte(value), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if run(context.Background(), append(args, "--sustained"), out, &bytes.Buffer{}, deps) != 0 {
 		t.Fatal(out.String())
 	}
 	r := readReport(t, out)
 	if calls > 12 || r.WarmupDecodeMS < 600000 || r.WarmupRuns < 750 || len(r.Samples) != 3 || r.Samples[0].TokensPerSecond != 40 || r.PhysicalAcceptance {
 		t.Fatalf("calls=%d warmup=%d samples=%d", calls, r.WarmupDecodeMS, len(r.Samples))
+	}
+	rawReport, readErr := os.ReadFile(strings.TrimSpace(out.String()))
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	var saved struct {
+		Batches []struct {
+			GPU *float64 `json:"amdgpu_hwmon_max_c"`
+		} `json:"batches"`
+	}
+	if err := json.Unmarshal(rawReport, &saved); err != nil {
+		t.Fatal(err)
+	}
+	if len(saved.Batches) != calls {
+		t.Fatalf("saved %d batches for %d calls", len(saved.Batches), calls)
+	}
+	for i, batch := range saved.Batches {
+		if runtime.GOOS == "linux" {
+			if batch.GPU == nil || *batch.GPU != 71.25 {
+				t.Fatalf("batch %d missing expected AMD GPU reading", i)
+			}
+		} else if batch.GPU != nil {
+			t.Fatalf("unexpected AMD GPU reading on %s", runtime.GOOS)
+		}
 	}
 	last := r.Batches[len(r.Batches)-1]
 	if last.Phase != "measured" || last.Repetitions < 100 || last.ThermalC == nil || *last.ThermalC != 62.5 {
