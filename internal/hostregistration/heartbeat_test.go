@@ -53,7 +53,7 @@ func TestHeartbeatRejectsUncommittedOrMismatchedReceipts(t *testing.T){
   func(s *HeartbeatReceipt){s.LastHeartbeatAt=nil},
   func(s *HeartbeatReceipt){wrong:=s.CheckedAt.Add(-time.Minute);s.LastHeartbeatAt=&wrong},
   func(s *HeartbeatReceipt){s.CheckedAt=s.CheckedAt.Add(time.Minute)},
-  func(s *HeartbeatReceipt){s.SellState="selling"},
+  func(s *HeartbeatReceipt){s.SellState="off"},
   func(s *HeartbeatReceipt){s.PathBState="green"},
   func(s *HeartbeatReceipt){s.PathAState="rejected"},
   func(s *HeartbeatReceipt){s.ScheduleHold=flagValue(true)},

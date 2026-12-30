@@ -21,7 +21,7 @@ func TestReserveReplacement(t *testing.T) {
 			st.EnrollTokenHash = fmt.Sprintf("%x", sha256.Sum256([]byte("old")))
 			cfg.StateDir = filepath.Join(base, "replacement")
 			cfg.ManagedDeviceID = "cbb164d9-6b66-4d2f-b302-b62fd354e264"
-			sell := SellPosture{SellState: api.SellNA}
+			sell := SellPosture{SellState: api.SellSelling}
 			switch scenario {
 			case "browser":
 				st.EnrollTokenHash = ""

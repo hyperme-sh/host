@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 
@@ -32,7 +33,7 @@ func TestPauseCutsOffIssuedLeaseTraffic(t *testing.T) {
 			a := newOwnerTestAgent(t)
 			startTestOwner(t, a)
 			if name == "self-use" {
-				if err := a.saveSell(SellPosture{SellState: api.SellNA}); err != nil {
+				if err := os.WriteFile(a.sellPath(), []byte(`{"sell_state":"n/a"}`), 0o600); err != nil {
 					t.Fatal(err)
 				}
 			}

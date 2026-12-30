@@ -345,10 +345,6 @@ func (a *Agent) handleOwnerSellPause(w http.ResponseWriter, r *http.Request) {
 		Until:    req.Until,
 	})
 	a.maintenanceMu.Unlock()
-	if out.Passed && out.SellState == api.SellNA {
-		out.Passed = false
-		out.Reason = "invalid sell_state"
-	}
 	args := map[string]any{}
 	if id := strings.TrimSpace(req.DeviceID); id != "" {
 		args["device_id"] = id

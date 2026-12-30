@@ -48,8 +48,8 @@ func TestHaloNativeScope(t *testing.T) {
 				SellState string `json:"sell_state"`
 				Source    string `json:"source"`
 			}
-			if err := json.Unmarshal(files[1].Data, &posture); err != nil || posture.SellState != "n/a" || posture.Source != "" {
-				t.Fatalf("isolated install must enroll unadvertised without recording an owner pause: %+v, %v", posture, err)
+			if err := json.Unmarshal(files[1].Data, &posture); err != nil || posture.SellState != "selling" || posture.Source != "" {
+				t.Fatalf("isolated install must record default selling without an owner pause: %+v, %v", posture, err)
 			}
 
 			var state agent.State

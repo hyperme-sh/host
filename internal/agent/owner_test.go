@@ -105,7 +105,7 @@ func TestOwnerSellPauseViaSocketPausesAndEffects(t *testing.T) {
 	if !body.Passed || body.SellState != api.SellPaused {
 		t.Fatalf("response %+v", body)
 	}
-	if body.Passed && body.SellState == api.SellNA {
+	if body.Passed && body.SellState == api.SellState("n/a") {
 		t.Fatal("never passed=true with sell_state=n/a")
 	}
 	if body.Until != "2026-09-08T00:00:00Z" || body.DeviceID != testDevice {

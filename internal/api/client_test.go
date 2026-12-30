@@ -301,7 +301,7 @@ func TestSellPauseJobAndResultJSON(t *testing.T) {
 		t.Fatalf("sell_pause result must not use n/a: %s", pauseRaw)
 	}
 
-	invalid := JobResultRequest{Passed: true, SellState: SellNA}
+	invalid := JobResultRequest{Passed: true, SellState: SellState("n/a")}
 	invRaw, err := json.Marshal(invalid)
 	if err != nil {
 		t.Fatal(err)

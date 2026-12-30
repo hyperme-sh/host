@@ -469,7 +469,7 @@ func TestJobKindFailPassMatrix(t *testing.T) {
 				if got.SellState != tc.wantSell {
 					t.Fatalf("sell_state %q want %q", got.SellState, tc.wantSell)
 				}
-				if got.Passed && got.SellState == api.SellNA {
+				if got.Passed && got.SellState == api.SellState("n/a") {
 					t.Fatalf("never passed=true with sell_state=n/a: %+v", got)
 				}
 			}
@@ -560,7 +560,7 @@ func assertLockedResultShape(t *testing.T, kind api.JobKind, body api.JobResultR
 		if !strings.Contains(s, `"sell_state"`) {
 			t.Fatalf("sell_pause must POST sell_state: %s", s)
 		}
-		if body.Passed && body.SellState == api.SellNA {
+		if body.Passed && body.SellState == api.SellState("n/a") {
 			t.Fatalf("never passed=true with n/a: %+v", body)
 		}
 	default:

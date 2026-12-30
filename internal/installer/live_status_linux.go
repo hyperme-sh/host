@@ -116,7 +116,7 @@ func collectLiveHostStatus(ctx context.Context,p certificationPlan,d liveStatusD
    }
    add(liveGate("heartbeat",heartbeatOK,"The plane has a heartbeat no older than 120 seconds; this is not a tunnel test.",
     "Heartbeat is absent, future-dated or older than 120 seconds. Inspect agent service and connectivity; this status command does not send a heartbeat."))
-   if supportOneOf(s.SellState,"paused","selling","draining","off","n/a","unknown"){report.PlaneSellState=s.SellState}
+   if supportOneOf(s.SellState,"paused","selling","draining","off","unknown"){report.PlaneSellState=s.SellState}
    add(liveGate("selling_state",supportOneOf(s.SellState,"paused","selling","draining","off"),
     "Plane selling posture is recognized; it is reported without changing it or granting permission.",
     "Plane selling posture is unknown or not applicable to a model host. Inspect the host dashboard before changing it."))

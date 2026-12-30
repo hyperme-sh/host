@@ -177,7 +177,6 @@ const (
 	SellPaused   SellState = "paused"
 	SellDraining SellState = "draining"
 	SellOff      SellState = "off"
-	SellNA       SellState = "n/a"
 )
 
 // HeartbeatResponse is the 200 body from heartbeat.
@@ -275,8 +274,7 @@ type ScorecardReport struct {
 
 // JobResultRequest is POST /agent/jobs/{job_id}/result.
 // Sell fields are omitempty so lease_start / lease_stop / lab soak
-// do not leak them. sell_pause must set SellState. passed=true
-// with sell_state=n/a is invalid on the control plane.
+// do not leak them. sell_pause must set SellState.
 // EgressOk / EgressReason are host observations for lab quarantine
 // soaks; omit means unobserved (plane fails closed for admission).
 type JobResultRequest struct {

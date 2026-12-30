@@ -136,7 +136,8 @@ func (a *Agent) idleTest() bool {
 	}
 	raw, err := privateBytes(a.sellPath())
 	var sell SellPosture
-	return err == nil && json.Unmarshal(raw, &sell) == nil && sell == (SellPosture{SellState: api.SellNA})
+	return err == nil && json.Unmarshal(raw, &sell) == nil &&
+		(sell == (SellPosture{SellState: api.SellSelling}) || sell == (SellPosture{}))
 }
 
 func (a *Agent) resumeTest(ctx context.Context) error {

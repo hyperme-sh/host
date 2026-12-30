@@ -97,8 +97,11 @@ func (a *Agent) loadKeptSell() (SellPosture, bool) {
 		return SellPosture{}, false
 	}
 	switch p.SellState {
-	case api.SellSelling, api.SellNA:
-		return SellPosture{SellState: p.SellState}, true
+	case api.SellSelling, api.SellState("n/a"):
+		if p.SellState == api.SellSelling {
+			return SellPosture{SellState: p.SellState}, true
+		}
+		return SellPosture{SellState: api.SellSelling}, true
 	case api.SellPaused:
 		p.Source = SellSourceOwner
 		return p, true
@@ -183,7 +186,13 @@ func (a *Agent) effectiveSellLocked() SellPosture {
 	}
 	raw, _ := os.ReadFile(a.sellPath())
 	p := a.loadSell()
-	if p.SellState == api.SellPaused && p.Source == SellSourceActivation && p.Until == "" {
+	if p.SellState == "n/a" {
+		a.sellLog().Info("migrating legacy sell posture", "from", "n/a", "to", api.SellSelling)
+		p = SellPosture{SellState: api.SellSelling}
+		if err := a.saveSell(p); err != nil {
+			a.sellLog().Warn("legacy sell posture not migrated", "err", err)
+		}
+	} else if p.SellState == api.SellPaused && p.Source == SellSourceActivation && p.Until == "" {
 		p = a.settleSourcelessPause([]byte(activationLegacyPause))
 	} else if p.installerShaped() {
 		p = a.settleSourcelessPause(raw)
