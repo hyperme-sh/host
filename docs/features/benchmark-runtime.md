@@ -14,6 +14,8 @@ Dragon Q8B uses the Linux ARM64 CPU profile even when Vulkan is detected.
 Plane can restrict a Host to recertification while no assignment is
 dispatchable. Host logs this specific response at debug level and waits
 for its next poll. It does not mark a heartbeat or certification successful.
-Other denials remain errors. On HTTP 502 the agent waits one second and
+Other denials remain errors. On HTTP 502 or HTTP 503 with a one-second
+Retry-After (Plane database admission busy), the agent waits one second and
 retries the job GET once for the same device. Cancellation stops the wait.
+Both responses share one retry. Other 503 responses go back to normal polling.
 This retry never repeats workload execution or result submission.
