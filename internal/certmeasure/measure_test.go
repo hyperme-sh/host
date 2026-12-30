@@ -309,12 +309,22 @@ func checkNativeBatch(t *testing.T, load time.Duration) {
 		t.Fatal(readErr)
 	}
 	var saved struct {
-		Batches []struct {
+		OS        string    `json:"os"`
+		Arch      string    `json:"arch"`
+		Started   time.Time `json:"started_at"`
+		Completed time.Time `json:"completed_at"`
+		Batches   []struct {
 			GPU *float64 `json:"amdgpu_hwmon_max_c"`
 		} `json:"batches"`
 	}
 	if err := json.Unmarshal(rawReport, &saved); err != nil {
 		t.Fatal(err)
+	}
+	if saved.OS != runtime.GOOS || saved.Arch != runtime.GOARCH {
+		t.Fatalf("saved platform %s/%s, want %s/%s", saved.OS, saved.Arch, runtime.GOOS, runtime.GOARCH)
+	}
+	if saved.Started.IsZero() || saved.Completed.Before(saved.Started) {
+		t.Fatalf("invalid saved run interval %v to %v", saved.Started, saved.Completed)
 	}
 	if len(saved.Batches) != calls {
 		t.Fatalf("saved %d batches for %d calls", len(saved.Batches), calls)
