@@ -19,12 +19,19 @@ func TestFleetRelay(t *testing.T) {
 		Benchmark: &api.FleetBenchmark{Revision: "revision", Approval: &api.FleetApproval{Runner: fleetRunner, RuntimeHash: strings.Repeat("f", 64), MinMS: 500, MinRate: 1, Task: "chat"}}}
 	result := pathb.Result{Measured: true, Passed: true, WorkloadVerified: true, EnvironmentHash: "env", MeasuredGGUFHash: job.FileHash, SampleMs: 1000, DecodeTokS: 20,
 		Fleet: &api.FleetMeasurement{FileHash: job.FileHash, Revision: "revision", Backend: job.Backend, Rate: 20, Metric: "tokens_per_second", Samples: 2, Passed: true, Runner: fleetRunner, RuntimeHash: job.Benchmark.Approval.RuntimeHash}}
-	for _, mode := range []string{"pass", "busy", "retry", "replay", "revision", "missing", "refused", "scorecard", "stub", "expired", "legacy"} {
+	for _, mode := range []string{"pass", "refresh", "busy", "retry", "replay", "revision", "missing", "refused", "scorecard", "stub", "expired", "legacy"} {
 		t.Run(mode, func(t *testing.T) {
 			calls := make(chan string, 10)
 			signature := strings.Repeat("ab", 64)
 			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls <- r.URL.Path
+				if mode == "refresh" && len(calls) == 1 {
+					if r.Header.Get("Authorization") != "Bearer hm_msi_stale" {
+						t.Error("expected cached machine token")
+					}
+					w.WriteHeader(http.StatusUnauthorized)
+					return
+				}
 				if r.Header.Get("Authorization") != "Bearer hm_msi_fixture" {
 					t.Error("unexpected credential")
 				}
@@ -73,7 +80,18 @@ func TestFleetRelay(t *testing.T) {
 			defer server.Close()
 			c := api.NewClient(server.URL, "tenant")
 			c.DeviceID, c.DeviceSecret, c.HTTP = job.DeviceID, "fixture", server.Client()
+			stale := mode == "refresh"
+			c.InvalidateCredential = func(_ context.Context, token string) error {
+				if !stale || token != "hm_msi_stale" {
+					t.Error("unexpected invalidation")
+				}
+				stale = false
+				return nil
+			}
 			c.Credential = func(context.Context) (string, error) {
+				if stale {
+					return "hm_msi_stale", nil
+				}
 				if mode == "legacy" {
 					return c.DeviceSecret, nil
 				}
@@ -91,16 +109,16 @@ func TestFleetRelay(t *testing.T) {
 				j.Until = time.Now().Add(-time.Minute).Format(time.RFC3339Nano)
 			}
 			err := a.relayFleet(context.Background(), j, res)
-			if (err == nil) != (mode == "pass" || mode == "retry") {
+			if (err == nil) != (mode == "pass" || mode == "refresh" || mode == "retry") {
 				t.Fatalf("relay error %v", err)
 			}
-			if mode == "busy" || mode == "retry" {
+			if mode == "busy" || mode == "refresh" || mode == "retry" {
 				if len(calls) < 2 || <-calls != "/api/v1/oracles/fleet/verify" {
 					t.Fatal("missing verifier retry")
 				}
 			}
 			expected := 1
-			if mode == "pass" || mode == "retry" || mode == "scorecard" {
+			if mode == "pass" || mode == "refresh" || mode == "retry" || mode == "scorecard" {
 				expected = 2
 			}
 			if mode == "stub" || mode == "expired" || mode == "legacy" {

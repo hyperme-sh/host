@@ -78,8 +78,7 @@ func (c *Client) VerifyFleet(ctx context.Context, j Job, report ScorecardReport)
 		Algorithm string `json:"algorithm"`
 		Signature string `json:"signature"`
 	}
-	// The relay owns the two-attempt budget. Do not replay an authorization failure.
-	if err := scoped.doJSONAttempt(ctx, http.MethodPost, "/api/v1/oracles/fleet/verify", nil, body, http.StatusOK, &reply, true, false); err != nil {
+	if err := scoped.doJSON(ctx, http.MethodPost, "/api/v1/oracles/fleet/verify", nil, body, http.StatusOK, &reply, true); err != nil {
 		return "", err
 	}
 	raw, err := hex.DecodeString(reply.Signature)
