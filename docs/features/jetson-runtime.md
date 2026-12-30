@@ -40,3 +40,11 @@ The JetPack 7.2 fleet uses CUDA 13.2. The Jetson build uses the matching
 CUDA 13.2.1 development image. NVIDIA rejected the CUDA 13.5 image on both
 Orin hosts before llama-server could start. Runtime compatibility checks
 remain enabled.
+
+## CPU portability
+
+The Jetson build sets `GGML_NATIVE=OFF` for llama-server and llama-bench.
+The ARM64 build runner can support CPU instructions that the lab Jetsons
+lack. CUDA compilation still targets SM 87 and 110. A successful image
+build does not establish device readiness. Check the automatic fleet
+benchmark result and scorecard for each device.
