@@ -19,7 +19,7 @@ func TestFleetRelay(t *testing.T) {
 		Benchmark: &api.FleetBenchmark{Revision: "revision", Approval: &api.FleetApproval{Runner: fleetRunner, RuntimeHash: strings.Repeat("f", 64), MinMS: 500, MinRate: 1, Task: "chat"}}}
 	result := pathb.Result{Measured: true, Passed: true, WorkloadVerified: true, EnvironmentHash: "env", MeasuredGGUFHash: job.FileHash, SampleMs: 1000, DecodeTokS: 20,
 		Fleet: &api.FleetMeasurement{FileHash: job.FileHash, Revision: "revision", Backend: job.Backend, Rate: 20, Metric: "tokens_per_second", Samples: 2, Passed: true, Runner: fleetRunner, RuntimeHash: job.Benchmark.Approval.RuntimeHash}}
-	for _, mode := range []string{"pass", "replay", "revision", "missing", "refused", "scorecard", "stub", "expired", "legacy"} {
+	for _, mode := range []string{"pass", "busy", "retry", "replay", "revision", "missing", "refused", "scorecard", "stub", "expired", "legacy"} {
 		t.Run(mode, func(t *testing.T) {
 			calls := make(chan string, 10)
 			signature := strings.Repeat("ab", 64)
@@ -33,6 +33,15 @@ func TestFleetRelay(t *testing.T) {
 					var request map[string]any
 					if json.NewDecoder(r.Body).Decode(&request) != nil || request["job_id"] != "job" || request["purpose"] != "plane-fleet-benchmark-v1" {
 						t.Error("incorrect binding")
+					}
+					if mode == "busy" || (mode == "retry" && len(calls) == 1) {
+						w.Header().Set("Retry-After", "0")
+						if mode == "busy" {
+							w.WriteHeader(503)
+						} else {
+							w.WriteHeader(429)
+						}
+						return
 					}
 					if mode == "refused" {
 						w.WriteHeader(403)
@@ -82,11 +91,16 @@ func TestFleetRelay(t *testing.T) {
 				j.Until = time.Now().Add(-time.Minute).Format(time.RFC3339Nano)
 			}
 			err := a.relayFleet(context.Background(), j, res)
-			if (err == nil) != (mode == "pass") {
+			if (err == nil) != (mode == "pass" || mode == "retry") {
 				t.Fatalf("relay error %v", err)
 			}
+			if mode == "busy" || mode == "retry" {
+				if len(calls) < 2 || <-calls != "/api/v1/oracles/fleet/verify" {
+					t.Fatal("missing verifier retry")
+				}
+			}
 			expected := 1
-			if mode == "pass" || mode == "scorecard" {
+			if mode == "pass" || mode == "retry" || mode == "scorecard" {
 				expected = 2
 			}
 			if mode == "stub" || mode == "expired" || mode == "legacy" {
@@ -255,5 +269,21 @@ func TestFleetVulkanChannel(t *testing.T) {
 	job.ImageRef = "ghcr.io/hyperme-sh/llama-runtime:latest"
 	if matchesFleetRuntime(job, strings.Repeat("a", 64)) {
 		t.Fatal("accepted wrong channel")
+	}
+}
+
+func TestVerifierRetryBudget(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	busy := &api.StatusError{StatusCode: 503, HasRetryAfter: true, RetryAfter: time.Second}
+	if waitForVerifier(ctx, busy) || waitForVerifier(ctx, context.DeadlineExceeded) {
+		t.Fatal("retry would exceed deadline")
+	}
+	busy.RetryAfter = 3 * time.Second
+	if waitForVerifier(context.Background(), busy) || waitForVerifier(context.Background(), &api.StatusError{StatusCode: 500}) {
+		t.Fatal("unexpected retry")
+	}
+	if !waitForVerifier(context.Background(), context.DeadlineExceeded) {
+		t.Fatal("transport timeout should retry with live context")
 	}
 }
