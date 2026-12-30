@@ -34,7 +34,7 @@ func fixture(t *testing.T) ([]string, dependencies, *bytes.Buffer, string) {
 	pin := hex.EncodeToString(sum[:])
 	artifacts := filepath.Join(dir, "evidence")
 	args := []string{"--model-file", model, "--runtime-file", binary, "--model-sha256", pin, "--runtime-sha256", pin, "--backend", "cpu", "--state-dir", dir, "--artifact-dir", artifacts}
-	profile := hardware.Profile{Fingerprint: "stable", Backend: "cpu", ModelBudgetBytes: 1 << 30, Facts: hardware.Facts{AvailableBytes: 4 << 30}}
+	profile := hardware.Profile{SystemID: "radxa-rock-5", Fingerprint: "stable", Backend: "cpu", ModelBudgetBytes: 1 << 30, Facts: hardware.Facts{AvailableBytes: 4 << 30}}
 	deps := dependencies{inventory: func(context.Context) (string, *float64) { c := 62.5; return "sha256:inventory", &c }, detect: func(context.Context) hardware.Profile { return profile }, execute: func(ctx context.Context, path string, args []string) ([]byte, time.Duration, error) {
 		raw, _ := json.Marshal([]map[string]any{{"model_filename": model, "n_prompt": 0, "n_gen": 32, "n_depth": 480, "n_gpu_layers": 0, "backends": "CPU", "devices": "none", "avg_ns": 1000000000, "samples_ns": []int{1000000000}}})
 		return raw, 2 * time.Second, nil
@@ -60,7 +60,7 @@ func TestMeasurementsNeedNoEnrollmentOrBaseline(t *testing.T) {
 		t.Fatalf("%d %s", code, diagnostic.String())
 	}
 	r := readReport(t, out)
-	if r.MeasurementState != "passed" || len(r.Samples) != 3 || r.CertificationState != "not_evaluated" || r.PhysicalAcceptance {
+	if r.SystemID != "" || r.MeasurementState != "passed" || len(r.Samples) != 3 || r.CertificationState != "not_evaluated" || r.PhysicalAcceptance {
 		t.Fatalf("%+v", r)
 	}
 }
@@ -323,6 +323,7 @@ func checkNativeBatch(t *testing.T, load time.Duration) {
 		t.Fatal(readErr)
 	}
 	var saved struct {
+		SystemID  string `json:"system_id"`
 		OS        string `json:"os"`
 		Arch      string `json:"arch"`
 		Started   string `json:"started_at"`
@@ -333,6 +334,9 @@ func checkNativeBatch(t *testing.T, load time.Duration) {
 	}
 	if err := json.Unmarshal(rawReport, &saved); err != nil {
 		t.Fatal(err)
+	}
+	if saved.SystemID != "radxa-rock-5" {
+		t.Fatalf("unexpected system ID %q", saved.SystemID)
 	}
 	if saved.OS != runtime.GOOS || saved.Arch != runtime.GOARCH {
 		t.Fatalf("saved platform %s/%s, want %s/%s", saved.OS, saved.Arch, runtime.GOOS, runtime.GOARCH)

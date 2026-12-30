@@ -185,6 +185,11 @@ so TEST proposals can distinguish older agents.
 
 ## Native sustained measurements
 
+Sustained reports include the detected hardware family as `system_id` when
+known. Bench can use it to distinguish systems sharing a backend. This field
+does not establish a Plane class or physical qualification. Short reports
+remain unchanged.
+
 The optional `measure-certification --sustained` mode uses the same pinned
 native executable and model as a short run, including signed Metal on Apple
 silicon. It repeats native loads until verified decode time reaches 600 seconds.
