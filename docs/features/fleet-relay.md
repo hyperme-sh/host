@@ -186,7 +186,9 @@ so TEST proposals can distinguish older agents.
 ## Native sustained measurements
 
 Sustained reports include the detected hardware family as `system_id` when
-known. Bench can use it to distinguish systems sharing a backend. This field
+known. A ROCK 5 explicitly identified as ITX+ reports the Bench identifier
+`radxa-rock-5-itx-plus`. Its Host release family remains `radxa-rock-5`.
+Bench can use this distinction for systems sharing a backend. This field
 does not establish a Plane class or physical qualification. Short reports
 remain unchanged.
 

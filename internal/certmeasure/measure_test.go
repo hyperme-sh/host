@@ -442,3 +442,17 @@ func TestSlowSustainedBatchDeadline(t *testing.T) {
 		t.Fatal(calls, out.String())
 	}
 }
+
+func TestBenchmarkSystem(t *testing.T) {
+	for _, tc := range []struct{ model, want string }{
+		{"Radxa ROCK 5 ITX+", "radxa-rock-5-itx-plus"},
+		{"Radxa ROCK 5 ITX Plus", "radxa-rock-5-itx-plus"},
+		{"Radxa ROCK 5 ITX", "radxa-rock-5"},
+		{"Radxa ROCK 5B+", "radxa-rock-5"},
+	} {
+		profile := hardware.Recommend(hardware.Facts{Model: tc.model, Arch: "arm64"})
+		if profile.SystemID != "radxa-rock-5" || benchmarkSystem(profile) != tc.want {
+			t.Fatalf("%s: family %q, benchmark %q", tc.model, profile.SystemID, benchmarkSystem(profile))
+		}
+	}
+}

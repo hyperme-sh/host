@@ -65,6 +65,19 @@ type Report struct {
 	CertificationState string         `json:"certification_state"`
 	PhysicalAcceptance bool           `json:"physical_acceptance"`
 }
+
+// Bench distinguishes boards that share the same Host release family.
+func benchmarkSystem(profile hardware.Profile) string {
+	if profile.SystemID == "radxa-rock-5" {
+		model := strings.ToLower(strings.Join(strings.Fields(profile.Facts.Model), " "))
+		switch model {
+		case "radxa rock 5 itx+", "radxa rock 5 itx plus":
+			return "radxa-rock-5-itx-plus"
+		}
+	}
+	return profile.SystemID
+}
+
 type options struct {
 	model, binary, modelPin, runtimePin, backend, dir, state, image, device string
 	samples, context, generated                                             int
@@ -158,7 +171,7 @@ func run(ctx context.Context, args []string, out, diagnostic io.Writer, d depend
 	}
 	report := Report{CollectorCommit: buildinfo.Current(), Device: o.device, RuntimeImage: o.image, EnvironmentHash: environment, Schema: "hypermesh-certification-measurements-v1", RunID: id, StartedAt: time.Now().UTC(), OS: runtime.GOOS, Arch: runtime.GOARCH, Hardware: profile.Fingerprint, Backend: o.backend, ModelSHA256: o.modelPin, RuntimeSHA256: o.runtimePin, ContextTokens: o.context, GeneratedTokens: o.generated, Samples: []Sample{}, MeasurementState: "running", CertificationState: "not_evaluated"}
 	if sustained {
-		report.SystemID = profile.SystemID
+		report.SystemID = benchmarkSystem(profile)
 	}
 	save := func() error {
 		b, err := json.MarshalIndent(report, "", "  ")
