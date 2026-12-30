@@ -191,6 +191,10 @@ class PublishSourceContract(unittest.TestCase):
         packaging = Path(__file__).resolve().parent
         root = packaging.parent.parent
         dockerfile = (root / "deploy/agx/workload/Dockerfile").read_text()
+        configure = dockerfile.split("&& cmake -S llama.cpp -B build", 1)[1].split("&& cmake --build", 1)[0]
+        self.assertEqual([arg for arg in configure.split() if arg.startswith("-DGGML_NATIVE=")],
+                         ["-DGGML_NATIVE=OFF"])
+        self.assertIn("-DGGML_CUDA=ON", configure)
         self.assertIn('-DCMAKE_CUDA_ARCHITECTURES="87;110"', dockerfile)
         self.assertIn("--target llama-server llama-bench", dockerfile)
         publish = (packaging / "publish-test.sh").read_text()

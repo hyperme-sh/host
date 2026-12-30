@@ -98,6 +98,7 @@ RUN ln -sf "${CUDA_HOME}/lib64/stubs/libcuda.so" "${CUDA_HOME}/lib64/stubs/libcu
     && git clone --depth 1 --branch "${LLAMA_CPP_REF}" https://github.com/ggml-org/llama.cpp.git \
     && test "$(git -C llama.cpp rev-parse HEAD)" = "${LLAMA_CPP_COMMIT}" \
     && cmake -S llama.cpp -B build \
+        -DGGML_NATIVE=OFF \
         -DGGML_CUDA=ON \
         -DCMAKE_CUDA_ARCHITECTURES="87;110" \
         -DLLAMA_BUILD_IS_DEV=OFF \
