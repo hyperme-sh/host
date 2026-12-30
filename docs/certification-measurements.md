@@ -21,9 +21,13 @@ the trustworthiness of an arbitrary supplied pin or all dynamic libraries.
 hypermesh-host measure-certification \
   --model-file /absolute/path/model.gguf --model-sha256 MODEL_HEX \
   --runtime-file /absolute/path/llama-bench --runtime-sha256 EXECUTABLE_HEX \
-  --backend metal --context-tokens 16384 --generated-tokens 32 \
+  --backend metal --context-tokens 4096 --generated-tokens 32 \
   --samples 3 --artifact-dir /private/path/evidence
 ```
+
+For native matrix comparisons, add `--sustained` and use the exact context
+from the intended Bench row. The example uses 4,096 tokens. A 16,384-token
+measurement cannot stand in for a 4,096-token row.
 
 On Darwin, `certify-agent` accepts these same native measurement arguments;
 `plan-certification` explains them. No Linux, CUDA, Docker or enrollment plan is
@@ -37,7 +41,7 @@ of which accelerator ran. CPU requests select `none`, disable GPU/KV offload and
 use observed system RAM rather than a detected GPU's memory budget. Upstream `MTL` and `Metal` backend
 names are accepted. CPU-only output cannot pass a Metal request.
 
-Each sample starts a fresh process and loads the model independently. The test
+In short mode, each sample starts a fresh process and loads the model independently. The test
 prefills the context minus the generated tokens before measuring decode. It is
 not an HTTP-serving, tunnel, thermal-soak or memory-protection test. In particular,
 a native measurement report does not grant a Mac permission to sell.
