@@ -309,10 +309,10 @@ func checkNativeBatch(t *testing.T, load time.Duration) {
 		t.Fatal(readErr)
 	}
 	var saved struct {
-		OS        string    `json:"os"`
-		Arch      string    `json:"arch"`
-		Started   time.Time `json:"started_at"`
-		Completed time.Time `json:"completed_at"`
+		OS        string `json:"os"`
+		Arch      string `json:"arch"`
+		Started   string `json:"started_at"`
+		Completed string `json:"completed_at"`
 		Batches   []struct {
 			GPU *float64 `json:"amdgpu_hwmon_max_c"`
 		} `json:"batches"`
@@ -323,7 +323,11 @@ func checkNativeBatch(t *testing.T, load time.Duration) {
 	if saved.OS != runtime.GOOS || saved.Arch != runtime.GOARCH {
 		t.Fatalf("saved platform %s/%s, want %s/%s", saved.OS, saved.Arch, runtime.GOOS, runtime.GOARCH)
 	}
-	if saved.Started.IsZero() || saved.Completed.Before(saved.Started) {
+	if saved.Started != r.StartedAt.UTC().Format(time.RFC3339Nano) ||
+		saved.Completed != r.CompletedAt.UTC().Format(time.RFC3339Nano) {
+		t.Fatalf("expected UTC report timestamps ending in Z, got %q and %q", saved.Started, saved.Completed)
+	}
+	if r.StartedAt.IsZero() || r.CompletedAt.Before(r.StartedAt) {
 		t.Fatalf("invalid saved run interval %v to %v", saved.Started, saved.Completed)
 	}
 	if len(saved.Batches) != calls {
