@@ -211,6 +211,31 @@ func writeLlamaChannelFloor(stateDir, path string, id int64) error {
 	return dir.Sync()
 }
 
+// Only retry an idempotent metadata GET. Never retry a denied or invalid proof.
+func fetchLlamaPublication(client *http.Client, req *http.Request) (*http.Response, error) {
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	switch resp.StatusCode {
+	case http.StatusBadGateway, http.StatusServiceUnavailable, http.StatusGatewayTimeout:
+		if resp.Header.Get("Retry-After") != "" {
+			return resp, nil
+		}
+		resp.Body.Close()
+		timer := time.NewTimer(250 * time.Millisecond)
+		defer timer.Stop()
+		select {
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		case <-timer.C:
+			return client.Do(req.Clone(req.Context()))
+		}
+	default:
+		return resp, nil
+	}
+}
+
 func readLlamaJSON(ctx context.Context, client *http.Client, url, accept string, out any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
@@ -218,7 +243,7 @@ func readLlamaJSON(ctx context.Context, client *http.Client, url, accept string,
 	}
 	req.Header.Set("Accept", accept)
 	req.Header.Set("Cache-Control", "no-cache")
-	resp, err := client.Do(req)
+	resp, err := fetchLlamaPublication(client, req)
 	if err != nil {
 		return fmt.Errorf("read llama runtime publication: %w", err)
 	}

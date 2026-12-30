@@ -9,6 +9,14 @@ pack or tag lookup. Thor and Dragon Q8B are detected separately and remain
 pending physical qualification.
 Dragon Q8B uses the Linux ARM64 CPU profile even when Vulkan is detected.
 
+## Runtime publication lookup
+
+Before starting a lease or benchmark, Host retries a publication metadata GET
+once after 250 ms on HTTP 502, 503 or 504 without a Retry-After header.
+Cancellation stops the wait. A second failure, an explicit backoff, a denied
+request or an invalid response stops admission. The same signature, digest
+and rollback checks apply after a retry.
+
 ## Assignment polling
 
 Plane can restrict a Host to recertification while no assignment is
