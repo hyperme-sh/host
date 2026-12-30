@@ -104,6 +104,9 @@ func (a *Agent) relayFleet(ctx context.Context, job api.Job, res pathb.Result) e
 		ImageHash: res.MeasuredGGUFHash, Runtime: job.Runtime, PromptPack: job.SuiteID, ImageRef: job.ImageRef,
 		SampleMs: res.SampleMs, DecodeTokS: res.DecodeTokS, ThermalC: res.ThermalC, Sustained: true}
 	signature, err := a.client.VerifyFleet(ctx, job, report)
+	if waitForVerifier(ctx, err) {
+		signature, err = a.client.VerifyFleet(ctx, job, report)
+	}
 	if err != nil {
 		return errors.New("fleet_verifier_rejected")
 	}
@@ -125,6 +128,40 @@ func usesFleetAdapter(job api.Job) bool {
 
 func conflictingFleet(job api.Job) bool {
 	return job.ReviewedFleet() && (job.Kind != api.KindCompactCert || job.MeasurementProtocol != "" || pathb.IsSustainedProtocol(job.SuiteID))
+}
+
+func waitForVerifier(ctx context.Context, err error) bool {
+	if err == nil || ctx.Err() != nil {
+		return false
+	}
+	delay := 250 * time.Millisecond
+	var status *api.StatusError
+	var network net.Error
+	switch {
+	case errors.As(err, &status):
+		if status.StatusCode != 429 && status.StatusCode != 503 {
+			return false
+		}
+		if status.HasRetryAfter {
+			delay = status.RetryAfter
+		}
+	case errors.As(err, &network) && network.Timeout():
+		// A response timeout can leave a live assignment.
+	default:
+		return false
+	}
+	// Never retry earlier than requested or beyond the assignment.
+	if deadline, ok := ctx.Deadline(); delay < 0 || delay > 2*time.Second || (ok && time.Until(deadline) <= delay) {
+		return false
+	}
+	timer := time.NewTimer(delay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return ctx.Err() == nil
+	}
 }
 
 func retryFleetUpload(ctx context.Context, err error) bool {

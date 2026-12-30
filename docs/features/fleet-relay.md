@@ -262,3 +262,7 @@ TEST signing trust in its recovery configuration.
 For TEST latest-vulkan, the signed amd64 variant identifies both its image
 configuration and the single-platform manifest inspected by the publisher.
 Docker may report either identity. Explicit job pins still require equality.
+
+Host retries the same verification once after a timeout, HTTP 429 or HTTP 503.
+It waits 250 ms by default and honors Retry-After up to two seconds. Longer
+delays or waits beyond the assignment deadline end the attempt.
