@@ -422,3 +422,47 @@ func TestMovingVulkanContainerd(t *testing.T) {
 		}
 	}
 }
+
+func TestLlamaPublicationRetry(t *testing.T) {
+	for _, tc := range []struct {
+		name        string
+		first, last int
+		retryAfter  string
+		cancel      bool
+		attempts    int
+		ok          bool
+	}{
+		{"timeout recovers", 504, 200, "", false, 2, true},
+		{"bad gateway persists", 502, 502, "", false, 2, false},
+		{"service recovers", 503, 200, "", false, 2, true},
+		{"backoff requested", 503, 200, "60", false, 1, false},
+		{"forbidden", 403, 200, "", false, 1, false},
+		{"malformed success", 200, 200, "", false, 1, false},
+		{"cancelled", 504, 200, "", true, 1, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			calls := 0
+			client := &http.Client{Transport: llamaProofTransport(func(r *http.Request) (*http.Response, error) {
+				calls++
+				if r.Method != http.MethodGet || r.URL.String() != llamaReleaseAPI || r.Header.Get("Accept") != "application/json" || r.Header.Get("Cache-Control") != "no-cache" {
+					t.Fatal("publication request changed")
+				}
+				status, body := tc.first, "invalid"
+				if calls > 1 {
+					status, body = tc.last, `{"tag_name":"current"}`
+				}
+				if tc.cancel {
+					cancel()
+				}
+				return &http.Response{StatusCode: status, Header: http.Header{"Retry-After": []string{tc.retryAfter}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			var release llamaRelease
+			err := readLlamaJSON(ctx, client, llamaReleaseAPI, "application/json", &release)
+			if calls != tc.attempts || (err == nil) != tc.ok || (tc.ok && release.Tag != "current") || (tc.cancel && !errors.Is(err, context.Canceled)) {
+				t.Fatalf("calls=%d release=%+v error=%v", calls, release, err)
+			}
+		})
+	}
+}
