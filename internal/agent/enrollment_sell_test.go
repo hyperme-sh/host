@@ -12,7 +12,7 @@ import (
 	"github.com/FyberLabs/hypermesh-host/internal/api"
 )
 
-func TestEnrollRecordsUnadvertisedNotPaused(t *testing.T) {
+func TestEnrollRecordsSellingNotPaused(t *testing.T) {
 	mux := http.NewServeMux()
 	mux.HandleFunc(api.PathEnroll, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, api.EnrollResponse{DeviceID: testDevice, DeviceSecret: testSecret})
@@ -36,13 +36,13 @@ func TestEnrollRecordsUnadvertisedNotPaused(t *testing.T) {
 	if err := json.Unmarshal(raw, &posture); err != nil {
 		t.Fatal(err)
 	}
-	if posture.SellState != api.SellNA {
+	if posture.SellState != api.SellSelling {
 		t.Fatalf("enroll posture %+v", posture)
 	}
-	if posture.SellState == api.SellPaused || posture.Source != "" {
-		t.Fatalf("enroll must not pause or hold selling: %+v", posture)
+	if posture.Source != "" {
+		t.Fatalf("enroll must not record pause source: %+v", posture)
 	}
-	if sell := a.effectiveSell(); sell.SellState != api.SellNA {
+	if sell := a.effectiveSell(); sell.SellState != api.SellSelling {
 		t.Fatalf("effective sell after enroll %+v", sell)
 	}
 }

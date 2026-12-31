@@ -90,13 +90,13 @@ func TestSellPauseAppliesAndHeartbeatReports(t *testing.T) {
 
 	mu.Lock()
 	defer mu.Unlock()
-	if len(hbBodies) == 0 || hbBodies[0].SellState != api.SellNA {
-		t.Fatalf("first heartbeat after enrollment must report unadvertised, got %+v", hbBodies)
+	if len(hbBodies) == 0 || hbBodies[0].SellState != api.SellSelling {
+		t.Fatalf("first heartbeat after enrollment must report selling, got %+v", hbBodies)
 	}
 	if result.Passed {
 		t.Fatalf("service credential sell_pause result %+v", result)
 	}
-	if result.Passed && result.SellState == api.SellNA {
+	if result.Passed && result.SellState == api.SellState("n/a") {
 		t.Fatal("never POST passed=true with sell_state=n/a")
 	}
 	if result.SellState == api.SellPaused {
@@ -312,7 +312,7 @@ func TestSellPauseResultJSONIncludesSellStateNeverTrueNA(t *testing.T) {
 	if refusedBody.Passed {
 		t.Fatalf("service credential JSON %+v", refusedBody)
 	}
-	if body.Passed && body.SellState == api.SellNA {
+	if body.Passed && body.SellState == api.SellState("n/a") {
 		t.Fatalf("never passed=true with n/a: %+v", body)
 	}
 	if body.SellState == "" {
@@ -409,11 +409,22 @@ func TestLabSoakUnchangedAndNotUsedAsSell(t *testing.T) {
 			t.Fatalf("lab soak result must not include %s: %v", extra, posted)
 		}
 	}
-	if hb.SellState != api.SellNA {
+	if hb.SellState != api.SellSelling {
 		t.Fatalf("lab soak must not invent paused sell_state, heartbeat %+v", hb)
 	}
-	if a.effectiveSell().SellState != api.SellNA {
+	if a.effectiveSell().SellState != api.SellSelling {
 		t.Fatalf("lab soak must not change sell posture: %+v", a.effectiveSell())
+	}
+}
+
+func TestLegacySellNAMigratesToSelling(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "sell.json"), []byte(`{"sell_state":"n/a"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a := &Agent{cfg: Config{StateDir: dir}}
+	if got := a.effectiveSell(); got.SellState != api.SellSelling {
+		t.Fatalf("migrated %+v", got)
 	}
 }
 

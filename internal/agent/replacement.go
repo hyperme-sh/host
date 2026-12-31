@@ -66,7 +66,7 @@ func checkPrevious(dir *os.Root, next managedScope, token string) error {
 			return errors.New("cannot verify previous profile")
 		}
 	}
-	if sell.SellState != api.SellNA && sell.SellState != api.SellSelling || sell.Until != "" || sell.Source != "" {
+	if sell.SellState != api.SellSelling || sell.Until != "" || sell.Source != "" {
 		return errors.New("owner must review previous selling posture before replacement")
 	}
 	if !uuidRE.MatchString(st.DeviceID) || st.DeviceID == "00000000-0000-0000-0000-000000000000" ||

@@ -31,7 +31,7 @@ func TestManagedEnrollmentRetryUsesSameVerifier(t *testing.T) {
 	var calls []api.ManagedEnrollRequest
 	a := &Agent{cfg: cfg, client: client}
 	client.HTTP.Transport = enrollmentRoundTripper(func(req *http.Request) (*http.Response, error) {
-		if sell := a.effectiveSell(); sell.SellState != api.SellNA || sell.Until != "" {
+		if sell := a.effectiveSell(); sell.SellState != api.SellSelling || sell.Until != "" {
 			t.Fatalf("managed enrollment contacted Plane without unadvertised posture: %+v", sell)
 		}
 		if req.URL.Path != api.PathEnroll+"/"+cfg.ManagedDeviceID {

@@ -483,7 +483,7 @@ func (a *Agent) ensureEnrolled(ctx context.Context) error {
 	if a.cfg.ManagedDeviceID != "" {
 		resp, err = a.enrollManaged(ctx, keyDir, publicKey)
 	} else {
-		if err := a.saveSell(SellPosture{SellState: api.SellNA}); err != nil {
+		if err := a.saveSell(SellPosture{SellState: api.SellSelling}); err != nil {
 			return fmt.Errorf("record initial sell posture: %w", err)
 		}
 		resp, err = a.client.Enroll(ctx, api.EnrollRequest{
@@ -822,7 +822,7 @@ func (a *Agent) refreshCompletions() {
 
 func (a *Agent) pullAndRun(ctx context.Context) error {
 	posture := a.effectiveSell()
-	if a.cfg.RunPendingQualification != nil && (posture.SellState == api.SellPaused || posture.SellState == api.SellNA) &&
+	if a.cfg.RunPendingQualification != nil && posture.SellState == api.SellPaused &&
 		a.currentLease() == nil && !a.pendingResult.Load() {
 		a.maintenanceMu.Lock()
 		if !a.maintenanceHeld() {
@@ -836,7 +836,7 @@ func (a *Agent) pullAndRun(ctx context.Context) error {
 		hb.DeviceID == a.state.DeviceID && hb.NativeCertificationDue &&
 		strings.HasPrefix(hb.HardwareShapeSignature, "sha256:") && len(hb.HardwareShapeSignature) == 71 &&
 		time.Since(hb.AcceptedAt) >= 0 && time.Since(hb.AcceptedAt) <= 2*time.Minute &&
-		(posture.SellState == api.SellPaused || posture.SellState == api.SellNA || posture.SellState == api.SellSelling || rebootHeld(a.rebootHealth())) &&
+		(posture.SellState == api.SellPaused || posture.SellState == api.SellSelling || rebootHeld(a.rebootHealth())) &&
 		a.currentLease() == nil && !a.pendingResult.Load() {
 		a.maintenanceMu.Lock()
 		if !a.maintenanceHeld() && time.Now().After(a.nativeRetryAfter) {

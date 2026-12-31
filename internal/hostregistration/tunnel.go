@@ -66,7 +66,7 @@ func(c *Client) prepareTunnel(ctx context.Context,r Request,deviceID,secret stri
  started:=time.Now()
  if err:=c.request(ctx,"POST","/api/v1/hypermesh/agent/onboarding/tunnel",secret,q,&out);err!=nil{return out,err}
  if err:=c.checkOnboarding(out.OnboardingSnapshot,r,q);err!=nil{return TunnelReceipt{},err}
- if !out.SupportsTunnel()||out.AIuditorProgramState!="ready"||!(oneOf(out.SellState,"paused","n/a")||(recoveryState!=""&&out.SellState==recoveryState&&out.PathBState=="green"))||
+ if !out.SupportsTunnel()||out.AIuditorProgramState!="ready"||!(oneOf(out.SellState,"paused","selling")||(recoveryState!=""&&out.SellState==recoveryState&&out.PathBState=="green"))||
   !oneOf(out.PathBState,"uncertified","never-run","green")||*out.ScheduleHold||!(*out.ClassAvailable)||
   out.CheckedAt.Before(started.Add(-time.Minute))||out.CheckedAt.After(time.Now().Add(time.Minute)) {
   return TunnelReceipt{},fmt.Errorf("plane did not authorize an inactive WireGuard probe")
