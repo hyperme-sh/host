@@ -626,3 +626,32 @@ func assertOwnerNoSecrets(t *testing.T, raw []byte) {
 		}
 	}
 }
+
+func TestOwnerHeartbeatReportsOnlyCurrentPlaneDecision(t *testing.T) {
+	a := newOwnerTestAgent(t)
+	now := time.Now()
+	if a.ownerHeartbeatAt(now) != nil {
+		t.Fatal("missing heartbeat")
+	}
+	for _, tc := range []struct {
+		device string
+		age    time.Duration
+		state  api.PathBState
+		show   bool
+	}{
+		{testDevice, time.Minute, api.PathBGreen, true},
+		{testDevice, 0, api.PathBSuspended, true},
+		{testDevice, 2 * time.Minute, api.PathBUncertified, true},
+		{testDevice, 3 * time.Minute, api.PathBGreen, false},
+		{testDevice, -time.Second, api.PathBGreen, false},
+		{"other", 0, api.PathBGreen, false},
+		{testDevice, 0, "unknown", false},
+	} {
+		at := now.Add(-tc.age)
+		a.nativeHeartbeat.Store(&api.HeartbeatResponse{DeviceID: tc.device, AcceptedAt: at, CertificationState: tc.state})
+		got := a.ownerHeartbeatAt(now)
+		if (got != nil) != tc.show || got != nil && (got.CertificationState != tc.state || !got.AcceptedAt.Equal(at)) {
+			t.Fatalf("case %+v returned %+v", tc, got)
+		}
+	}
+}

@@ -87,7 +87,26 @@ type ownerLeaseStopResponse struct {
 }
 
 // ownerStatusResponse is GET /v0/status. JSON only. No secrets.
+type ownerHeartbeat struct {
+	AcceptedAt         time.Time      `json:"accepted_at"`
+	CertificationState api.PathBState `json:"certification_state"`
+}
+
+func (a *Agent) ownerHeartbeatAt(now time.Time) *ownerHeartbeat {
+	hb := a.nativeHeartbeat.Load()
+	if hb == nil || hb.DeviceID == "" || hb.DeviceID != a.state.DeviceID ||
+		hb.AcceptedAt.After(now) || now.Sub(hb.AcceptedAt) > 2*time.Minute {
+		return nil
+	}
+	switch state := hb.EffectiveCertificationState(); state {
+	case api.PathBGreen, api.PathBUncertified, api.PathBSuspended:
+		return &ownerHeartbeat{AcceptedAt: hb.AcceptedAt, CertificationState: state}
+	}
+	return nil
+}
+
 type ownerStatusResponse struct {
+	Heartbeat *ownerHeartbeat `json:"heartbeat,omitempty"`
 	RecoveryNotice *watchdog.Notice `json:"recovery_notice,omitempty"`
 	RebootRequired  *bool `json:"reboot_required,omitempty"`
 	PostRebootReady *bool `json:"post_reboot_ready,omitempty"`
@@ -112,7 +131,7 @@ type ownerLeaseStatus struct {
 }
 
 // ownerPathBStatus is what this box actually stores or can probe.
-// Control-plane heartbeat certification state is logged only. Status does not store it.
+// Local boot and endpoint facts remain separate from the last Plane heartbeat.
 type ownerPathBStatus struct {
 	BootIDPresent bool   `json:"boot_id_present"`
 	BootID        string `json:"boot_id,omitempty"`
@@ -262,6 +281,7 @@ func (a *Agent) ownerStatus(ctx context.Context) ownerStatusResponse {
 	sell := a.effectiveSell()
 	reboot := a.rebootHealth()
 	out := ownerStatusResponse{
+		Heartbeat: a.ownerHeartbeatAt(time.Now()),
 		RecoveryNotice: watchdog.ReadNotice(a.cfg.StateDir),
 		RebootRequired: reboot.RebootRequired, PostRebootReady: reboot.PostRebootReady,
 		RebootReason: a.managedRebootReason(), RunningBuild: buildinfo.CurrentBuild(),
