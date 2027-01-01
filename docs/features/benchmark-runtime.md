@@ -56,5 +56,5 @@ When TEST Plane explicitly reports a missing reference, the automatic machine
 client can request the separate first-reference plan for its physical Halo
 class. The reviewed native catalog and shape must match. The machine reports
 measurements using the same device, tenant and request binding. Manual physical
-qualification remains unavailable. The reference receipt grants no readiness.
+qualification remains unavailable. Recording the reference does not make the machine ready.
 A later pass through automatic certification must independently succeed.
