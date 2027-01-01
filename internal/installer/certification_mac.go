@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/FyberLabs/hypermesh-host/internal/agent"
 	"github.com/FyberLabs/hypermesh-host/internal/buildinfo"
 	"github.com/FyberLabs/hypermesh-host/internal/certmeasure"
 	"github.com/FyberLabs/hypermesh-host/internal/hostregistration"
@@ -57,6 +58,7 @@ type automaticNativeKey struct{}
 
 type automaticNative struct {
 	device, tenant, shape string
+	profile               *agent.Config
 }
 
 func nativeAutomatic(ctx context.Context) (automaticNative, bool) {

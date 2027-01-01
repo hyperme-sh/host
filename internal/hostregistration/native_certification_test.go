@@ -171,3 +171,20 @@ func TestAutomaticBenchmarkRequiresExplicitMissingReference(t *testing.T) {
 		})
 	}
 }
+
+func TestManagedHaloMachineBinding(t *testing.T) {
+	const device = "cbb164d9-6b66-4d2f-b302-b62fd354e263"
+	for alias, class := range map[string]string{"halo395-1": "amd-ryzen-ai-max-395", "halo495-1": "amd-ryzen-ai-max-495"} {
+		r, err := ManagedHaloRequest(alias, device)
+		if err != nil || r.RequestID != device || r.ClassID != class || r.Validate() == nil {
+			t.Fatal("machine context must not act as installer approval")
+		}
+		c := &Client{}
+		if _, err := c.PlanAutomaticNativeCertification(context.Background(), r, device, "hm_dev_"+strings.Repeat("s", 32), device, "", ""); err == nil {
+			t.Fatal("accepted unsigned client")
+		}
+	}
+	if _, err := ManagedHaloRequest("other", device); err == nil {
+		t.Fatal("accepted unknown class")
+	}
+}

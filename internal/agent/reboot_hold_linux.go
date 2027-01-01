@@ -195,3 +195,29 @@ func (a *Agent) checkManagedReboot(reboot api.HostHealth, health *api.HostHealth
 	}
 	return "verified"
 }
+
+// ManagedHaloRecovery checks the live signing profile and occupancy again
+// before planning, measurement and submission. It cannot release a hold.
+func (c Config) ManagedHaloRecovery(ctx context.Context) (State, error) {
+	var empty State
+	if c.Validate() != nil || !c.syntheticLab() || (c.HostName != "halo395-1" && c.HostName != "halo495-1") {
+		return empty, errors.New("managed TEST Halo required")
+	}
+	st, ok := readDeviceState(c.StateDir)
+	if !ok || st.SyntheticTermsVersion != c.TestFixtureTerms || c.validateStateScope(st) != nil || st.DeviceID == "" {
+		return empty, errors.New("managed profile mismatch")
+	}
+	stage, _ := rebootStage(c.StateDir, osMarker, kernelBoot)
+	if stage != "changed_boot" {
+		return empty, errors.New("changed boot required")
+	}
+	for _, name := range []string{leaseFile, "maintenance.json"} {
+		if _, err := os.Lstat(filepath.Join(c.StateDir, name)); !os.IsNotExist(err) {
+			return empty, errors.New("local hold or work pending")
+		}
+	}
+	if n, ok := countRunningLeaseContainers(ctx); !ok || n != 0 {
+		return empty, errors.New("idle runtime required")
+	}
+	return st, nil
+}

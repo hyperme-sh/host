@@ -70,7 +70,7 @@ func RunAutomaticNative(ctx context.Context, cfg agent.Config, state agent.State
 	if err := macDirectory(dir, true, true); err != nil {
 		return err
 	}
-	ctx = context.WithValue(ctx, automaticNativeKey{}, automaticNative{device: state.DeviceID, tenant: cfg.TenantID, shape: shape})
+	ctx = context.WithValue(ctx, automaticNativeKey{}, automaticNative{device: state.DeviceID, tenant: cfg.TenantID, shape: shape, profile: &cfg})
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Minute)
 	defer cancel()
 	protocol := []string{}
