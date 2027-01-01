@@ -255,6 +255,7 @@ func (c *Client) doJSONAttempt(ctx context.Context, method, path string, query u
  if bearer {
   scoped:=*httpClient
   scoped.CheckRedirect=func(*http.Request,[]*http.Request)error{return http.ErrUseLastResponse}
+  configureTestJobPoll(req, &scoped)
   httpClient=&scoped
  }
  resp, err := httpClient.Do(req)

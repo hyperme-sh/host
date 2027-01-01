@@ -285,3 +285,14 @@ backend is the Host collector name and the context is the matrix row size.
 The executable stays beside its libraries and Metal channel signature. Host
 checks both pins, verifies Metal trust and selects the default device for
 the requested backend. The seven-argument archive form remains a short run.
+
+## TEST job polling during Plane replacement
+
+On the [TEST Edge job route](https://github.com/hyperme-sh/controlplane-edge/blob/main/docs/features/test-job-polling.md),
+the Host gives a bodyless job GET 45 seconds and sends `X-Hypermesh-Poll-Wait: 30`.
+This leaves time to receive work after Edge reconnects. Only the default
+15-second client on the exact HTTPS TEST origin opts in. Shorter caller
+deadlines and custom client timeouts keep their original behavior.
+Heartbeats, result submissions and the shared client are unchanged.
+
+[Hypermesh design](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md)
