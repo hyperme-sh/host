@@ -58,3 +58,10 @@ class. The reviewed native catalog and shape must match. The machine reports
 measurements using the same device, tenant and request binding. Manual physical
 qualification remains unavailable. Recording the reference does not make the machine ready.
 A later pass through automatic certification must independently succeed.
+
+Managed TEST Halos resume automatic plans only for the current software
+inventory. A Host update can change the environment hash while the hardware
+shape stays the same. In that case Host keeps the old journal and requests
+a fresh run, including for first references. A lost response on unchanged
+inventory still retries the same run ID. Plane must accept new measurements
+before reboot recovery can complete.
