@@ -116,12 +116,22 @@ type NativeEvidence struct {
 	PhysicalAcceptance bool           `json:"physical_acceptance"`
 }
 
+// ManagedHaloRequest binds a scoped enrollment to its own machine signing context.
+func ManagedHaloRequest(alias, device string) (Request, error) {
+	class := haloNativeClass(alias)
+	if class == "" || !UUID.MatchString(device) {
+		return Request{}, fmt.Errorf("managed Halo identity required")
+	}
+	return Request{HostName: alias, ClassID: class, RequestID: device}, nil
+}
+
 func (c *Client) nativeCertification(ctx context.Context, r Request, device, secret, id, environment, hardware string, previous *NativeRun, evidence *NativeEvidence, firstReference, automatic bool) (NativeRun, error) {
 	var out NativeRun
 	haloClass := haloNativeClass(r.HostName)
 	metal := r.ClassID == "darwin-arm64-lab"
 	vulkan := haloClass != "" && (r.ClassID == haloClass || r.ClassID == "amd-halo-vulkan-lab")
-	if r.Validate() != nil || (!metal && !vulkan) || (firstReference && !metal && r.ClassID != "amd-halo-vulkan-lab") || !UUID.MatchString(device) || !UUID.MatchString(id) || !onboardingSecretRE.MatchString(secret) {
+	managed := r.RequestID == device && vulkan && r.ClassID == haloClass && c.machinePath != "" && (automatic || previous != nil) && !firstReference
+	if (!managed && r.Validate() != nil) || (!metal && !vulkan) || (firstReference && !metal && r.ClassID != "amd-halo-vulkan-lab") || !UUID.MatchString(device) || !UUID.MatchString(id) || !onboardingSecretRE.MatchString(secret) {
 		return out, fmt.Errorf("invalid native certification identity")
 	}
 	nonceBytes := make([]byte, 32)

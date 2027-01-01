@@ -27,3 +27,27 @@ Retry-After (Plane database admission busy), the agent waits one second and
 retries the job GET once for the same device. Cancellation stops the wait.
 Both responses share one retry. Other 503 responses go back to normal polling.
 This retry never repeats workload execution or result submission.
+
+### Managed Halo reboot diagnostics
+
+The owner status endpoint reports the running build number alongside a bounded
+`reboot_reason`. Compare it with the signed release channel before attributing
+a failure to the current release. A build number alone does not attest a signature.
+`os_reboot_required` indicates an OS marker and requires separate maintenance
+authority. A missing checkpoint can be normal before the first hold and supplies
+no clearance. Invalid state, the same boot, unknown occupancy, pending work,
+maintenance or unavailable Vulkan resources prevent verification.
+
+After a changed boot, `waiting_certification` requires a fresh environment-bound
+Plane verdict. Automatic native collection still needs provisioned reviewed
+inputs and a matching registration. A verified checkpoint reports explicit
+readiness on the next heartbeat. No diagnostic reboots a host or deletes state.
+
+For the two synthetic TEST slots the signed machine context uses the enrolled
+device as request ID. No browser journal is created. The provisioned
+`native-certification.json` keeps the existing absolute model and runtime
+paths. Its `registration_plan_sha256` binds the public scope by hashing the
+Plane origin, tenant UUID, device UUID and lowercase host alias in that order,
+joined by LF with no trailing newline. This scope digest conveys no approval.
+Plane supplies the reviewed pins and checks the machine credential on every
+transition. The collector rechecks occupancy, boot and hardware before reporting.

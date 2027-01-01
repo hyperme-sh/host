@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/FyberLabs/hypermesh-host/internal/agent"
 	"github.com/FyberLabs/hypermesh-host/internal/certmeasure"
 	"github.com/FyberLabs/hypermesh-host/internal/hardware"
 	"github.com/FyberLabs/hypermesh-host/internal/hostregistration"
@@ -32,9 +33,17 @@ func runHaloNativeCertification(ctx context.Context, args []string, out, diagnos
 			return 1
 		}
 	}
+	dir, load := haloState, haloNativeInstallation
+	if settings, ok := nativeAutomatic(ctx); ok && settings.profile != nil && settings.profile.SyntheticLabReceiptCurrent() {
+		cfg := *settings.profile
+		dir = cfg.StateDir
+		load = func(ctx context.Context, digest, path string) (nativeInstallation, error) {
+			return managedHaloInstallation(ctx, cfg, digest)
+		}
+	}
 	return runNativeCertification(ctx, args, out, diagnostic, planning, nativeDeps{
-		installation: haloNativeInstallation,
-		stateDir:     haloState,
+		installation: load,
+		stateDir:     dir,
 		lock:         lockSetupState,
 		backend:      "vulkan",
 		inventory: func(ctx context.Context) (string, string, error) {
@@ -47,7 +56,7 @@ func runHaloNativeCertification(ctx context.Context, args []string, out, diagnos
 		remote: func(base, tenant string) (nativeRemote, error) {
 			client, err := hostregistration.New(base, tenant)
 			if err == nil {
-				client.SetMachineIdentity(filepath.Join(haloState, "machine-identity.json"))
+				client.SetMachineIdentity(filepath.Join(dir, "machine-identity.json"))
 			}
 			return client, err
 		},
@@ -178,4 +187,32 @@ func haloNativeInstallation(_ context.Context, digest, agentPlanPath string) (na
 		return nil
 	}
 	return nativeInstallation{journal: journal, plane: network.Plane, tenant: plan.TenantID, check: check}, nil
+}
+
+// The declared machine slot has no browser registration journal. Bind the
+// provisioned plan to the public enrollment scope and use the existing signer.
+func managedHaloInstallation(ctx context.Context, cfg agent.Config, digest string) (nativeInstallation, error) {
+	st, err := cfg.ManagedHaloRecovery(ctx)
+	if err != nil {
+		return nativeInstallation{}, err
+	}
+	if digest != macDigest([]byte(strings.Join([]string{cfg.ControlPlaneURL, cfg.TenantID, st.DeviceID, cfg.HostName}, "\n"))) {
+		return nativeInstallation{}, fmt.Errorf("managed native scope changed")
+	}
+	req, err := hostregistration.ManagedHaloRequest(cfg.HostName, st.DeviceID)
+	if err != nil {
+		return nativeInstallation{}, err
+	}
+	check := func(ctx context.Context) error {
+		current, err := cfg.ManagedHaloRecovery(ctx)
+		if err != nil || current.DeviceID != st.DeviceID || current.DeviceSecret != st.DeviceSecret {
+			return fmt.Errorf("managed native profile unavailable")
+		}
+		facts := hardware.Detect(ctx).Facts
+		if ctx.Err() != nil || !haloAliasMatches(cfg.HostName, facts.Processor) || !facts.Vulkan || facts.StrixHaloGTTFreeBytes <= 0 {
+			return fmt.Errorf("matching idle Vulkan device required")
+		}
+		return nil
+	}
+	return nativeInstallation{journal: registrationJournal{Request: req, DeviceID: st.DeviceID, DeviceSecret: st.DeviceSecret}, plane: cfg.ControlPlaneURL, tenant: cfg.TenantID, check: check}, nil
 }

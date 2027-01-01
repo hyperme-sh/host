@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"github.com/FyberLabs/hypermesh-host/internal/buildinfo"
 	"bytes"
 	"context"
 	"crypto/rand"
@@ -90,6 +91,8 @@ type ownerStatusResponse struct {
 	RecoveryNotice *watchdog.Notice `json:"recovery_notice,omitempty"`
 	RebootRequired  *bool `json:"reboot_required,omitempty"`
 	PostRebootReady *bool `json:"post_reboot_ready,omitempty"`
+	RebootReason string `json:"reboot_reason,omitempty"`
+	RunningBuild int `json:"running_build,omitempty"`
  Maintenance bool `json:"maintenance"`
  WorkPending bool `json:"work_pending"`
 	DeviceID  string            `json:"device_id"`
@@ -261,6 +264,7 @@ func (a *Agent) ownerStatus(ctx context.Context) ownerStatusResponse {
 	out := ownerStatusResponse{
 		RecoveryNotice: watchdog.ReadNotice(a.cfg.StateDir),
 		RebootRequired: reboot.RebootRequired, PostRebootReady: reboot.PostRebootReady,
+		RebootReason: a.managedRebootReason(), RunningBuild: buildinfo.CurrentBuild(),
  Maintenance:a.maintenanceHeld(), WorkPending:a.pendingResult.Load(),
 		DeviceID:  strings.TrimSpace(a.state.DeviceID),
 		SellState: sell.SellState,
