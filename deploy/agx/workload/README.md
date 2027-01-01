@@ -56,16 +56,16 @@ NVIDIA does not publish `l4t-jetpack` for JP7.x / L4T r39.2.1 (NGC catalog lates
 This recipe compiles llama.cpp in-image, so the default is **devel**:
 
 ```text
-nvcr.io/nvidia/cuda:13.5.1-devel-ubuntu24.04
+nvcr.io/nvidia/cuda:13.2.1-devel-ubuntu24.04
 ```
 
-Runtime alternative if a later recipe only copies a prebuilt binary: `nvcr.io/nvidia/cuda:13.5.1-runtime-ubuntu24.04`. Not this recipe.
+Runtime alternative if a later recipe only copies a prebuilt binary: `nvcr.io/nvidia/cuda:13.2.1-runtime-ubuntu24.04`. Not this recipe.
 
-The container toolkit is newer than the JetPack 7.2 host CUDA **13.2.1** on Ubuntu 24.04 (SBSA / aarch64). The NGC FROM tag was **registry-listed** (linux/amd64 + linux/arm64) when this recipe was drafted. Treat the FROM as **not yet verified by an on-box build** until someone validates it here.
+That matches JetPack 7.2 host CUDA **13.2.1**, SBSA / aarch64, Ubuntu 24.04. The NGC FROM tag was **registry-listed** (linux/amd64 + linux/arm64) when this recipe was drafted. Treat the FROM as **not yet verified by an on-box build** until someone validates it here.
 
 **L4T major MUST match the host (r39).** Orin is **sm_87** (`CMAKE_CUDA_ARCHITECTURES="87;110"`).
 
-If 13.5.1 hits the driver-allowlist gap on-box, keep **13.0.0 only** as the documented fallback: `nvcr.io/nvidia/cuda:13.0.0-devel-ubuntu24.04` with `-e NVIDIA_DISABLE_REQUIRE=true`. That is an on-box rescue, not a second default FROM.
+If 13.2.1 hits the driver-allowlist gap on-box, keep **13.0.0 only** as the documented fallback: `nvcr.io/nvidia/cuda:13.0.0-devel-ubuntu24.04` with `-e NVIDIA_DISABLE_REQUIRE=true`. That is an on-box rescue, not a second default FROM.
 
 Plain `cuda:*-ubuntu24.04` does **not** ship Jetson cuDNN / TensorRT. llama.cpp CUDA decode usually does not need TRT. Only add packages from `repo.download.nvidia.com/jetson` r39.2 if a later workload needs them.
 

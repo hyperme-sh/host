@@ -6,10 +6,10 @@
 # There is no l4t-jetpack:r39.2.1 image. Do not use whitesscott/l4t-jetpack.
 #
 # Default base image (compile llama.cpp in-image):
-#   nvcr.io/nvidia/cuda:13.5.1-devel-ubuntu24.04
+#   nvcr.io/nvidia/cuda:13.2.1-devel-ubuntu24.04
 # Runtime alternative (copy a prebuilt binary only; not this recipe):
-#   nvcr.io/nvidia/cuda:13.5.1-runtime-ubuntu24.04
-# The container toolkit is newer than JetPack 7.2 host CUDA 13.2.1. Tag was registry-listed
+#   nvcr.io/nvidia/cuda:13.2.1-runtime-ubuntu24.04
+# Matches JetPack 7.2 host CUDA 13.2.1. Tag was registry-listed
 # (linux/amd64 + linux/arm64). Not an on-box pull; not yet verified by an on-box build.
 #
 # Build this ON the AGX after the JetPack 7.2.1 / L4T R39.2.1 overlay:
@@ -25,7 +25,7 @@
 # (not x86 --gpus). Host driver supplies the real libcuda.so.1.
 # Orin sm_87 and Thor sm_110 share this Jetson image.
 #
-# Fallback only if 13.5.1 driver-allowlist rejects on-box:
+# Fallback only if 13.2.1 driver-allowlist rejects on-box:
 #   FROM nvcr.io/nvidia/cuda:13.0.0-devel-ubuntu24.04
 #   and docker build/run -e NVIDIA_DISABLE_REQUIRE=true
 # That is an on-box rescue, not a second default FROM.
