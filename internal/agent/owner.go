@@ -269,7 +269,7 @@ func (a *Agent) ownerStatus(ctx context.Context) ownerStatusResponse {
 		DeviceID:  strings.TrimSpace(a.state.DeviceID),
 		SellState: sell.SellState,
 		Until:     sell.Until,
-		Backend:   runtime.NVIDIALogLabel,
+		Backend:   runtime.HostLogLabel(),
 		PathB:     a.ownerPathB(ctx),
 	}
 	if sell.SellState == api.SellPaused && !out.Maintenance {

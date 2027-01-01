@@ -18,3 +18,5 @@ cannot be distinguished from a human request. Check with the owner before using
 Failed compact and Path B job results carry a bounded unbenchable_reason
 code. Plane uses the latest result, so a successful retry clears the indicator.
 The separate sustained endpoint keeps its existing wire format.
+
+The local owner status backend matches the host image label in the heartbeat log. It describes the default backend of the installed binary. Use measured job results to identify the runtime used for a benchmark.

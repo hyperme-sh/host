@@ -474,7 +474,7 @@ func TestOwnerStatusJSONNoSecrets(t *testing.T) {
 	if !body.PathB.CompletionsUp {
 		t.Fatal("completions endpoint was up")
 	}
-	if body.Backend != runtime.NVIDIALogLabel {
+	if body.Backend != runtime.HostLogLabel() {
 		t.Fatalf("backend %q", body.Backend)
 	}
 	if _, err := os.Stat(ownerEffectsPath(a.cfg.StateDir)); !os.IsNotExist(err) {
