@@ -14,6 +14,7 @@ import (
 
 	"github.com/FyberLabs/hypermesh-host/internal/agent"
 	"github.com/FyberLabs/hypermesh-host/internal/hostregistration"
+	"github.com/FyberLabs/hypermesh-host/internal/telem"
 )
 
 func automaticNativeInputs() (registration, model, binary string, err error) {
@@ -77,7 +78,17 @@ func RunAutomaticNative(ctx context.Context, cfg agent.Config, state agent.State
 	if nativeAutomaticHalo {
 		protocol = []string{"--halo-test"}
 	}
-	path, err := automaticNativePlanPath(dir, shape, registration, false)
+	// Unanswered requests have no Plane expiry. A Host update changes
+	// the inventory even when the registration and shape stay the same.
+	environment := ""
+	if nativeAutomaticHalo && cfg.SyntheticLabReceiptCurrent() {
+		snapshot, err := telem.Default().Collect(ctx)
+		if err != nil || !strings.HasPrefix(snapshot.EnvironmentHash, "sha256:") || !macSHA.MatchString(strings.TrimPrefix(snapshot.EnvironmentHash, "sha256:")) {
+			return fmt.Errorf("managed native environment unavailable")
+		}
+		environment = snapshot.EnvironmentHash
+	}
+	path, err := automaticNativePlanPath(dir, shape, registration, environment, false)
 	if err != nil {
 		return err
 	}
@@ -87,7 +98,7 @@ func RunAutomaticNative(ctx context.Context, cfg agent.Config, state agent.State
 		if strings.TrimSpace(diagnostic.String()) != hostregistration.ErrNativeBenchmarkRequired.Error() {
 			return fmt.Errorf("automatic native planning failed")
 		}
-		path, err = automaticNativePlanPath(dir, shape, registration, true)
+		path, err = automaticNativePlanPath(dir, shape, registration, environment, true)
 		if err != nil {
 			return err
 		}
@@ -117,7 +128,7 @@ func RunAutomaticNative(ctx context.Context, cfg agent.Config, state agent.State
 	return nil
 }
 
-func automaticNativePlanPath(dir, shape, registration string, firstReference bool) (string, error) {
+func automaticNativePlanPath(dir, shape, registration, environment string, firstReference bool) (string, error) {
 	prefix := filepath.Join(dir, "run-"+strings.TrimPrefix(shape, "sha256:")+"-")
 	if firstReference {
 		prefix = filepath.Join(dir, "reference-"+strings.TrimPrefix(shape, "sha256:")+"-")
@@ -139,7 +150,7 @@ func automaticNativePlanPath(dir, shape, registration string, firstReference boo
 		if err := macDecode(raw, &existing); err != nil {
 			return "", err
 		}
-		if existing.RegistrationSHA == registration && (existing.Run == nil || existing.Run.ExpiresAt.After(time.Now())) {
+		if existing.RegistrationSHA == registration && (environment == "" || existing.Environment == environment) && (existing.Run == nil || existing.Run.ExpiresAt.After(time.Now())) {
 			path = matches[i]
 		}
 		break

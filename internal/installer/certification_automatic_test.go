@@ -3,6 +3,9 @@
 package installer
 
 import (
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -42,5 +45,43 @@ func TestMissingNativeInputFileUsesEnvironment(t *testing.T) {
 	inputs, err := readNativeProvisionedInputs(t.TempDir())
 	if err != nil || inputs.Registration != digest || inputs.Model != "/var/lib/model.gguf" {
 		t.Fatalf("expected provisioned environment fallback: %v", err)
+	}
+}
+
+func TestManagedHaloPendingPlanAfterAgentUpdate(t *testing.T) {
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := strings.Repeat("a", 64)
+	shape := "sha256:" + digest
+	old := "sha256:" + strings.Repeat("b", 64)
+	current := "sha256:" + strings.Repeat("c", 64)
+	for _, reference := range []bool{false, true} {
+		selectPath := func(environment string) string {
+			t.Helper()
+			path, err := automaticNativePlanPath(dir, shape, digest, environment, reference)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return path
+		}
+		pending := selectPath(old)
+		data, err := json.Marshal(nativePlan{Schema: 1, RegistrationSHA: digest, AutomaticShape: shape, Environment: old, FirstReference: reference})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(pending, data, 0600); err != nil {
+			t.Fatal(err)
+		}
+		if selectPath(old) != pending || selectPath("") != pending {
+			t.Fatal("lost retry identity")
+		}
+		if selectPath(current) == pending {
+			t.Fatal("stale pending request blocks current inventory")
+		}
+		if selectPath(old) != pending {
+			t.Fatal("prior journal lost")
+		}
 	}
 }
