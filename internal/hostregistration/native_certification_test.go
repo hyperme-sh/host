@@ -135,6 +135,15 @@ func TestNativeVulkanManifestBindsHardwareClassAndDevice(t *testing.T) {
 			if reference.Validate() == nil {
 				t.Fatal("accepted first-reference collection for a production hardware class")
 			}
+			reference.ShapeSignature = "sha256:" + strings.Repeat("9", 64)
+			reference.CatalogID = "native-llama-3.1-8b-q4-" + reference.ClassID
+			if err := reference.Validate(); err != nil {
+				t.Fatal(err)
+			}
+			reference.CatalogID = "other"
+			if reference.Validate() == nil {
+				t.Fatal("accepted unrelated reference catalog")
+			}
 			wrong := m
 			wrong.Device = "MTL0"
 			if wrong.Validate() == nil {
@@ -179,7 +188,26 @@ func TestManagedHaloMachineBinding(t *testing.T) {
 		if err != nil || r.RequestID != device || r.ClassID != class || r.Validate() == nil {
 			t.Fatal("machine context must not act as installer approval")
 		}
-		c := &Client{}
+		c := &Client{base: "https://api.test.hyperme.sh", tenant: testTenant}
+		if c.managedHaloRun(r, device, true, nil) {
+			t.Fatal("missing machine identity")
+		}
+		c.SetMachineIdentity("fixture")
+		if !c.managedHaloRun(r, device, true, nil) || c.managedHaloRun(r, device, false, nil) {
+			t.Fatal("unexpected automatic or manual identity")
+		}
+		prior := &NativeRun{DeviceID: device, RequestID: device, TenantID: testTenant, Manifest: NativeManifest{ClassID: class, Purpose: NativeReferencePurpose}}
+		if !c.managedHaloRun(r, device, false, prior) {
+			t.Fatal("reference report lost its binding")
+		}
+		prior.DeviceID = "other"
+		if c.managedHaloRun(r, device, false, prior) {
+			t.Fatal("accepted another device")
+		}
+		if _, err := c.PlanNativeReference(context.Background(), r, device, "hm_dev_"+strings.Repeat("s", 32), device, "", ""); err == nil || err.Error() != "invalid native certification identity" {
+			t.Fatal("manual physical qualification")
+		}
+		c.SetMachineIdentity("")
 		if _, err := c.PlanAutomaticNativeCertification(context.Background(), r, device, "hm_dev_"+strings.Repeat("s", 32), device, "", ""); err == nil {
 			t.Fatal("accepted unsigned client")
 		}

@@ -70,7 +70,8 @@ func (m NativeManifest) Validate() error {
 	vulkan := oneOf(m.HardwareClassID, "amd-ryzen-ai-max-395", "amd-ryzen-ai-max-495") &&
 		(m.ClassID == m.HardwareClassID || m.ClassID == "amd-halo-vulkan-lab") &&
 		m.Protocol == NativeVulkanProtocol && m.OS == "linux" && m.Arch == "amd64" && m.Device == "Vulkan0" &&
-		(m.Purpose == nativeCertificatePurpose || m.ClassID == "amd-halo-vulkan-lab")
+		(m.Purpose == nativeCertificatePurpose || m.ClassID == "amd-halo-vulkan-lab" ||
+			(m.ShapeSignature != "" && m.CatalogID == "native-llama-3.1-8b-q4-"+m.ClassID))
 	if (!metal && !vulkan) || !validPurpose || m.Samples != 3 || m.GeneratedTokens != 32 || m.PhysicalAcceptance || m.ThermalC != nil || !oneOf(m.SuiteID, "pack-v1", "thin-v1") || m.CatalogID == "" || !regexp.MustCompile(`^sha256:[a-f0-9]{64}$`).MatchString(m.FileHash) || !hashRE.MatchString(m.RuntimeSHA256) || !hashRE.MatchString(m.Hardware) || !regexp.MustCompile(`^[a-f0-9]{40}$`).MatchString(m.CollectorCommit) || !regexp.MustCompile(`^sha256:[a-f0-9]{64}$`).MatchString(m.EnvironmentHash) || m.ContextTokens < 512 || m.ContextTokens > 131072 || m.SizeBytes <= 0 || m.SizeBytes > 512<<30 || math.IsNaN(m.DecodeTokS) || math.IsInf(m.DecodeTokS, 0) {
 		return fmt.Errorf("unsupported or incomplete native certificate manifest")
 	}
@@ -125,13 +126,20 @@ func ManagedHaloRequest(alias, device string) (Request, error) {
 	return Request{HostName: alias, ClassID: class, RequestID: device}, nil
 }
 
+func (c *Client) managedHaloRun(r Request, device string, automatic bool, previous *NativeRun) bool {
+	class := haloNativeClass(r.HostName)
+	return class != "" && r.ClassID == class && r.RequestID == device && c.machinePath != "" &&
+		(automatic || (previous != nil && previous.DeviceID == device && previous.RequestID == device &&
+			previous.TenantID == c.tenant && previous.Manifest.ClassID == class))
+}
+
 func (c *Client) nativeCertification(ctx context.Context, r Request, device, secret, id, environment, hardware string, previous *NativeRun, evidence *NativeEvidence, firstReference, automatic bool) (NativeRun, error) {
 	var out NativeRun
 	haloClass := haloNativeClass(r.HostName)
 	metal := r.ClassID == "darwin-arm64-lab"
 	vulkan := haloClass != "" && (r.ClassID == haloClass || r.ClassID == "amd-halo-vulkan-lab")
-	managed := r.RequestID == device && vulkan && r.ClassID == haloClass && c.machinePath != "" && (automatic || previous != nil) && !firstReference
-	if (!managed && r.Validate() != nil) || (!metal && !vulkan) || (firstReference && !metal && r.ClassID != "amd-halo-vulkan-lab") || !UUID.MatchString(device) || !UUID.MatchString(id) || !onboardingSecretRE.MatchString(secret) {
+	managed := c.managedHaloRun(r, device, automatic, previous)
+	if (!managed && r.Validate() != nil) || (!metal && !vulkan) || (firstReference && !metal && r.ClassID != "amd-halo-vulkan-lab" && (!managed || c.base != "https://api.test.hyperme.sh")) || !UUID.MatchString(device) || !UUID.MatchString(id) || !onboardingSecretRE.MatchString(secret) {
 		return out, fmt.Errorf("invalid native certification identity")
 	}
 	nonceBytes := make([]byte, 32)

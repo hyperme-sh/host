@@ -51,3 +51,10 @@ Plane origin, tenant UUID, device UUID and lowercase host alias in that order,
 joined by LF with no trailing newline. This scope digest conveys no approval.
 Plane supplies the reviewed pins and checks the machine credential on every
 transition. The collector rechecks occupancy, boot and hardware before reporting.
+
+When TEST Plane explicitly reports a missing reference, the automatic machine
+client can request the separate first-reference plan for its physical Halo
+class. The reviewed native catalog and shape must match. The machine reports
+measurements using the same device, tenant and request binding. Manual physical
+qualification remains unavailable. Recording the reference does not make the machine ready.
+A later pass through automatic certification must independently succeed.
