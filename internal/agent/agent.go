@@ -28,6 +28,7 @@ import (
 
 // Agent is the host process.
 type Agent struct {
+	rebootReason atomic.Pointer[string]
 	nativeHeartbeat  atomic.Pointer[api.HeartbeatResponse]
 	nativeRetryAfter time.Time
 	shapeMu          sync.Mutex
@@ -833,7 +834,7 @@ func (a *Agent) pullAndRun(ctx context.Context) error {
 		a.maintenanceMu.Unlock()
 	}
 	if hb := a.nativeHeartbeat.Load(); a.cfg.RunAutomaticNative != nil && hb != nil &&
-		hb.DeviceID == a.state.DeviceID && hb.NativeCertificationDue &&
+		hb.DeviceID == a.state.DeviceID && hb.NativeCertificationDue && a.nativeRebootAllowed() &&
 		strings.HasPrefix(hb.HardwareShapeSignature, "sha256:") && len(hb.HardwareShapeSignature) == 71 &&
 		time.Since(hb.AcceptedAt) >= 0 && time.Since(hb.AcceptedAt) <= 2*time.Minute &&
 		(posture.SellState == api.SellPaused || posture.SellState == api.SellSelling || rebootHeld(a.rebootHealth())) &&

@@ -39,7 +39,7 @@ func (a *Agent) rebootHealth() api.HostHealth {
 	if a.cfg.StateDir == "" {
 		return api.HostHealth{}
 	}
-	return observeReboot(a.cfg.StateDir, "/run/reboot-required", "/proc/sys/kernel/random/boot_id")
+	return observeReboot(a.cfg.StateDir, osMarker, kernelBoot)
 }
 
 func observeReboot(dir, marker, bootFile string) api.HostHealth {
@@ -91,25 +91,107 @@ func confirmPostRebootReadiness(dir, boot, marker string) error {
 	return writeJSON0600(path, hold)
 }
 
-// Isolated managed Halo profiles don't use the default installer state path.
-// Recheck their local runtime and require fresh certification from their own
-// Plane after a changed boot before clearing the profile's hold.
+const osMarker = "/run/reboot-required"
+const kernelBoot = "/proc/sys/kernel/random/boot_id"
+
+func (a *Agent) managedHalo() bool {
+	return a.cfg.ManagedDeviceID != "" && strings.HasPrefix(strings.ToLower(a.cfg.HostName), "halo")
+}
+
+// Re-read local facts instead of treating a previous heartbeat as proof of a boot.
+func rebootStage(dir, marker, bootFile string) (string, string) {
+	if _, err := os.Lstat(marker); err == nil {
+		return "os_reboot_required", ""
+	} else if !os.IsNotExist(err) {
+		return "marker_unreadable", ""
+	}
+	hold, err := readRebootHold(filepath.Join(dir, rebootHoldFile))
+	if os.IsNotExist(err) {
+		return "checkpoint_missing", ""
+	}
+	if err != nil {
+		return "checkpoint_invalid", ""
+	}
+	raw, err := os.ReadFile(bootFile)
+	boot := strings.TrimSpace(string(raw))
+	if err != nil || boot == "" {
+		return "boot_unknown", ""
+	}
+	if boot == hold.PendingBoot {
+		return "same_boot", boot
+	}
+	if hold.VerifiedBoot == boot {
+		return "verified", boot
+	}
+	return "changed_boot", boot
+}
+
+func (a *Agent) managedRebootReason() string {
+	if !a.managedHalo() {
+		return ""
+	}
+	stage, _ := rebootStage(a.cfg.StateDir, osMarker, kernelBoot)
+	if reason := a.rebootReason.Load(); stage == "changed_boot" && reason != nil {
+		return *reason
+	}
+	return stage
+}
+
+func (a *Agent) nativeRebootAllowed() bool {
+	if !a.managedHalo() {
+		return true
+	}
+	switch a.managedRebootReason() {
+	case "checkpoint_missing", "verified", "waiting_certification":
+		return true
+	}
+	return false
+}
+
 func (a *Agent) verifyManagedReboot(ctx context.Context, reboot api.HostHealth, health *api.HostHealth, boot, environment string, hb api.HeartbeatResponse) {
-	if !rebootHeld(reboot) || reboot.RebootRequired == nil || *reboot.RebootRequired ||
-		a.cfg.ManagedDeviceID == "" || !strings.HasPrefix(strings.ToLower(a.cfg.HostName), "halo") ||
-		a.maintenanceHeld() || a.cfg.Validate() != nil || boot == "" || environment == "" ||
-		hb.DeviceID != a.state.DeviceID || hb.EffectiveCertificationState() != api.PathBGreen ||
-		health.LeaseContainerCount == nil || *health.LeaseContainerCount != 0 ||
-		a.localLease() != nil {
+	if !a.managedHalo() {
 		return
 	}
-	probe, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	facts := hardware.Detect(probe).Facts
-	if probe.Err() != nil || !facts.Vulkan || facts.StrixHaloGTTFreeBytes <= 0 {
-		return
+	reason := a.checkManagedReboot(reboot, health, boot, environment, hb, osMarker, kernelBoot, func() bool {
+		probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+		defer cancel()
+		facts := hardware.Detect(probe).Facts
+		return probe.Err() == nil && facts.Vulkan && facts.StrixHaloGTTFreeBytes > 0
+	})
+	a.rebootReason.Store(&reason)
+}
+
+func (a *Agent) checkManagedReboot(reboot api.HostHealth, health *api.HostHealth, boot, environment string, hb api.HeartbeatResponse, marker, bootFile string, runtimeReady func() bool) string {
+	stage, current := rebootStage(a.cfg.StateDir, marker, bootFile)
+	if stage != "changed_boot" {
+		return stage
 	}
-	if err := ConfirmPostRebootReadiness(a.cfg.StateDir, boot); err != nil {
-		a.log.Warn("Post-reboot readiness remains held", "err", err)
+	if !rebootHeld(reboot) || reboot.RebootRequired == nil || *reboot.RebootRequired || current != boot {
+		return "waiting_heartbeat"
 	}
+	if a.cfg.Validate() != nil || !strings.EqualFold(a.state.DeviceID, a.cfg.ManagedDeviceID) || hb.DeviceID != a.state.DeviceID || environment == "" {
+		return "profile_mismatch"
+	}
+	if age := time.Since(hb.AcceptedAt); age < 0 || age > 2*time.Minute {
+		return "waiting_heartbeat"
+	}
+	if a.maintenanceHeld() {
+		return "maintenance"
+	}
+	if health == nil || health.LeaseContainerCount == nil {
+		return "occupancy_unknown"
+	}
+	if _, err := os.Lstat(filepath.Join(a.cfg.StateDir, leaseFile)); !os.IsNotExist(err) || *health.LeaseContainerCount != 0 || a.currentLease() != nil || a.pendingResult.Load() {
+		return "work_pending"
+	}
+	if !runtimeReady() {
+		return "runtime_unavailable"
+	}
+	if hb.EffectiveCertificationState() != api.PathBGreen || hb.NativeCertificationDue || !hb.RebootCertificationCurrent {
+		return "waiting_certification"
+	}
+	if err := confirmPostRebootReadiness(a.cfg.StateDir, boot, marker); err != nil {
+		return "checkpoint_write_failed"
+	}
+	return "verified"
 }
