@@ -296,3 +296,11 @@ deadlines and custom client timeouts keep their original behavior.
 Heartbeats, result submissions and the shared client are unchanged.
 
 [Hypermesh design](https://github.com/hyperme-sh/docs/blob/main/design/v0-plus-design-paper.md)
+
+### Metal failure reporting
+
+A failed native collection can still write a report. Host reads its failure
+code to distinguish lease checks, input drift, identity checks, memory,
+workload and report failures. Unknown codes become `metal_collector_failed`.
+Host never submits a measurement from a nonzero collector exit or forwards
+the local report path or diagnostic text.

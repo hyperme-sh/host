@@ -17,7 +17,7 @@ import (
 func init() { nativeFleetMeasure = measureMetalFleet }
 
 func measureMetalFleet(ctx context.Context, job api.Job, model, state string) pathb.Result {
-	fail := pathb.Result{Reason: "fleet_measurement_failed"}
+	fail := pathb.Result{Reason: "metal_staging_failed"}
 	// Always use a private job directory below the system root home.
 	// Neither agent state nor environment selects the executable path.
 	dir, err := os.MkdirTemp("/private/var/root", "fleet-metal-")
@@ -37,6 +37,7 @@ func measureMetalFleet(ctx context.Context, job api.Job, model, state string) pa
 	args := []string{"--backend", "metal", "--runtime-file", binary, "--runtime-sha256", observed,
 		"--model-file", model, "--model-sha256", strings.TrimPrefix(job.FileHash, "sha256:"), "--state-dir", state,
 		"--context-tokens", strconv.Itoa(job.CertificationContextTokens), "--generated-tokens", "512", "--artifact-dir", dir}
+	fail.Reason = "metal_report_invalid"
 	var elapsed float64
 	var count int
 	var collector string
@@ -44,12 +45,22 @@ func measureMetalFleet(ctx context.Context, job api.Job, model, state string) pa
 	warm := true
 	for int(elapsed*1000) < p.MinMS || count < 2 {
 		var out strings.Builder
-		if ctx.Err() != nil || certmeasure.Run(ctx, args, &out, io.Discard) != 0 {
-			return fail
+		if ctx.Err() != nil {
+			return pathb.Result{Reason: "certification observation timed out"}
+		}
+		exit := certmeasure.Run(ctx, args, &out, io.Discard)
+		if out.Len() == 0 {
+			return pathb.Result{Reason: "metal_collector_failed"}
 		}
 		raw, err := os.ReadFile(strings.TrimSpace(out.String()))
 		var r certmeasure.Report
-		if err != nil || json.Unmarshal(raw, &r) != nil || r.MeasurementState != "passed" || r.Backend != "metal" ||
+		if err != nil || json.Unmarshal(raw, &r) != nil {
+			return fail
+		}
+		if exit != 0 {
+			return pathb.Result{Reason: metalFailure(r.FailureCode)}
+		}
+		if r.FailureCode != "" || r.MeasurementState != "passed" || r.Backend != "metal" ||
 			r.EnvironmentHash != job.EnvironmentHash || r.RuntimeSHA256 != observed || "sha256:"+r.ModelSHA256 != job.FileHash ||
 			len(r.CollectorCommit) != 40 || len(r.Samples) != 3 || r.ContextTokens != job.CertificationContextTokens || r.GeneratedTokens != 512 {
 			return fail
