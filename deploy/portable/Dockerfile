@@ -28,5 +28,11 @@ RUN set -eu; \
     cp -a /build/bin/lib*.so* /usr/local/lib/; ldconfig; \
     rm -rf /src /build; \
     llama-server --version; llama-bench --help >/dev/null
+# Build 321 selects the architecture-qualified name. Mesa now ships the short name.
+RUN if [ "$BACKEND" = llama-cpp-vulkan ]; then \
+      set -eu; cd /usr/share/vulkan/icd.d; \
+      if [ ! -f radeon_icd.x86_64.json ]; then ln -s radeon_icd.json radeon_icd.x86_64.json; fi; \
+      python3 -c 'import ctypes,json,os; paths=["radeon_icd.x86_64.json"] + (["radeon_icd.json"] if os.path.exists("radeon_icd.json") else []); libs=[json.load(open(path))["ICD"]["library_path"] for path in paths]; assert all(os.path.basename(lib)=="libvulkan_radeon.so" for lib in libs); [ctypes.CDLL(lib) for lib in libs]'; \
+    fi
 USER 65532:65532
 ENTRYPOINT ["llama-server"]

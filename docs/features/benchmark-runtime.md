@@ -65,3 +65,12 @@ shape stays the same. In that case Host keeps the old journal and requests
 a fresh run, including for first references. A lost response on unchanged
 inventory still retries the same run ID. Plane must accept new measurements
 before reboot recovery can complete.
+
+### Halo Vulkan driver discovery
+
+The portable image supplies the architecture-qualified RADV manifest for
+existing agents. Its build checks the selected Mesa library loads. New agents
+prefer the short Mesa filename, falling back to the x86_64 name. Both loader
+variables select only RADV. A missing manifest stops launch before inference.
+TEST qualification requires accepted signed fleet measurements on both physical
+Halo classes. A successful native reference alone does not establish this.
