@@ -53,3 +53,25 @@ func stageMetalModel(dir, model string) (string, error) {
 	}
 	return path, closeErr
 }
+
+// Keep collector diagnostics local. Only fixed categories reach Plane.
+func metalFailure(code string) string {
+    switch code {
+    case "active_lease", "lease_state_unavailable":
+        return "metal_lease_blocked"
+    case "model_unavailable_or_pin_mismatch":
+        return "model_identity_mismatch"
+    case "runtime_unavailable_or_pin_mismatch", "metal_runtime_signature_or_architecture_invalid":
+        return "runtime_identity_mismatch"
+    case "insufficient_observed_memory", "unsupported_backend", "device_backend_mismatch":
+        return "backend_or_memory_unavailable"
+    case "input_drift", "input_or_hardware_drift":
+        return "metal_input_drift"
+    case "workload_failed_or_timeout":
+        return "metal_workload_failed"
+    case "invalid_measurement":
+        return "metal_report_invalid"
+    default:
+        return "metal_collector_failed"
+    }
+}
