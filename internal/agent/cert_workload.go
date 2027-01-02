@@ -221,11 +221,11 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 	if adapter {
 		probe = runner.FleetReady
 	}
-	observer, observe := starter.(interface {
+	observer, canObserve := starter.(interface {
 		CertificationFailure(context.Context, *runtime.Handle) string
 	})
 	var check func(context.Context) string
-	if observe && a.certEndpoint == "" {
+	if canObserve && a.certEndpoint == "" {
 		check = func(ctx context.Context) string { return observer.CertificationFailure(ctx, handle) }
 	}
 	if reason := awaitCertification(ready, probe, check); reason != "" {
