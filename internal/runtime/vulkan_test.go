@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -96,6 +97,42 @@ func TestVulkanManagedContainerStartAndStop(t *testing.T) {
 	} {
 		if _, err := start.Start(context.Background(), refused); err == nil || len(calls) != 5 {
 			t.Fatalf("refused workload reached docker: err=%v calls=%v", err, calls)
+		}
+	}
+}
+
+func TestVulkanLauncherSelectsOnlyRADV(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("requires sh")
+	}
+	root := t.TempDir()
+	args := vulkanStartArgs(Spec{CatalogID: "test"}, "image", "/dev/dri/renderD128")
+	script := strings.NewReplacer("/usr/share/vulkan/icd.d", root, "/models/model.gguf", root+"/model", "/app/llama-server", root+"/server").Replace(args[len(args)-1])
+	write := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(root, name), []byte(body), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("model", "fixture")
+	write("server", `#!/bin/sh
+echo "$VK_DRIVER_FILES $VK_ICD_FILENAMES $1 $2"
+`)
+	write("other.json", "{}")
+	launch := func() ([]byte, error) {
+		cmd := exec.Command("sh", "-c", script)
+		cmd.Env = append(os.Environ(), "HYPERMESH_SERVE_ALIAS=test")
+		return cmd.CombinedOutput()
+	}
+	if _, err := launch(); err == nil {
+		t.Fatal("accepted unrelated driver")
+	}
+	for _, name := range []string{"radeon_icd.x86_64.json", "radeon_icd.json"} {
+		write(name, "{}")
+		out, err := launch()
+		path := filepath.Join(root, name)
+		if err != nil || strings.TrimSpace(string(out)) != path+" "+path+" --device Vulkan0" {
+			t.Fatalf("%s: %v %s", name, err, out)
 		}
 	}
 }

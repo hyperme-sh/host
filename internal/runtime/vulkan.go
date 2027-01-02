@@ -55,15 +55,17 @@ func validateVulkanImage(ref string) error {
 func vulkanStartArgs(spec Spec, ref, node string) []string {
 	// The loader can see only RADV and the one passed-through render device.
 	// The upstream server image stores llama-server in /app rather than PATH.
-	command := strings.Replace(llamaServerCommand, "exec llama-server ",
+	command := `icd=/usr/share/vulkan/icd.d/radeon_icd.json
+if [ ! -r "$icd" ]; then icd=/usr/share/vulkan/icd.d/radeon_icd.x86_64.json; fi
+[ -r "$icd" ] || exit 78
+export VK_DRIVER_FILES="$icd" VK_ICD_FILENAMES="$icd"
+` + strings.Replace(llamaServerCommand, "exec llama-server ",
 		"server=llama-server\nif [ -x /app/llama-server ]; then server=/app/llama-server; fi\n"+
 			"exec \"$server\" --device Vulkan0 --n-gpu-layers 999 ", 1)
 	spec.SingleSlot = true
 	return containerStartArgs(spec, ref, command,
 		"--runtime=runc",
-		"--device="+node+":"+node+":rw",
-		"-e", "VK_DRIVER_FILES=/usr/share/vulkan/icd.d/radeon_icd.x86_64.json",
-		"-e", "VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.x86_64.json")
+		"--device="+node+":"+node+":rw")
 }
 
 func systemVulkanRenderNode() (string, error) {
