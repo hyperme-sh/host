@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -120,12 +121,46 @@ func TestManagedRebootPrerequisites(t *testing.T) {
 				t.Fatal("premature clearance")
 			}
 			check("verified")
+			if err := a.saveSell(SellPosture{SellState: api.SellSelling}); err != nil {
+				t.Fatal(err)
+			}
+			if !a.cfg.nativeHaloBootAllowed(marker, boot) {
+				t.Fatal("verified selling Halo cannot renew after update")
+			}
+			write(marker, "")
+			if a.cfg.nativeHaloBootAllowed(marker, boot) {
+				t.Fatal("OS reboot marker ignored")
+			}
+			if err := os.Remove(marker); err != nil {
+				t.Fatal(err)
+			}
+			if err := a.saveSell(SellPosture{SellState: api.SellPaused}); err != nil {
+				t.Fatal(err)
+			}
+			if a.cfg.nativeHaloBootAllowed(marker, boot) {
+				t.Fatal("paused Halo can renew")
+			}
 			next := observeReboot(dir, marker, boot)
 			if next.PostRebootReady == nil || !*next.PostRebootReady || next.RebootRequired == nil || *next.RebootRequired {
 				t.Fatal("missing explicit readiness on next heartbeat")
 			}
 			write(filepath.Join(dir, rebootHoldFile), "invalid")
 			check("checkpoint_invalid")
+			if a.cfg.nativeHaloBootAllowed(marker, boot) {
+				t.Fatal("invalid checkpoint accepted")
+			}
 		})
+	}
+}
+
+func TestNativeFailureReason(t *testing.T) {
+	for message, want := range map[string]string{
+		"automatic native planning failed":                          "planning_failed",
+		"automatic native measurements or result submission failed": "measurement_or_submission_failed",
+		"private detail": "native_preparation_failed",
+	} {
+		if got := nativeFailureReason(errors.New(message)); got != want {
+			t.Errorf("got %s want %s", got, want)
+		}
 	}
 }

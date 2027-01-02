@@ -196,6 +196,13 @@ func (a *Agent) checkManagedReboot(reboot api.HostHealth, health *api.HostHealth
 	return "verified"
 }
 
+// A verified boot needs no recovery. Only an actively selling profile
+// may renew on it, and the checkpoint must remain untouched.
+func (c Config) nativeHaloBootAllowed(marker, bootFile string) bool {
+	stage, _ := rebootStage(c.StateDir, marker, bootFile)
+	return stage == "changed_boot" || (stage == "verified" && (&Agent{cfg: c}).loadSell().SellState == api.SellSelling)
+}
+
 // ManagedHaloRecovery checks the live signing profile and occupancy again
 // before planning, measurement and submission. It cannot release a hold.
 func (c Config) ManagedHaloRecovery(ctx context.Context) (State, error) {
@@ -207,9 +214,8 @@ func (c Config) ManagedHaloRecovery(ctx context.Context) (State, error) {
 	if !ok || st.SyntheticTermsVersion != c.TestFixtureTerms || c.validateStateScope(st) != nil || st.DeviceID == "" {
 		return empty, errors.New("managed profile mismatch")
 	}
-	stage, _ := rebootStage(c.StateDir, osMarker, kernelBoot)
-	if stage != "changed_boot" {
-		return empty, errors.New("changed boot required")
+	if !c.nativeHaloBootAllowed(osMarker, kernelBoot) {
+		return empty, errors.New("managed Halo boot or selling state prevents certification")
 	}
 	for _, name := range []string{leaseFile, "maintenance.json"} {
 		if _, err := os.Lstat(filepath.Join(c.StateDir, name)); !os.IsNotExist(err) {
