@@ -109,21 +109,20 @@ def admit(repo, version, ref, source):
             raise ValueError(f'Versioned TEST asset {name} differs from the signed manifest')
 
 
-def append_note(repo, tag, source, transition):
+def finalize_release(repo, tag, source, transition):
     previous = version_tag(transition.read_text().strip())[1:]
-    if previous == tag[1:]:
-        print(f'{tag} is already selected on the prod blob channel')
-        return
     details = release(repo, tag)
     body = details['body'] or ''
-    # A rerun after the pointer write can finish the notes once.
     transition_fields = f'\nfrom: {previous}\nto: {tag[1:]}\nsource_sha: {source}\n'
     blocks = re.findall(r'```hypermesh-promotion\n(.*?)```', body, flags=re.DOTALL)
-    if any(transition_fields in block and '\ndigest:' not in block for block in blocks):
-        return
+    recorded = any(transition_fields in block and '\ndigest:' not in block for block in blocks)
+
+    # The production signer calls this only after publishing the channel and assets.
+    payload = {'prerelease': False, 'make_latest': 'true'}
+    if previous != tag[1:] and not recorded:
+        payload['body'] = promotion_notes(body, previous, tag[1:], source)
     release_id = quote(str(int(details['id'])), safe='')
-    api(repo, f'releases/{release_id}', method='PATCH',
-        payload={'body': promotion_notes(body, previous, tag[1:], source)})
+    api(repo, f'releases/{release_id}', method='PATCH', payload=payload)
 
 
 if __name__ == '__main__':
@@ -137,6 +136,6 @@ if __name__ == '__main__':
     elif action == 'admit':
         admit(repo, args[0], os.environ['GITHUB_REF'], source)
     elif action == 'note':
-        append_note(repo, args[0], source, Path(args[1]))
+        finalize_release(repo, args[0], source, Path(args[1]))
     else:
         raise SystemExit('Unknown release operation')

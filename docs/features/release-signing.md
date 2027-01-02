@@ -7,6 +7,10 @@ publisher retains the original release key. Both verify the imported primary
 fingerprint against the selected channel before signing. The dedicated vault
 and TEST secret name come from Infra repository settings.
 
+After publishing the production Host channel and signed assets, the signer
+marks the versioned GitHub release stable and Latest. A retry can set both
+flags without adding a second promotion note. TEST builds remain prereleases.
+
 Runtime promotion targets the selected existing vX.Y.Z tag and checks its
 commit against main before login. The production signer and ACR mirror both
 require the tag identity and an immutable reusable workflow revision.

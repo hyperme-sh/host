@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+from publish_record import finalize_release
 import release_record as record
 
 REPO = 'hyperme-sh/client'
@@ -107,6 +108,31 @@ class HostPromotionTests(unittest.TestCase):
               patch('publish_record.sha256', return_value='1' * 64)):
             with self.assertRaisesRegex(ValueError, 'Versioned TEST asset agent'):
                 admit(REPO, 'v1.2.3', 'refs/tags/v1.2.3', SOURCE)
+
+
+class PromotionTests(unittest.TestCase):
+    def finalize(self, previous, body):
+        with tempfile.TemporaryDirectory() as temp:
+            transition = Path(temp) / 'previous'
+            transition.write_text(previous)
+            with (patch('publish_record.release', return_value={'id': 17, 'body': body}),
+                  patch('publish_record.api') as api,
+                  patch.dict('os.environ', GITHUB_REPOSITORY=REPO, GITHUB_ACTOR='owner',
+                             GITHUB_RUN_ID='31')):
+                finalize_release(REPO, 'v1.2.3', SOURCE, transition)
+            payload = api.call_args.kwargs['payload']
+            api.assert_called_once_with(REPO, 'releases/17', method='PATCH', payload=payload)
+            return payload
+
+    def test_promotion_and_retry_keep_one_note_and_set_both_flags(self):
+        flags = {'prerelease': False, 'make_latest': 'true'}
+        first = self.finalize('1.2.2', 'Existing notes')
+        body = first.pop('body')
+        self.assertEqual(first, flags)
+        self.assertTrue(body.startswith('Existing notes'))
+        self.assertEqual(body.count('```hypermesh-promotion'), 1)
+        self.assertEqual(self.finalize('1.2.2', body), flags)
+        self.assertEqual(self.finalize('1.2.3', 'Existing notes'), flags)
 
 
 if __name__ == '__main__':
