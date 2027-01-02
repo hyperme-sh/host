@@ -14,12 +14,39 @@ import (
 	"github.com/FyberLabs/hypermesh-host/internal/update"
 )
 
+// Only fixed admission categories may leave the local runtime.
+var (
+	errMetalTrust = errors.New("missing TEST Metal trust")
+	errMetalPin   = errors.New("missing or conflicting signed Metal identity")
+	errMetalFloor = errors.New("Metal rollback state unavailable")
+	errMetalAsset = errors.New("Metal asset staging failed")
+)
+
+func MetalAdmissionFailure(err error) string {
+	switch {
+	case errors.Is(err, errMetalTrust):
+		return "metal_trust_missing"
+	case errors.Is(err, errPointerSignature):
+		return "metal_signature_rejected"
+	case errors.Is(err, errChannelCheckpoint):
+		return "metal_checkpoint_unavailable"
+	case errors.Is(err, errMetalPin):
+		return "metal_pin_mismatch"
+	case errors.Is(err, errMetalFloor):
+		return "metal_floor_failed"
+	case errors.Is(err, errMetalAsset):
+		return "metal_asset_failed"
+	default:
+		return "metal_pointer_unavailable"
+	}
+}
+
 // StageTestMetalBench resolves the same signed TEST pointer as the container
 // runner. The native collector verifies the signature and Mach-O before use.
 func StageTestMetalBench(ctx context.Context, dir, state, expected string) (string, string, error) {
 	channel, key, fps := update.InstalledMacUpdateTrust()
 	if channel != "test" || len(key) == 0 || len(fps) == 0 {
-		return "", "", errors.New("missing TEST Metal trust")
+		return "", "", errMetalTrust
 	}
 	client := &http.Client{Timeout: 90 * time.Second}
 	current, err := currentLlamaProof(ctx, client, llamaPointerAPI, llamaActionsAPI, channel, llamaManifestAsset, func(payload, signature []byte) error { return update.VerifySignature(payload, signature, key, fps) })
@@ -31,9 +58,13 @@ func StageTestMetalBench(ctx context.Context, dir, state, expected string) (stri
 		return "", "", err
 	}
 	if err := advanceLlamaChannelFloor(state, channel, current.id); err != nil {
-		return "", "", err
+		return "", "", errMetalFloor
 	}
-	return stageMetalAsset(ctx, client, llamaTestRelease+current.source+"/llama-bench-darwin-arm64", dir, digest)
+	path, observed, err := stageMetalAsset(ctx, client, llamaTestRelease+current.source+"/llama-bench-darwin-arm64", dir, digest)
+	if err != nil {
+		return "", "", errMetalAsset
+	}
+	return path, observed, nil
 }
 
 func (p llamaProof) metalDigest(expected string) (string, error) {
@@ -42,7 +73,7 @@ func (p llamaProof) metalDigest(expected string) (string, error) {
 		return expected, nil
 	}
 	if len(p.metalBench) != 64 || (expected != "" && expected != p.metalBench) {
-		return "", errors.New("missing or conflicting signed Metal identity")
+		return "", errMetalPin
 	}
 	return p.metalBench, nil
 }
