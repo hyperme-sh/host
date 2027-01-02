@@ -28,7 +28,7 @@ import (
 
 // Agent is the host process.
 type Agent struct {
-	rebootReason atomic.Pointer[string]
+	rebootReason     atomic.Pointer[string]
 	nativeHeartbeat  atomic.Pointer[api.HeartbeatResponse]
 	nativeRetryAfter time.Time
 	shapeMu          sync.Mutex
@@ -507,15 +507,15 @@ func (a *Agent) ensureEnrolled(ctx context.Context) error {
 	a.keyDir = keyDir
 	st = State{
 		SyntheticTermsVersion: a.cfg.TestFixtureTerms,
-		ManagedScope:     a.cfg.scope(),
-		EnrollTokenHash:  tokenHash,
-		WGKeyDir:         keyDir,
-		DeviceID:         resp.DeviceID,
-		CredentialPrefix: resp.CredentialPrefix,
-		DeviceSecret:     resp.DeviceSecret,
-		TermsVersion:     accepted.Version,
-		TermsSHA256:      accepted.SHA256,
-		AcceptedAt:       accepted.AcceptedAt,
+		ManagedScope:          a.cfg.scope(),
+		EnrollTokenHash:       tokenHash,
+		WGKeyDir:              keyDir,
+		DeviceID:              resp.DeviceID,
+		CredentialPrefix:      resp.CredentialPrefix,
+		DeviceSecret:          resp.DeviceSecret,
+		TermsVersion:          accepted.Version,
+		TermsSHA256:           accepted.SHA256,
+		AcceptedAt:            accepted.AcceptedAt,
 	}
 	if err := a.saveState(st); err != nil {
 		return err
@@ -842,7 +842,7 @@ func (a *Agent) pullAndRun(ctx context.Context) error {
 		a.maintenanceMu.Lock()
 		if !a.maintenanceHeld() && time.Now().After(a.nativeRetryAfter) {
 			if err := a.cfg.RunAutomaticNative(ctx, a.cfg, a.state, hb.HardwareShapeSignature); err != nil {
-				a.log.Warn("automatic native certification did not complete")
+				a.log.Warn("automatic native certification did not complete", "reason", nativeFailureReason(err))
 			}
 			a.nativeRetryAfter = time.Now().Add(5 * time.Minute)
 		}
@@ -1797,4 +1797,22 @@ func (a *Agent) resetEnrollmentWork(ctx context.Context, device string) error {
 	a.peerPosted = false
 	a.postedPub = ""
 	return nil
+}
+
+// Never forward local paths, service responses or provisioned inputs.
+func nativeFailureReason(err error) string {
+	switch err.Error() {
+	case "automatic native planning failed":
+		return "planning_failed"
+	case "automatic native first benchmark planning failed":
+		return "reference_planning_failed"
+	case "automatic native measurements or result submission failed":
+		return "measurement_or_submission_failed"
+	case "automatic native assignment differs from approved hardware":
+		return "assignment_mismatch"
+	case "managed native environment unavailable":
+		return "inventory_unavailable"
+	default:
+		return "native_preparation_failed"
+	}
 }

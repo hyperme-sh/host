@@ -18,3 +18,13 @@ An exit alone cannot identify a specific library or permission problem.
 The owner can compare these startup reasons with `fleet_verifier_rejected`
 and `fleet_scorecard_rejected` after measurement. Host does not forward
 Docker error text, environment or container output. Workload logging stays off.
+
+## Automatic native Halo renewal
+
+A managed TEST Halo can renew after an inventory change on the same verified
+boot while selling. Each preflight rechecks the boot marker, local posture,
+profile, lease, maintenance and running containers. Plane must assign the
+native run and reserve shared capacity. Renewal leaves the checkpoint intact.
+A changed boot still uses the reboot recovery path. Automatic failure logs
+identify preparation, inventory, assignment, planning or measurement and
+submission without printing local diagnostics.
