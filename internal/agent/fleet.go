@@ -213,11 +213,11 @@ func fleetExecution(job api.Job) (api.Job, bool) {
 // fleetFailureReason keeps local error details out of Plane job results.
 func fleetFailureReason(reason string) string {
 	switch reason {
-    case "metal_staging_failed", "metal_report_invalid", "metal_collector_failed",
-        "metal_lease_blocked", "metal_input_drift", "metal_workload_failed",
-        "backend_or_memory_unavailable", "model_identity_mismatch":
-        return reason
-    case "runtime_identity_unavailable", "runtime_identity_mismatch", "unsupported_fleet_runner",
+	case "metal_staging_failed", "metal_report_invalid", "metal_collector_failed",
+		"metal_lease_blocked", "metal_input_drift", "metal_workload_failed",
+		"backend_or_memory_unavailable", "model_identity_mismatch":
+		return reason
+	case "runtime_identity_unavailable", "runtime_identity_mismatch", "unsupported_fleet_runner",
 		"fleet_measurement_failed", "expired_fleet_assignment", "fleet_backend_mismatch":
 		return reason
 	case "requested backend or available memory cannot fit the selected model":

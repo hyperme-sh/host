@@ -46,21 +46,21 @@ func measureMetalFleet(ctx context.Context, job api.Job, model, state string) pa
 	for int(elapsed*1000) < p.MinMS || count < 2 {
 		var out strings.Builder
 		if ctx.Err() != nil {
-            return pathb.Result{Reason: "certification observation timed out"}
-        }
-        exit := certmeasure.Run(ctx, args, &out, io.Discard)
-        if out.Len() == 0 {
-            return pathb.Result{Reason: "metal_collector_failed"}
-        }
+			return pathb.Result{Reason: "certification observation timed out"}
+		}
+		exit := certmeasure.Run(ctx, args, &out, io.Discard)
+		if out.Len() == 0 {
+			return pathb.Result{Reason: "metal_collector_failed"}
+		}
 		raw, err := os.ReadFile(strings.TrimSpace(out.String()))
 		var r certmeasure.Report
 		if err != nil || json.Unmarshal(raw, &r) != nil {
-            return fail
-        }
-        if exit != 0 {
-            return pathb.Result{Reason: metalFailure(r.FailureCode)}
-        }
-        if r.FailureCode != "" || r.MeasurementState != "passed" || r.Backend != "metal" ||
+			return fail
+		}
+		if exit != 0 {
+			return pathb.Result{Reason: metalFailure(r.FailureCode)}
+		}
+		if r.FailureCode != "" || r.MeasurementState != "passed" || r.Backend != "metal" ||
 			r.EnvironmentHash != job.EnvironmentHash || r.RuntimeSHA256 != observed || "sha256:"+r.ModelSHA256 != job.FileHash ||
 			len(r.CollectorCommit) != 40 || len(r.Samples) != 3 || r.ContextTokens != job.CertificationContextTokens || r.GeneratedTokens != 512 {
 			return fail

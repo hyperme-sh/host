@@ -58,19 +58,19 @@ func TestStageMetalModelIsIndependentOfCache(t *testing.T) {
 }
 
 func TestMetalFailureRelay(t *testing.T) {
-    for code, want := range map[string]string{
-        "active_lease": "metal_lease_blocked",
-        "model_unavailable_or_pin_mismatch": "model_identity_mismatch",
-        "metal_runtime_signature_or_architecture_invalid": "runtime_identity_mismatch",
-        "insufficient_observed_memory": "backend_or_memory_unavailable",
-        "input_or_hardware_drift": "metal_input_drift",
-        "workload_failed_or_timeout": "metal_workload_failed",
-        "invalid_measurement": "metal_report_invalid",
-        "private diagnostic": "metal_collector_failed",
-        "": "metal_collector_failed",
-    } {
-        if got := fleetFailureReason(metalFailure(code)); got != want {
-            t.Errorf("code %q got %q, want %q",code,got,want)
-        }
-    }
+	for code, want := range map[string]string{
+		"active_lease":                                    "metal_lease_blocked",
+		"model_unavailable_or_pin_mismatch":               "model_identity_mismatch",
+		"metal_runtime_signature_or_architecture_invalid": "runtime_identity_mismatch",
+		"insufficient_observed_memory":                    "backend_or_memory_unavailable",
+		"input_or_hardware_drift":                         "metal_input_drift",
+		"workload_failed_or_timeout":                      "metal_workload_failed",
+		"invalid_measurement":                             "metal_report_invalid",
+		"private diagnostic":                              "metal_collector_failed",
+		"":                                                "metal_collector_failed",
+	} {
+		if got := fleetFailureReason(metalFailure(code)); got != want {
+			t.Errorf("code %q got %q, want %q", code, got, want)
+		}
+	}
 }
