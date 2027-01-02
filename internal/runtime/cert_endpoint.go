@@ -77,12 +77,18 @@ func certificationEndpoint(ctx context.Context, run DockerRunner, h *Handle) (st
 		return "", fmt.Errorf("cannot inspect certification container")
 	}
 	var state struct {
-		State           struct{ Running bool }
+		State           startupState
 		NetworkSettings struct {
 			Networks map[string]struct{ IPAddress string }
 		}
 	}
-	if json.Unmarshal(out, &state) != nil || !state.State.Running {
+	if json.Unmarshal(out, &state) != nil {
+		return "", fmt.Errorf("cannot inspect certification container")
+	}
+	if reason := state.State.failure(h); reason != "" {
+		return "", fmt.Errorf("%s", reason)
+	}
+	if !state.State.Running {
 		return "", fmt.Errorf("certification container is not running")
 	}
 	networks := state.NetworkSettings.Networks

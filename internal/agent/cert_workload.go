@@ -171,6 +171,9 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 	}
 	handle, err := starter.Start(ctx, spec)
 	if err != nil {
+		if runtime.VulkanDeviceUnavailable(err) {
+			return fail("runtime_device_unavailable")
+		}
 		if errors.Is(err, runtime.ErrFleetIdentity) {
 			return fail("runtime_identity_mismatch")
 		}
@@ -218,17 +221,15 @@ func (a *Agent) runCertWorkload(ctx context.Context, job api.Job, observe func(c
 	if adapter {
 		probe = runner.FleetReady
 	}
-	for !probe(ready) {
-		if ready.Err() != nil {
-			return fail("certification runtime not ready")
-		}
-		timer := time.NewTimer(250 * time.Millisecond)
-		select {
-		case <-ready.Done():
-			timer.Stop()
-			return fail("certification runtime not ready")
-		case <-timer.C:
-		}
+	observer, observe := starter.(interface {
+		CertificationFailure(context.Context, *runtime.Handle) string
+	})
+	var check func(context.Context) string
+	if observe && a.certEndpoint == "" {
+		check = func(ctx context.Context) string { return observer.CertificationFailure(ctx, handle) }
+	}
+	if reason := awaitCertification(ready, probe, check); reason != "" {
+		return fail(reason)
 	}
 	var fit *pathb.ContextFit
 	if sustained {
@@ -343,4 +344,30 @@ func certSuite(suite string) string {
 		return pathb.SuiteThinV1
 	}
 	return strings.TrimSpace(suite)
+}
+
+func awaitCertification(ready context.Context, probe func(context.Context) bool, check func(context.Context) string) string {
+	var nextCheck time.Time
+	for !probe(ready) {
+		if check != nil && ready.Err() == nil && !time.Now().Before(nextCheck) {
+			inspect, cancelInspect := context.WithTimeout(ready, 2*time.Second)
+			reason := check(inspect)
+			cancelInspect()
+			if reason != "" {
+				return reason
+			}
+			nextCheck = time.Now().Add(time.Second)
+		}
+		if ready.Err() != nil {
+			return "certification runtime not ready"
+		}
+		timer := time.NewTimer(250 * time.Millisecond)
+		select {
+		case <-ready.Done():
+			timer.Stop()
+			return "certification runtime not ready"
+		case <-timer.C:
+		}
+	}
+	return ""
 }
