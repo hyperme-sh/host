@@ -203,11 +203,11 @@ func TestCurrentLlamaProofUsesOnlyTheDirectChannelPointer(t *testing.T) {
 		t.Fatalf("incorrect current publication: %+v, %v", current, err)
 	}
 	newerPublished = true
-	if _, err := read(); err == nil || !strings.Contains(err.Error(), "latest publication checkpoint") {
+	if _, err := read(); err == nil || MetalAdmissionFailure(err) != "metal_checkpoint_unavailable" || !strings.Contains(err.Error(), "latest publication checkpoint") {
 		t.Fatalf("accepted a previously signed pointer after a newer publication: %v", err)
 	}
 	signature = []byte("invalid signature")
-	if _, err := read(); err == nil || !strings.Contains(err.Error(), "pointer signature rejected") {
+	if _, err := read(); err == nil || MetalAdmissionFailure(err) != "metal_signature_rejected" || !strings.Contains(err.Error(), "pointer signature rejected") {
 		t.Fatalf("accepted invalid pointer signature: %v", err)
 	}
 	signature = []byte("valid signature")

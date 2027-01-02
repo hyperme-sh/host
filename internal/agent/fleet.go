@@ -214,6 +214,9 @@ func fleetExecution(job api.Job) (api.Job, bool) {
 // fleetFailureReason keeps local error details out of Plane job results.
 func fleetFailureReason(reason string) string {
 	switch reason {
+	case "metal_trust_missing", "metal_pointer_unavailable", "metal_signature_rejected",
+		"metal_checkpoint_unavailable", "metal_pin_mismatch", "metal_floor_failed", "metal_asset_failed":
+		return reason
 	case "metal_staging_failed", "metal_report_invalid", "metal_collector_failed",
 		"metal_lease_blocked", "metal_input_drift", "metal_workload_failed",
 		"backend_or_memory_unavailable", "model_identity_mismatch":

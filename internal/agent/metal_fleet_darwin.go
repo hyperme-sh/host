@@ -28,7 +28,7 @@ func measureMetalFleet(ctx context.Context, job api.Job, model, state string) pa
 	p := job.Benchmark.Approval
 	binary, observed, err := runtime.StageTestMetalBench(ctx, dir, state, p.RuntimeHash)
 	if err != nil {
-		return pathb.Result{Reason: "runtime_identity_unavailable"}
+		return pathb.Result{Reason: runtime.MetalAdmissionFailure(err)}
 	}
 	model, err = stageMetalModel(dir, model)
 	if err != nil {

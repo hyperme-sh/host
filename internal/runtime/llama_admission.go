@@ -119,6 +119,11 @@ func (r llamaRelease) proof(name string) llamaProof {
 	return llamaProof{source: source, name: name, id: proofID}
 }
 
+var (
+	errPointerSignature  = errors.New("llama runtime pointer signature rejected")
+	errChannelCheckpoint = errors.New("llama runtime checkpoint unavailable")
+)
+
 func currentLlamaProof(ctx context.Context, client *http.Client, base, actions, channel, name string,
 	verify func(payload, signature []byte) error) (llamaProof, error) {
 	var signed struct {
@@ -133,7 +138,7 @@ func currentLlamaProof(ctx context.Context, client *http.Client, base, actions, 
 		return llamaProof{}, errors.New("llama runtime pointer signature is unavailable")
 	}
 	if err := verify(append([]byte(llamaPointerSignatureDomain), signed.Payload...), signed.Signature); err != nil {
-		return llamaProof{}, fmt.Errorf("llama runtime pointer signature rejected: %w", err)
+		return llamaProof{}, fmt.Errorf("%w: %w", errPointerSignature, err)
 	}
 	var pointer struct {
 		MetalBench string `json:"metal_bench_sha256"`
@@ -147,7 +152,7 @@ func currentLlamaProof(ctx context.Context, client *http.Client, base, actions, 
 		return llamaProof{}, errors.New("invalid current llama runtime pointer")
 	}
 	if err := checkLlamaCheckpoint(ctx, client, actions, channel, pointer.Source, pointer.RunNumber); err != nil {
-		return llamaProof{}, err
+		return llamaProof{}, fmt.Errorf("%w: %w", errChannelCheckpoint, err)
 	}
 	return llamaProof{source: pointer.Source, name: name, id: pointer.AssetID, metalBench: pointer.MetalBench}, nil
 }

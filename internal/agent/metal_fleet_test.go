@@ -74,3 +74,12 @@ func TestMetalFailureRelay(t *testing.T) {
 		}
 	}
 }
+
+func TestMetalAdmissionRelay(t *testing.T) {
+	for _, category := range []string{"metal_trust_missing", "metal_pointer_unavailable", "metal_signature_rejected",
+		"metal_checkpoint_unavailable", "metal_pin_mismatch", "metal_floor_failed", "metal_asset_failed"} {
+		if fleetFailureReason(category) != category || fleetFailureReason(category+" private") != "fleet_workload_failed" {
+			t.Fatalf("unexpected relay for %s", category)
+		}
+	}
+}

@@ -304,3 +304,8 @@ code to distinguish lease checks, input drift, identity checks, memory,
 workload and report failures. Unknown codes become `metal_collector_failed`.
 Host never submits a measurement from a nonzero collector exit or forwards
 the local report path or diagnostic text.
+
+Before measurement, Metal reports the failed step as a fixed category.
+Trust, pointer retrieval or parsing, signature verification, publication
+checkpoint, runtime pin, rollback state and asset staging are distinct.
+All failures still stop execution. No URL, path or error text is submitted.

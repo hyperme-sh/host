@@ -54,3 +54,16 @@ func TestSignedMetalDigest(t *testing.T) {
 		}
 	}
 }
+
+func TestBoundedMetalAdmissionFailure(t *testing.T) {
+	_, pin := (llamaProof{}).metalDigest("")
+	for err, want := range map[error]string{
+		pin: "metal_pin_mismatch", errMetalFloor: "metal_floor_failed",
+		errMetalTrust: "metal_trust_missing", errMetalAsset: "metal_asset_failed",
+		fmt.Errorf("private detail"): "metal_pointer_unavailable",
+	} {
+		if got := MetalAdmissionFailure(err); got != want {
+			t.Errorf("got %s want %s", got, want)
+		}
+	}
+}
