@@ -280,7 +280,7 @@ func TestCertEndpointResolutionFailureStillCleansTemporaryContainer(t *testing.T
 	a.certEndpoint = ""
 	// The fixture returns invalid inspection JSON; no address may be guessed.
 	got := a.runJob(context.Background(), job)
-	if got.Passed || !strings.Contains(got.Reason, "container is not running") {
+	if got.Passed || got.Reason != "cannot inspect certification container" {
 		t.Fatalf("%+v", got)
 	}
 	joined := ""

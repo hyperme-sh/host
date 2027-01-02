@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"net"
+	"strconv"
 	"strings"
 	"time"
 
@@ -224,6 +225,8 @@ func fleetFailureReason(reason string) string {
 		return "model_identity_mismatch"
 	case "pinned certification requires a supported container runtime":
 		return "unsupported_fleet_runner"
+	case "runtime_oom", "runtime_device_unavailable", "runtime_driver_manifest_missing":
+		return reason
 	case "certification runtime start failed":
 		return "runtime_start_failed"
 	case "certification runtime not ready":
@@ -233,6 +236,12 @@ func fleetFailureReason(reason string) string {
 	case "software changed during certification or differs from assigned environment", "certification environment is unknown or differs from assigned environment":
 		return "environment_changed"
 	default:
+		if strings.HasPrefix(reason, "runtime_exit_") {
+			code, err := strconv.ParseUint(strings.TrimPrefix(reason, "runtime_exit_"), 10, 8)
+			if err == nil && reason == "runtime_exit_"+strconv.Itoa(int(code)) {
+				return reason
+			}
+		}
 		return "fleet_workload_failed"
 	}
 }
